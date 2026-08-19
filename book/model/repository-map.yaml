@@ -1,0 +1,34 @@
+schema_version: "0.1"
+status: NEEDS_REPOSITORY_BOUNDARY_AUDIT
+last_updated: "2026-08-19"
+
+repositories:
+  smarthome_agent:
+    path: "E:/develop/xingshan/SmartHomeAgent"
+    role: "product Agent runtime"
+    vcs_root: UNKNOWN
+    status: CURRENT_REPORTED
+
+  openharmony:
+    path: "E:/develop/xingshan/Harmony/SmartHomeCentral2"
+    role: "OpenHarmony workbench"
+    vcs_root: UNKNOWN
+    status: CURRENT_REPORTED
+
+  ws63:
+    path: "E:/develop/xingshan/fbb_ws63"
+    role: "WS63 firmware and NearLink nodes"
+    vcs_root: UNKNOWN
+    status: CURRENT_REPORTED
+
+  legacy_demo:
+    path: "E:/develop/xingshan/cangjie_projects/helloworld"
+    role: "legacy web/demo and device-twin related assets"
+    vcs_root: UNKNOWN
+    status: DEPRECATED_FOR_CONTEST_CORE
+
+shared_tools:
+  serial: "E:/develop/xingshan/tools/serial"
+  reports:
+    - "E:/develop/xingshan/TOOLCHAIN_REPORT.md"
+    - "E:/develop/xingshan/IOTDA_TOOL_REPORT.md"

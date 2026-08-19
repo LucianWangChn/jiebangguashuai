@@ -1,0 +1,20 @@
+schema_version: "0.1"
+status: OWNERSHIP_NOT_ASSIGNED
+last_updated: "2026-08-19"
+
+team:
+  - id: member_1
+    name: "晨旭"
+    primary_areas: []
+  - id: member_2
+    name: UNKNOWN
+    primary_areas: []
+
+shared_decisions:
+  - project_charter
+  - public_device_contracts
+  - physical_device_ids
+  - safety_and_permission_model
+  - hero_scenario_acceptance
+
+active_write_locks: []

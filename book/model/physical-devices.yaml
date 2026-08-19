@@ -1,0 +1,24 @@
+schema_version: "0.1"
+status: INVENTORY_REQUIRED
+last_updated: "2026-08-19"
+
+naming:
+  gateway: "Gxx"
+  sensor: "Txx"
+  actuator: "Axx"
+  openharmony: "Hxx"
+  reserve: "Rxx"
+
+physical_devices: []
+
+# Add a device only after physical inspection. Example fields:
+# - id: G01
+#   board_model: UNKNOWN
+#   role: gateway
+#   owner: UNKNOWN
+#   serial_port: UNKNOWN
+#   firmware_target: UNKNOWN
+#   peripherals: []
+#   connections: []
+#   current_status: UNKNOWN
+#   evidence_ref: UNKNOWN

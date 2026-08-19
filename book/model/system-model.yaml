@@ -1,0 +1,37 @@
+schema_version: "0.1"
+status: INITIAL_SKELETON
+last_updated: "2026-08-19"
+warning: "All physical and cloud facts must be verified; UNKNOWN must not be guessed."
+
+project:
+  name: "揭榜挂帅：智能空间自主 Agent"
+  workspace_root: "E:/develop/xingshan"
+  product_agent_role: "runtime home operator plus human-supervised AIoT engineering evolution"
+
+runtime_loops:
+  home_runtime:
+    status: TARGET
+    entrypoints: [user_explicit, user_ambiguous, heartbeat, physical_event]
+  engineering_evolution:
+    status: PARTIAL
+    entrypoints: [new_requirement, failure, capability_gap]
+
+components:
+  - id: product_agent
+    path_ref: repo.smarthome_agent
+    status: CURRENT_REPORTED
+  - id: openharmony_workbench
+    path_ref: repo.openharmony
+    status: CURRENT_REPORTED
+  - id: ws63_firmware
+    path_ref: repo.ws63
+    status: CURRENT_REPORTED
+  - id: iotda
+    kind: cloud_service
+    status: CURRENT_REPORTED
+  - id: codearts
+    kind: engineering_platform
+    status: UNKNOWN
+
+connections: []
+logical_devices: []
