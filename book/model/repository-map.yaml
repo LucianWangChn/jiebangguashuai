@@ -1,5 +1,6 @@
 schema_version: "0.2"
-status: PARTIAL_AUDIT
+status: PARTIAL
+verification_scope: workspace_audit
 last_updated: "2026-08-19"
 warning: "Verification is field-scoped. A verified path or historical tool run does not imply a verified physical capability."
 
@@ -21,6 +22,8 @@ repositories:
     vcs_status: CURRENT_VERIFIED
     checked_at: "2026-08-19"
     evidence_ref: "git -C E:/develop/xingshan rev-parse --show-toplevel returned not-a-repository"
+    conflict_with: "E:/develop/xingshan/TOOLCHAIN_REPORT.md historical claim that this path was a Git root"
+    conflict_resolution: "Current deterministic probe takes precedence; historical report is retained as evidence of a possible earlier state."
 
   smarthome_agent:
     path: "E:/develop/xingshan/SmartHomeAgent"
@@ -57,29 +60,57 @@ repositories:
     path_status: CURRENT_VERIFIED
     vcs_root: null
     vcs_status: CURRENT_VERIFIED
-    implementation_status: DEPRECATED_FOR_CONTEST_CORE
+    implementation_status: DEPRECATED
+    implementation_verification_scope: contest_core
     checked_at: "2026-08-19"
 
 shared_tools:
   build_ws63:
     path: "E:/develop/xingshan/build_firmware_matrix.ps1"
-    status: CURRENT_VERIFIED_PATH
+    status: CURRENT_VERIFIED
+    verification_scope: path_exists
   flash_ws63:
     path: "E:/develop/xingshan/tools/BurnToolCmd/BurnToolCmd.exe"
-    status: CURRENT_VERIFIED_PATH_WITH_HISTORICAL_SUCCESS
+    status: CURRENT_VERIFIED
+    verification_scope: path_and_historical_success
     evidence_ref: "E:/develop/xingshan/fbb_ws63/dark_hunter_burn_com3.log"
   read_serial:
     path: "E:/develop/xingshan/tools/serial/read_serial.py"
-    status: CURRENT_VERIFIED_RUN
+    status: CURRENT_VERIFIED
+    verification_scope: historical_run
     evidence_ref: "E:/develop/xingshan/artifacts/serial/ws63-test-console.txt"
   wait_serial:
     path: "E:/develop/xingshan/tools/serial/wait_serial.py"
-    status: CURRENT_VERIFIED_PATH
+    status: CURRENT_VERIFIED
+    verification_scope: path_exists
   iotda_audit:
     report: "E:/develop/xingshan/IOTDA_TOOL_REPORT.md"
-    status: CURRENT_VERIFIED_AUDIT
+    status: CURRENT_VERIFIED
+    verification_scope: historical_audit_report
+  codearts_cli:
+    status: CURRENT_VERIFIED
+    verification_scope: command_discovery_version_and_help
+    version: "26.8.8"
+    evidence_ref: "codearts --version; codearts run --help (2026-08-19)"
+  codearts_auth:
+    status: CURRENT_VERIFIED
+    verification_scope: current_probe_prerequisite_not_ready
+    available: false
+    credential_values_recorded: false
+    evidence_ref: "isolated codearts run probe reported authentication prerequisite failure (2026-08-19)"
+  codearts_write:
+    status: CURRENT_REPORTED
+    verification_scope: historical_write_and_git_diff
+    freshness: stale_current_probe_blocked
+    provenance:
+      source_type: user_report
+      source_ref: "pre-merge review request"
+      observed_at: "2026-08-19"
+    note: "Historical developer report says write and independent Git Diff succeeded; current probe produced no target-file change because authentication was not ready."
   codearts_adapter:
-    status: TARGET
+    status: PARTIAL
+    verification_scope: end_to_end_adapter
     discovered_assets:
       - "E:/develop/xingshan/fbb_ws63/src/.codeartsdoer"
       - "E:/develop/xingshan/CODEARTS_ENGINEERING_LOOP.md"
+    limitation: "CLI entry is verified, but current auth, write, Diff, Build/Test and physical verification are not a complete verified chain."

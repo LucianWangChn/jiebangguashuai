@@ -30,14 +30,17 @@ components:
     status: PARTIAL
   - id: iotda
     kind: cloud_service
-    status: CURRENT_VERIFIED_TOOLING_ONLY
+    status: CURRENT_VERIFIED
+    verification_scope: tooling_only
   - id: codearts
     kind: engineering_platform
     status: PARTIAL
-    note: "Local skill skeleton discovered; current CLI/auth/change/build execution chain not yet independently verified."
+    verification_scope: adapter_end_to_end
+    note: "CLI 26.8.8 and run --format json are verified; current auth prerequisite is not ready, so write/diff/build and Adapter end-to-end execution are not currently verified."
   - id: serial_capture
     kind: engineering_tool
-    status: CURRENT_VERIFIED_RUN
+    status: CURRENT_VERIFIED
+    verification_scope: historical_run
     evidence_ref: "E:/develop/xingshan/artifacts/serial/ws63-test-console.txt"
 
 observations:

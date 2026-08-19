@@ -136,7 +136,88 @@ CANCELLED
 
 状态转换必须记录时间、输入摘要、输出引用、错误类型和证据。只有 verifier 满足 `success_condition` 才能进入 `SUCCESS`；工具退出码为 0 不是充分条件。
 
-## 6. Checkpoint、Retry 与 Resume
+## 6. 状态命名空间与禁止混用
+
+本项目同时存在四类状态。它们描述不同对象，不得跨命名空间比较、复制或自动升级：
+
+| 命名空间 | 状态对象 | 权威定义 |
+|---|---|---|
+| `project_task.*` | 可交付项目任务的研发与发布阶段 | 第 10 章 |
+| `task_node.*` | 一次 Task Graph 中单个执行节点 | 本章第 5 节 |
+| `verification.*` | 一次现实动作从请求到实体确认的进度 | 第 08 章 |
+| `fact_status.*` | System Model 事实的可信度与成熟度 | 第 06 章 |
+
+特别地：
+
+```text
+task_node.SUCCESS
+≠ verification.PHYSICALLY_VERIFIED
+≠ project_task.HARDWARE_VERIFIED
+≠ fact_status.CURRENT_VERIFIED
+```
+
+`task_node.SUCCESS` 只表示该节点自己的 verifier 满足其 `success_condition`。项目任务只有在完成定义要求的全部证据门成立后才能进入 `project_task.HARDWARE_VERIFIED`；核心比赛能力通常还必须取得 E5 实体证据。事实状态只说明某项事实如何被核验，不能证明整个任务或动作完成。实现和日志必须保存完整命名空间，禁止只写无归属的 `SUCCESS`、`VERIFIED` 或 `UNKNOWN`。
+
+## 7. 产品 Agent 到开发 Harness 的工程委托
+
+产品 Agent 可以发现 capability gap、理解工程需求并形成跨仓库计划，但不得因此直接获得 shell、Git、构建、烧录、云资源或代码修改权限。正式委托链为：
+
+```text
+Product Agent
+→ 发现 capability gap / engineering need
+→ 创建 EngineeringTask Proposal
+→ 用户按风险和写入范围授权
+→ Development Harness / Engineering Executor
+→ engineering.* / workspace.* / coding.*
+→ Evidence Bundle + EngineeringResult
+→ 返回 Product Agent
+→ 经校验更新 System Model
+```
+
+委托请求的最小机器契约为：
+
+```yaml
+engineering_task:
+  schema_version: "1.0"
+  task_id: eng-...
+  requested_by: product_agent
+  trigger_ref: "..."
+  objective: "..."
+  capability_gap: "..."
+  affected_bindings: []
+  allowed_repositories: []
+  allowed_write_scope: []
+  requested_permissions: []
+  risk: R4
+  success_condition: "..."
+  required_evidence: []
+  project_task_ref: project_task.TASK-...
+  provenance: {}
+```
+
+执行端必须返回：
+
+```yaml
+engineering_result:
+  schema_version: "1.0"
+  task_id: eng-...
+  project_task_status: CODE_COMPLETE | HARDWARE_VERIFYING | HARDWARE_VERIFIED | BLOCKED
+  revisions: []
+  artifacts: []
+  evidence_refs: []
+  proposed_system_model_changes: []
+  limitations: []
+```
+
+规则：
+
+1. Proposal 不是执行授权；授权必须绑定目标仓库、写入范围、风险动作和有效期。
+2. Development Harness 只执行获授权范围，并继续遵守第 08、10、11、16 章的权限和证据门。
+3. 产品 Agent 只能接收脱敏结果和证据引用，不能借委托取得底层执行器句柄或凭据。
+4. System Model 只根据独立 verifier 和 Evidence 更新；工程端自述成功不能直接升级能力状态。
+5. 失败、阻塞和部分完成也必须返回已产生的 revision、证据、限制与安全恢复点。
+
+## 8. Checkpoint、Retry 与 Resume
 
 Checkpoint 至少保存：
 
@@ -149,7 +230,7 @@ Checkpoint 至少保存：
 
 Resume 必须重验易变前置条件，不可直接沿用旧在线状态、旧 Git Diff 或旧权限。Retry 只用于明确可重试错误，必须有次数上限、退避、幂等性判断和停止条件；参数/契约错误、安全拒绝和实体不匹配不得盲目重试。
 
-## 7. 动态计划与不可绕过约束
+## 9. 动态计划与不可绕过约束
 
 计划允许因新证据、工具失败、用户修正或环境变化增删节点。重规划必须保留目标、已确认事实、权限记录和失败证据，同时重新评估受影响的依赖。下列约束始终不可被“自主性”覆盖：
 

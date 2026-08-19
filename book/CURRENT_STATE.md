@@ -19,7 +19,7 @@
 
 - `CURRENT_VERIFIED`：`E:/develop/xingshan/jiebangguashuai` 是独立 Git 仓库，也是本书所在仓库。
 - `CURRENT_VERIFIED`：`E:/develop/xingshan/fbb_ws63` 是独立 Git 仓库。
-- `CURRENT_VERIFIED`：`E:/develop/xingshan` 当前不是 Git 仓库；旧报告将其称为 Git 根的说法已经过期或有误。
+- `CURRENT_VERIFIED`：当前执行 `git -C E:/develop/xingshan rev-parse --show-toplevel` 返回 not-a-repository，表明该路径当前不是 Git 仓库。该探测与旧 `TOOLCHAIN_REPORT.md` 中“工作区是 Git 根”的历史记录冲突；按第 06 章冲突优先级采用当前探测结果，但保留旧记录作为可能描述当时状态的历史证据，不直接判定其原始记录错误。
 - `CURRENT_VERIFIED`：`SmartHomeAgent/` 与 `Harmony/SmartHomeCentral2/` 路径存在，但当前不属于可发现的 Git 根。
 - `CURRENT_VERIFIED`：WS63 构建入口位于 `fbb_ws63/src/build.py`；智慧家居相关源码路径存在。
 
@@ -31,7 +31,10 @@
 - `CURRENT_VERIFIED`：IoTDA 状态、影子和命令审计/采集工具存在；`get_device_status`、`get_shadow` 可轻封装，`send_command` 必须保留高风险授权门。
 - `CURRENT_VERIFIED`：工作区存在历史 IoTDA 在线、命令受理和影子回读证据；这些证据来自旧软件设备/孪生链路，不得作为真实开发板比赛闭环或 E5 证据。
 - `CURRENT_VERIFIED`：`wait_online` 与 `wait_property` 尚无独立、带轮询和超时语义的正式工具契约。
-- `PARTIAL`：存在 `.codeartsdoer` Skill 骨架和 `CODEARTS_ENGINEERING_LOOP.md`，但本轮没有找到足以把“CodeArts CLI 调用、修改文件、Git Diff、构建验证”整条链标为当前已验证的原始证据；CodeArts Adapter 仍按待实现契约管理。
+- `CURRENT_VERIFIED`：本机 CodeArts CLI 版本为 `26.8.8`，`codearts run --help` 已确认支持 `--format json`。
+- `CURRENT_VERIFIED`：本轮隔离写入探测确认当前认证前置条件未就绪；探测未产生目标文件修改，而且 CLI 在报告认证失败时返回退出码 0。认证事实不包含任何凭据值。
+- `CURRENT_REPORTED`：历史开发陈述报告 CodeArts 曾真实修改文件并产生独立 Git Diff，但本轮受认证状态阻塞，未复核当前写入能力；不得把历史成功解释为当前可用。
+- `PARTIAL`：CodeArts Adapter 的契约和本地相关资产存在，CLI 入口已核验，但认证、实际写入、Diff、Build/Test 与后续实体验证尚未形成当前完整闭环。
 
 ### 2.3 证据解释
 
@@ -77,4 +80,4 @@ IoTDA accepted ≠ 实体动作完成
 4. 实现 `wait_online`、`wait_property`，并区分软件设备与真实板设备；
 5. 明确第一个 E5 最小实体闭环；
 6. 建立首个正式任务包和两人责任表；
-7. 核验 CodeArts CLI 与 Adapter 的真实调用链，再提升其事实状态。
+7. 恢复 CodeArts 认证引用后，在隔离仓库复核实际写入、Diff 与 Build/Test，再按证据逐项提升 Adapter 状态。

@@ -86,6 +86,16 @@ freshness: {}
 
 对象级状态只是摘要，不能覆盖字段差异。例如路径可以是 `CURRENT_VERIFIED`，但构建结果、固件角色和实体运行状态仍可为 `UNKNOWN`。禁止把 `TARGET`、工具存在或历史成功读取成“当前能力已实现”。
 
+上述七个值是机器事实状态的封闭枚举。不得用 `CURRENT_VERIFIED_RUN`、`CURRENT_VERIFIED_PATH` 等拼接字符串表达核验范围；应拆成正交字段，例如：
+
+```yaml
+status: CURRENT_VERIFIED
+verification_scope: historical_run
+evidence_level: E1
+```
+
+项目任务、Task Graph 节点和动作验证各自有独立状态命名空间，不属于本枚举，详见第 15 章。
+
 ## 4. Provenance：事实从何而来
 
 每项会影响计划、权限、实体执行或完成结论的事实，应记录来源：

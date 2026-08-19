@@ -62,7 +62,7 @@ workspace.git_diff
 coding.codearts
 ```
 
-产品 Agent 默认只能看到 `home.*` 和经授权的只读状态工具；开发 Harness 才可看到 `engineering.*`、`workspace.*`、`coding.*`。同名 shell 命令不能绕过 Registry 直接取得更高权限。
+产品 Agent 默认只能看到 `home.*` 和经授权的只读状态工具；开发 Harness 才可看到 `engineering.*`、`workspace.*`、`coding.*`。产品 Agent 如需工程演化，必须按第 15 章创建 `EngineeringTask` 并经用户授权后委托 Development Harness；同名 shell 命令不能绕过 Registry 或委托边界直接取得更高权限。
 
 ## 4. 调用结果封装
 
@@ -93,12 +93,12 @@ tool_result:
 | 候选 Tool | 当前事实 | 限制 |
 |---|---|---|
 | `engineering.build_ws63` | 构建脚本和历史成功证据存在 | 每次仍须绑定当前 revision、产物和日志 |
-| `engineering.flash_ws63` | CLI 与历史成功日志存在 | 涉及实体板、串口/reset 和 R3 授权 |
+| `engineering.flash_ws63` | CLI 与历史成功日志存在 | R4 工程副作用；必须任务授权、指定 `physical_device_id`/端口/产物哈希并明确确认 |
 | `engineering.read_serial` | COM15 上真实运行证据存在 | COM15 尚未绑定板号，端口会变化 |
 | `engineering.wait_serial` | 脚本路径存在 | 仍需按 marker/timeout 做任务级验证 |
 | `home.get_device_status` | IoTDA 查询实现可轻封装 | 结果可能来自软件设备，必须检查 Binding |
 | `home.get_shadow` | IoTDA 影子查询实现可轻封装 | Shadow 不等于实体动作 |
-| `home.send_device_command` | 已有高风险采集入口 | 必须双重确认、参数 allowlist 和回读 |
+| `home.send_device_command` | 已有命令入口 | `risk: dynamic`；按设备、命令、参数、时段、环境与可逆性解析为 R1/R2/R3，执行参数 allowlist、权限 scope 和回读，高风险动作必须明确确认 |
 | `home.wait_online` | `TARGET` | 一次查询不能冒充等待 |
 | `home.wait_property` | `TARGET` | 必须实现轮询、超时和 freshness |
 
@@ -121,7 +121,7 @@ Main Agent / Development Harness
 → System Model 与 Evidence 更新
 ```
 
-截至本章更新时，真实 CLI 命令和参数尚未在当前环境独立核验，因此上面的 `codearts run --format json` 是 **TARGET CONTRACT**；实现前必须探测实际版本、帮助信息、认证状态和输出 Schema，禁止把示意命令冒充当前事实。
+截至 2026-08-19，本机已确定性核验 CodeArts CLI 版本 `26.8.8`，且 `codearts run --help` 明确支持 `--format json`，所以上述命令入口不再是纯目标设计。一次隔离临时 Git 仓库中的无风险写入探测因当前认证前置条件未就绪而没有产生目标文件修改；CLI 在输出认证失败信息时仍返回退出码 0。故当前只能确认 CLI/参数发现，不能确认写入链、Diff、构建或 Adapter 闭环。细分事实以 `model/repository-map.yaml` 为准，认证只记录状态与凭据引用是否就绪，不记录任何凭据值。
 
 ## 7. Context Bundle
 

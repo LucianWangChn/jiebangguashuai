@@ -1,5 +1,6 @@
 schema_version: "0.2"
-status: INVENTORY_REQUIRED
+status: UNKNOWN
+verification_scope: physical_inventory
 last_updated: "2026-08-19"
 warning: "Keep physical_devices empty until board identity is confirmed by physical inspection; do not bind COM ports by inference."
 

@@ -1,5 +1,6 @@
 schema_version: "0.2"
-status: OWNERSHIP_NOT_ASSIGNED
+status: UNKNOWN
+verification_scope: ownership_assignment
 last_updated: "2026-08-19"
 warning: "Ownership and write locks are operational facts; refresh them at task start and never infer a teammate identity or consent."
 
