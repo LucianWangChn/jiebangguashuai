@@ -1,6 +1,8 @@
-schema_version: "0.1"
-status: OWNERSHIP_NOT_ASSIGNED
+schema_version: "0.2"
+status: UNKNOWN
+verification_scope: ownership_assignment
 last_updated: "2026-08-19"
+warning: "Ownership and write locks are operational facts; refresh them at task start and never infer a teammate identity or consent."
 
 team:
   - id: member_1
@@ -18,3 +20,8 @@ shared_decisions:
   - hero_scenario_acceptance
 
 active_write_locks: []
+
+coordination_state:
+  status: UNKNOWN
+  checked_at: null
+  provenance: null

@@ -1,6 +1,8 @@
-schema_version: "0.1"
-status: INVENTORY_REQUIRED
+schema_version: "0.2"
+status: UNKNOWN
+verification_scope: physical_inventory
 last_updated: "2026-08-19"
+warning: "Keep physical_devices empty until board identity is confirmed by physical inspection; do not bind COM ports by inference."
 
 naming:
   gateway: "Gxx"
@@ -21,4 +23,12 @@ physical_devices: []
 #   peripherals: []
 #   connections: []
 #   current_status: UNKNOWN
+#   provenance:
+#     source_type: physical_inspection
+#     source_ref: UNKNOWN
+#     observed_at: UNKNOWN
+#     observer: UNKNOWN
+#   freshness:
+#     checked_at: UNKNOWN
+#     policy: RECHECK_BEFORE_FLASH_OR_CONTROL
 #   evidence_ref: UNKNOWN

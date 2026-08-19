@@ -41,7 +41,10 @@
 13. [12_实施路线图.md](12_实施路线图.md)
 14. [13_文档治理.md](13_文档治理.md)
 15. [14_术语表.md](14_术语表.md)
-16. [CURRENT_STATE.md](CURRENT_STATE.md)
+16. [15_Agent_Kernel与Context_Planning.md](15_Agent_Kernel与Context_Planning.md)
+17. [16_Tool_Skill与CodeArtsAdapter契约.md](16_Tool_Skill与CodeArtsAdapter契约.md)
+18. [17_Memory_Event_Replanner规范.md](17_Memory_Event_Replanner规范.md)
+19. [CURRENT_STATE.md](CURRENT_STATE.md)
 
 ## 事实文件
 
@@ -51,7 +54,7 @@
 - [model/repository-map.yaml](model/repository-map.yaml)：仓库和模块地图；
 - [model/ownership.yaml](model/ownership.yaml)：两人主责与任务占用。
 
-这些文件目前是**待实物核验的初始骨架**。`UNKNOWN` 不是缺陷掩盖，而是明确表示尚未确认；禁止让 AI 按经验补写硬件事实。
+这些文件已经完成一轮工作区审计，但真实板卡编号、器件型号、接线、端口绑定和比赛闭环证据仍须随实物进展持续补齐。`UNKNOWN` 不是缺陷掩盖，而是明确表示尚未确认；禁止让 AI 按经验补写硬件事实。
 
 ## 规范级别
 
