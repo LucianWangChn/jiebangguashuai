@@ -1,5 +1,5 @@
-schema_version: "0.1"
-status: INITIAL_SKELETON
+schema_version: "0.2"
+status: PARTIAL
 last_updated: "2026-08-19"
 
 capabilities:
@@ -10,6 +10,7 @@ capabilities:
     software_modules: []
     risk_level: UNKNOWN
     verification_level: TARGET_E5
+    note: "Old cloud/simulator command evidence is reusable engineering evidence, not physical contest proof."
 
   - id: context_aware_assistance
     status: TARGET
@@ -36,5 +37,14 @@ capabilities:
     status: PARTIAL
     hero_scenario: HS3
     physical_devices: []
-    software_modules: []
+    software_modules:
+      - "E:/develop/xingshan/build_firmware_matrix.ps1"
+      - "E:/develop/xingshan/tools/serial/read_serial.py"
+      - "E:/develop/xingshan/tools/serial/wait_serial.py"
+      - "E:/develop/xingshan/tools/BurnToolCmd/BurnToolCmd.exe"
+    supporting_evidence:
+      - "E:/develop/xingshan/TOOLCHAIN_REPORT.md"
+      - "E:/develop/xingshan/IOTDA_TOOL_REPORT.md"
+      - "E:/develop/xingshan/artifacts/serial/ws63-test-console.txt"
     verification_level: TARGET_E5
+    limitation: "Build/flash/serial/cloud assets are not yet one current, board-bound end-to-end capability evolution run."
