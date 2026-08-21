@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "profile_status": "CONNECTED_PORT_IDENTIFIED_PERIPHERALS_GUIDE_MAPPED",
+  "profile_status": "GATEWAY_PREREQUISITES_MQTT1883_PENDING_BUILD_AND_HIL",
   "device_id": "A01",
   "board_vendor": "润和",
   "board_model": "星闪开发套件（具体版本待板卡贴纸复核）",
@@ -9,7 +9,7 @@
     "port": "COM3",
     "baud_rate": 115200,
     "expected_pnp_id_regex": "^USB\\\\VID_1A86&PID_7522\\\\",
-    "ready_marker": "SMART_LIGHT_BOOT",
+    "ready_marker": "SMART_ROOM_BOOT",
     "ready_timeout_seconds": 60
   },
   "flash": {
@@ -21,20 +21,28 @@
   },
   "firmware": {
     "relative_to_sdk": "output\\ws63\\fwpkg\\ws63-liteos-app\\ws63-liteos-app_all.fwpkg",
-    "source_status": "SMART_LIGHT_SMOKE_REQUIRES_FRESH_BUILD_AND_CONFIRMATION"
+    "source_status": "SMART_ROOM_RUNTIME_REQUIRES_FRESH_BUILD_AND_CONFIRMATION"
   },
   "build_validation": {
     "map_relative_to_sdk": "output\\ws63\\acore\\ws63-liteos-app\\ws63-liteos-app.map",
     "required_patterns": [
-      "smart_light_smoke\\.c\\.obj"
+      "smart_room\\.c\\.obj",
+      "device_runtime\\.c\\.obj",
+      "oled_display\\.c\\.obj",
+      "wifi_station\\.c\\.obj",
+      "iotda_mqtt\\.c\\.obj",
+      "MQTTClient\\.c\\.obj",
+      "Socket\\.c\\.obj"
     ],
     "forbidden_patterns": [
-      "yocc_sensor_demo\\.c\\.obj"
+      "yocc_sensor_demo\\.c\\.obj",
+      "smart_light_smoke\\.c\\.obj",
+      "smart_home\\.c\\.obj"
     ]
   },
   "provenance": {
     "source_type": "user_report_local_pnp_scan_and_course_guide",
     "reported_at": "2026-08-21",
-    "note": "COM3 身份已实测；PIR/光敏/RGB 引脚来自 1-2 光随境动实验手册；2026-08-21 已观察到 RGB 自检，但输入极性和完整实体行为仍待无 YOCC 冲突固件复核。"
+    "note": "COM3 身份已实测；PIR/光敏/RGB 与 OLED 引脚来自课程实验；统一运行时、Wi-Fi 和 IoTDA MQTT 1883 仍需新固件构建、烧录及实板云端验收。"
   }
 }

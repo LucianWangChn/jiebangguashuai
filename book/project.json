@@ -1,7 +1,8 @@
 {
   "schema_version": "1.0",
   "updated_at": "2026-08-21",
-  "status": "PARTIAL",  "goal": "Build a real-device, end-cloud collaborative Agent with verified control, autonomy, recovery and capability evolution.",
+  "status": "PARTIAL",
+  "goal": "Build a real-device, end-cloud collaborative Agent with verified control, autonomy, recovery and capability evolution.",
   "principles": [
     "REAL_HARDWARE_ONLY_FOR_CONTEST_EVIDENCE",
     "EXPLICIT_COMMANDS_MUST_BE_FOLLOWED_EXACTLY",
@@ -17,7 +18,7 @@
     "hardware_ws63": {
       "path": "hardware/ws63",
       "public_entry": "hardware/ws63/workflow.ps1",
-      "status": "PARTIAL"
+      "status": "GATEWAY_PREREQUISITES_VERIFIED"
     },
     "device_contract": {
       "path": "book/contracts/DEVICE_CONTRACT.md",
@@ -28,21 +29,29 @@
     "agent": {
       "path": "agent",
       "public_entry": "agent/build.ps1",
-      "status": "PARTIAL",
-      "note": "contract data models + MockDeviceAdapter + core runtime (planner/tool/failure/memory/bootstrap); 137 self-check assertions green incl. 3 contract scenarios; agent/tests 3 scenario automated tests (A/B/C with B1/B2/C1/C2 variants, 65 assertions) green via build.ps1 -Tests; real Gateway transport not frozen"
+      "status": "MOCK_VERIFIED",
+      "note": "Contract models, MockDeviceAdapter, planner, tools, failure routing, memory and scenario tests are present; real Gateway adapter is pending."
+    },
+    "gateway": {
+      "path": null,
+      "status": "NOT_IMPLEMENTED"
     },
     "harmony": {
-      "path": null,
-      "status": "NOT_MIGRATED"
+      "path": "harmony",
+      "status": "SOURCE_PARTIAL",
+      "note": "One ArkTS page is present; complete project metadata, build verification and device evidence are pending."
     }
   },
   "capabilities": {
     "pir_light_rgb_local_loop": {
-      "status": "PARTIAL",
-      "current_evidence": "E1 isolated build; mixed-package boot and RGB observation are not independent E4 proof",
+      "status": "VERIFIED_ON_DEVICE",
       "target": "E4"
     },
-    "exact_device_control": {
+    "iotda_device_roundtrip": {
+      "status": "VERIFIED_ON_DEVICE",
+      "target": "E4"
+    },
+    "exact_agent_device_control": {
       "status": "TARGET",
       "target": "E5"
     },
@@ -53,17 +62,21 @@
     "physical_fault_recovery": {
       "status": "TARGET",
       "target": "E5"
-    },
-    "aiot_capability_evolution": {
-      "status": "PARTIAL",
-      "target": "E5"
     }
   },
-  "physical_devices": [],
-  "physical_inventory_status": "UNKNOWN_BOARD_REVISION; DO_NOT_REGISTER_UNTIL_PHYSICAL_INSPECTION",
+  "physical_devices": [
+    {
+      "id": "A01",
+      "port": "COM3",
+      "firmware_version": "v0.2.2",
+      "cloud_device_id": "SmartLight_01",
+      "board_revision": "UNKNOWN"
+    }
+  ],
   "active_task": {
-    "id": "WS63_SMART_LIGHT_PHASE1",
-    "owner": "UNASSIGNED",
-    "next_gate": "Flash isolated package and verify PIR x light-state matrix"
+    "id": "GATEWAY_MINIMUM_ROUNDTRIP",
+    "owner": "CODEX",
+    "constraint": "NO_RESET_NO_FLASH",
+    "next_gate": "Presence report -> cloud or Gateway decision -> light command -> state readback"
   }
 }

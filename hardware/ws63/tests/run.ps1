@@ -3,6 +3,8 @@ $tests = @(
     "confirmation.ps1",
     "pnp.ps1",
     "link-map.ps1",
+    "runtime-config.ps1",
+    "security.ps1",
     "portability.ps1"
 )
 foreach ($test in $tests) {
