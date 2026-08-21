@@ -1,0 +1,10 @@
+{
+  "schema_version": "1.0",
+  "sdk_root": "C:\\path\\to\\fbb_ws63\\src",
+  "python": "C:\\path\\to\\tools\\python\\python.exe",
+  "ccache": "C:\\path\\to\\tools\\cfbb\\thirdparty\\ccache\\ccache.exe",
+  "cmake": "C:\\path\\to\\tools\\python\\Lib\\site-packages\\cmake\\data\\bin\\cmake.exe",
+  "ninja": "C:\\path\\to\\tools\\Windows\\ninja\\ninja.exe",
+  "tool_env": "C:\\path\\to\\tools\\Windows\\cc_riscv32_win_env",
+  "burn_tool": "C:\\path\\to\\tools\\BurnToolCmd\\BurnToolCmd.exe"
+}

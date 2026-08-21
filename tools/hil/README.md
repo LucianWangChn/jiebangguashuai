@@ -1,11 +1,12 @@
 # WS63 半自动烧录与串口验证工具
 
-本目录保存可跨实验复用的硬件在环（HIL）工具。业务固件可以变化，但“烧录前检查—用户确认—人工 RESET 提醒—烧录—串口标志验证—证据归档”流程保持一致。
+本目录保存可跨实验复用的硬件在环（HIL）工具。业务固件可以变化，但“烧录前检查—用户确认—下载前 RESET 提醒—烧录—烧录后 RESET 提醒—串口标志验证—证据归档”流程保持一致。
 
 ## 当前边界
 
 - 适用芯片：WS63。
 - 当前设备配置：`devices/A01.json`，润和星闪开发套件。
+- 外设联调配置：`devices/A01-smart-light-smoke.json`，使用 `SMART_LIGHT_BOOT` 验证光随境动最小固件。
 - `COM3` 已在 2026-08-21 识别为 `USB-SERIAL CH340K`（VID_1A86&PID_7522）；工具每次运行仍会检查端口是否存在、身份是否匹配且可打开。
 - 当前未将 A01 写入 `book/model/physical-devices.yaml`：只有接板并完成实物检查后才能登记为实物事实。
 - 工具不会自动选择其他 COM 口，也不会跳过用户确认。
@@ -21,22 +22,43 @@
 - 已由 WS63 SDK 构建产生的 `.fwpkg`。
 - 待验证固件应输出配置中的 `ready_marker`。当前 YOCC 基线固件使用 `YOCC_BOOT`；切换实验固件时必须同步修改标志。
 
+## 推荐入口
+
+新检出仓库应先按 [`../ws63/README.md`](../ws63/README.md) 生成本机环境配置，然后使用统一入口：
+
+```powershell
+pwsh -File .\tools\ws63\Invoke-Ws63Workflow.ps1 -Action Doctor
+pwsh -File .\tools\ws63\Invoke-Ws63Workflow.ps1 -Action Build
+pwsh -File .\tools\ws63\Invoke-Ws63Workflow.ps1 -Action Preflight
+pwsh -File .\tools\ws63\Invoke-Ws63Workflow.ps1 -Action Flash
+```
+
+下文底层命令用于调试和复用。直接调用时必须显式传入本机路径，或设置对应的 `WS63_*` 环境变量；设备 JSON 不再保存开发者机器的 SDK/BurnTool 绝对路径。
+
 
 ## 从构建开始的一条命令
 
 `Invoke-Ws63BuildFlashVerify.ps1` 复用同一确认与烧录流程，并在烧录前调用 SDK 的 `build.py`。它只构建当前 SDK 已选中的配置，不擅自切换 Kconfig 或复制实验源码：
 
 ```powershell
-pwsh -File .\tools\hil\Invoke-Ws63BuildFlashVerify.ps1 -Clean
+pwsh -File .\tools\hil\Invoke-Ws63BuildFlashVerify.ps1 `
+  -SdkRoot C:\path\to\fbb_ws63\src `
+  -Python C:\path\to\python.exe `
+  -Ccache C:\path\to\ccache.exe `
+  -Cmake C:\path\to\cmake.exe `
+  -Ninja C:\path\to\ninja.exe `
+  -ToolEnv C:\path\to\tool-runtime
 ```
 
 仅构建、不触碰开发板：
 
 ```powershell
-pwsh -File .\tools\hil\Invoke-Ws63BuildFlashVerify.ps1 -Clean -BuildOnly
+pwsh -File .\tools\ws63\Invoke-Ws63Workflow.ps1 -Action Build
 ```
 
-构建包装器要求产物时间戳来自本次构建，拒绝把旧 `.fwpkg` 当成本次产物。构建证据写入 `evidence/build/`。在把指导书实验配置集成或选入 SDK 后，再使用这个入口进行完整开发内环。
+构建包装器要求产物时间戳来自本次构建，拒绝把旧 `.fwpkg` 当成本次产物。它还会在构建前删除当前目标中可再生的 `libsamples.a`，避免 SDK 增量归档残留上一实验的对象文件；这不会删除或改写 SDK 源码。设备配置可通过 `build_validation.required_patterns` 和 `forbidden_patterns` 对链接 map 做实验隔离校验。构建证据写入 `evidence/build/`。
+
+例如 smart-light 配置要求 map 中存在 `smart_light_smoke.c.obj`，并拒绝仍含 `yocc_sensor_demo.c.obj` 的固件。这个校验必须在烧录确认前通过。
 
 ## 最安全的首次用法
 
@@ -63,7 +85,14 @@ pwsh -File .\tools\hil\Invoke-Ws63FlashVerify.ps1 `
   -Firmware E:\path\to\ws63-liteos-app_all.fwpkg
 ```
 
-脚本显示设备、串口、固件大小和 SHA-256。只有输入**区分大小写的 `YES`**才调用烧录工具。之后根据终端/弹窗提醒按下并释放 RESET。
+脚本显示设备、串口、固件大小和 SHA-256。只有输入**区分大小写的 `YES`**才调用烧录工具。随后有两次目的不同的人工复位：
+
+1. BurnTool 启动前，根据弹窗提示准备按 RESET，使板卡进入下载流程。
+2. BurnTool 明确返回成功后，脚本先打开串口，再弹出第二次提醒；此时按 RESET 使新固件启动，然后点击确定并等待启动标志。
+
+第二次提醒不能省略：当前板卡烧录结束后不会可靠地自动进入应用，未复位时串口可能保持 0 字节。
+
+脚本运行时可读取 `evidence/hil/latest-run.json` 判断当前阶段。`FLASHING` 表示 BurnTool 仍在运行，此时应查看该文件给出的 `flash_log`，不能因对话侧暂时没有新输出而判定脚本未启动或卡住。
 
 自动化测试可用 `-ConfirmationToken` 验证取消分支，但不得在连接实物时将 `YES` 写进常用脚本。`-SkipSerialVerify` 仅用于诊断 BurnTool，不形成 E2 证据。
 
@@ -89,7 +118,10 @@ pwsh -File .\tools\hil\Invoke-Ws63FlashVerify.ps1 `
 - `flash-command.txt`：实际烧录命令；
 - `flash.log`：烧录工具输出；
 - `serial.log`：烧录后的串口输出；
+- `state.json`：本次运行的当前/最终阶段；
 - `result.json`：机器可读的最终结果。
+
+`evidence/hil/latest-run.json` 指向最近一次运行并同步其阶段，便于另一个终端或自动化代理在长时间烧录期间查询状态。
 
 原始证据默认不提交 Git，避免日志膨胀和意外提交敏感运行信息。需要形成比赛证据时，应人工审查、脱敏后按项目证据规范归档。
 

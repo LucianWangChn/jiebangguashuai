@@ -2,4 +2,6 @@
 evidence/hil/
 evidence/build/
 evidence/hil-reset-probe/
+evidence/sdk-overlay/
+tools/ws63/environment.local.json
 .codegraph/

@@ -65,6 +65,17 @@ repositories:
     checked_at: "2026-08-19"
 
 shared_tools:
+  repository_ws63_workflow:
+    path: "tools/ws63/Invoke-Ws63Workflow.ps1"
+    status: CURRENT_VERIFIED
+    verification_scope: "doctor_prepare_build_and_preflight_on_2026-08-21"
+    supporting_modules:
+      - "tools/ws63/Initialize-Ws63Environment.ps1"
+      - "tools/ws63/Test-Ws63Environment.ps1"
+      - "tools/ws63/Test-Ws63LinkMap.ps1"
+      - "tools/hil/Invoke-Ws63FlashVerify.ps1"
+      - "tools/hil/Watch-Ws63Run.ps1"
+    limitation: "Vendor SDK, compiler, BurnTool and USB serial driver remain external prerequisites."
   build_ws63:
     path: "E:/develop/xingshan/build_firmware_matrix.ps1"
     status: CURRENT_VERIFIED

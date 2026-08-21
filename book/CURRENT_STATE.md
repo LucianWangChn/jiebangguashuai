@@ -1,6 +1,6 @@
 # CURRENT STATE
 
-> 状态日期：2026-08-19  
+> 状态日期：2026-08-21
 > 可信级别：工作区事实已完成一轮确定性复核；实体资产台账和比赛级 E5 闭环仍未完成。
 > 复核原则：路径存在、工具可调用、云端结果、真实串口和实体行为是不同层级，不互相替代。
 
@@ -81,3 +81,12 @@ IoTDA accepted ≠ 实体动作完成
 5. 明确第一个 E5 最小实体闭环；
 6. 建立首个正式任务包和两人责任表；
 7. 恢复 CodeArts 认证引用后，在隔离仓库复核实际写入、Diff 与 Build/Test，再按证据逐项提升 Adapter 状态。
+
+## 6. 2026-08-21 WS63 实板增量
+
+- `CURRENT_VERIFIED / E2`：A01 设备配置在 COM3 识别到 CH340K，并完成 YOCC 基线 Build → 用户确认 → BurnTool → RESET → `YOCC_BOOT`。
+- `CURRENT_VERIFIED`：板载 CH340K 的 DTR/RTS 未连接 `POWER_ON_C`；控制线脉冲实测不能复位，当前必须人工 RESET。
+- `CURRENT_VERIFIED / E1`：仓库已包含 smart-light 固件、SDK overlay、统一工作流、构建隔离校验和无硬件测试入口。
+- `PARTIAL`：实板已观察到 smart-light RGB 自检并捕获 `SMART_LIGHT_BOOT`，但该次烧录包同时残留 YOCC 对象；它不能证明独立 PIR/光敏/RGB 闭环完成。
+- `CURRENT_VERIFIED / E1`：修正后的固件已重建，链接 map 包含 smart-light 且不含 YOCC，尚未烧录。
+- 详细状态、实现和下一完成门见 `18_WS63_Phase1阶段状态.md`；工程问题复盘见 `../tools/ws63/RETROSPECTIVE.md`。

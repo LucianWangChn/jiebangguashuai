@@ -81,20 +81,50 @@ function Show-ResetNotice {
     }
 }
 
+function Show-PostFlashResetNotice {
+    param([string]$TargetPort, [switch]$DisablePopup)
+    for ($i = 0; $i -lt 3; $i++) {
+        try { [Console]::Beep(1500, 180) } catch { }
+        Start-Sleep -Milliseconds 100
+    }
+    Write-Host "[RESET] 烧录已成功，串口监听已就绪。现在请按下并释放开发板 RESET 键。" -ForegroundColor Yellow
+    if ($DisablePopup) {
+        Read-Host "串口监听已打开；按下并释放 RESET 后，按 Enter 继续等待启动标志" | Out-Null
+        return
+    }
+    try {
+        Add-Type -AssemblyName System.Windows.Forms
+        $message = "WS63 固件已经烧录成功，串口 $TargetPort 已打开。`n`n请现在按下并释放开发板 RESET 键，然后点击确定。`n脚本将继续等待固件启动标志。"
+        [System.Windows.Forms.MessageBox]::Show(
+            $message, "WS63 烧录成功，请复位开发板",
+            [System.Windows.Forms.MessageBoxButtons]::OK,
+            [System.Windows.Forms.MessageBoxIcon]::Information
+        ) | Out-Null
+    } catch {
+        Write-Warning "无法显示烧录后复位提醒：$($_.Exception.Message)"
+        Read-Host "按下并释放 RESET 后，按 Enter 继续等待启动标志" | Out-Null
+    }
+}
+
 function Wait-SerialMarker {
     param(
         [string]$TargetPort,
         [int]$BaudRate,
         [string]$Marker,
         [int]$TimeoutSeconds,
-        [string]$LogPath
+        [string]$LogPath,
+        [switch]$PromptForReset,
+        [switch]$DisablePopup
     )
-    $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
     $serial = [System.IO.Ports.SerialPort]::new($TargetPort, $BaudRate)
     $serial.ReadTimeout = 500
     $writer = [System.IO.StreamWriter]::new($LogPath, $true, [System.Text.UTF8Encoding]::new($false))
     try {
         $serial.Open()
+        if ($PromptForReset) {
+            Show-PostFlashResetNotice $TargetPort -DisablePopup:$DisablePopup
+        }
+        $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
         while ([DateTime]::UtcNow -lt $deadline) {
             try {
                 $line = $serial.ReadLine()
@@ -115,7 +145,46 @@ function Wait-SerialMarker {
 
 function Write-JsonFile {
     param([object]$Value, [string]$Path)
-    $Value | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $Path -Encoding utf8
+    $json = $Value | ConvertTo-Json -Depth 10
+    $lastError = $null
+    for ($attempt = 1; $attempt -le 5; $attempt++) {
+        try {
+            [IO.File]::WriteAllText($Path, $json, [Text.UTF8Encoding]::new($false))
+            return
+        } catch {
+            $lastError = $_
+            Start-Sleep -Milliseconds (100 * $attempt)
+        }
+    }
+    throw $lastError
+}
+
+function Update-RunStage {
+    param(
+        [string]$Stage,
+        [string]$RunId,
+        [string]$EvidenceDirectory,
+        [string]$StatePath,
+        [string]$LatestPath,
+        [string]$Message = $null
+    )
+    $state = [ordered]@{
+        schema_version = "1.0"
+        run_id = $RunId
+        stage = $Stage
+        updated_at = [DateTimeOffset]::Now.ToString("o")
+        evidence_dir = $EvidenceDirectory
+        flash_log = Join-Path $EvidenceDirectory "flash.log"
+        serial_log = Join-Path $EvidenceDirectory "serial.log"
+        message = $Message
+    }
+    Write-JsonFile $state $StatePath
+    try {
+        Write-JsonFile $state $LatestPath
+    } catch {
+        # The convenience pointer may be read by another process. Per-run state remains authoritative.
+        Write-Warning "Could not update latest-run.json; continuing with per-run state: $($_.Exception.Message)"
+    }
 }
 
 $startedAt = [DateTimeOffset]::Now
@@ -123,6 +192,8 @@ $runId = "{0}-{1}" -f $startedAt.ToString("yyyyMMdd-HHmmss"), ([Guid]::NewGuid()
 $evidenceDir = Join-Path $EvidenceRoot $runId
 New-Item -ItemType Directory -Path $evidenceDir -Force | Out-Null
 $resultPath = Join-Path $evidenceDir "result.json"
+$statePath = Join-Path $evidenceDir "state.json"
+$latestRunPath = Join-Path $EvidenceRoot "latest-run.json"
 $result = [ordered]@{
     schema_version = "1.0"
     run_id = $runId
@@ -138,6 +209,7 @@ $result = [ordered]@{
     evidence_dir = $evidenceDir
     message = $null
 }
+Update-RunStage "PREFLIGHT_CHECK" $runId $evidenceDir $statePath $latestRunPath
 
 try {
     $configPath = Resolve-RequiredFile $DeviceConfig "Device config"
@@ -145,8 +217,24 @@ try {
     $result.device_id = $config.device_id
 
     $targetPort = if ($Port) { $Port } else { [string]$config.serial.port }
-    $targetFirmware = if ($Firmware) { $Firmware } else { [string]$config.firmware.path }
-    $targetBurnTool = if ($BurnTool) { $BurnTool } else { [string]$config.flash.burn_tool }
+    $targetFirmware = if ($Firmware) {
+        $Firmware
+    } elseif ($config.firmware.PSObject.Properties.Name -contains "path") {
+        [string]$config.firmware.path
+    } elseif ($env:WS63_SDK_ROOT -and $config.firmware.PSObject.Properties.Name -contains "relative_to_sdk") {
+        Join-Path $env:WS63_SDK_ROOT ([string]$config.firmware.relative_to_sdk)
+    } else {
+        $null
+    }
+    $targetBurnTool = if ($BurnTool) {
+        $BurnTool
+    } elseif ($config.flash.PSObject.Properties.Name -contains "burn_tool") {
+        [string]$config.flash.burn_tool
+    } elseif ($config.flash.PSObject.Properties.Name -contains "burn_tool_env") {
+        [Environment]::GetEnvironmentVariable([string]$config.flash.burn_tool_env)
+    } else {
+        $null
+    }
     $result.port = $targetPort
 
     $firmwarePath = Resolve-RequiredFile $targetFirmware "Firmware"
@@ -210,6 +298,7 @@ try {
     if ($PreflightOnly) {
         $result.result = "PREFLIGHT_OK"
         $result.message = "Preflight completed; no flash was attempted."
+        Update-RunStage "PREFLIGHT_OK" $runId $evidenceDir $statePath $latestRunPath $result.message
         exit $ExitCodes.Success
     }
 
@@ -225,10 +314,14 @@ try {
         exit $ExitCodes.UserCancelled
     }
 
+    Update-RunStage "WAITING_FOR_DOWNLOAD_RESET" $runId $evidenceDir $statePath $latestRunPath `
+        "Waiting for the user to acknowledge the pre-download RESET reminder."
     Show-ResetNotice $targetPort $firmwarePath -DisablePopup:$NoPopup
     $flashLog = Join-Path $evidenceDir "flash.log"
     $burnArgs = @("--burn", "-n", "ws63", "-m", "serial", $targetPort, "--baudRate", [string]$config.flash.baud_rate, "-f", $firmwarePath)
     Set-Content -LiteralPath (Join-Path $evidenceDir "flash-command.txt") -Encoding utf8 -Value ('"{0}" {1}' -f $burnToolPath, ($burnArgs -join " "))
+    Update-RunStage "FLASHING" $runId $evidenceDir $statePath $latestRunPath `
+        "BurnTool is running; inspect flash.log for download progress."
     & $burnToolPath @burnArgs 2>&1 | Tee-Object -FilePath $flashLog
     $flashExitCode = $LASTEXITCODE
     $result.flash_exit_code = $flashExitCode
@@ -237,6 +330,8 @@ try {
         $result.message = "BurnToolCmd exited with code $flashExitCode."
         exit $ExitCodes.FlashFailed
     }
+    Update-RunStage "FLASH_SUCCEEDED" $runId $evidenceDir $statePath $latestRunPath `
+        "BurnTool succeeded; serial verification has not started yet."
 
     if ($SkipSerialVerify) {
         $result.result = "FLASH_SUCCESS_SERIAL_SKIPPED"
@@ -244,9 +339,13 @@ try {
         exit $ExitCodes.Success
     }
 
-    Write-Host "[verify] 等待串口释放并监听 READY；如板卡未自动启动，请再按一次 RESET。" -ForegroundColor Yellow
+    Write-Host "[verify] 正在打开串口；打开后将弹出烧录完成复位提醒。" -ForegroundColor Yellow
     Start-Sleep -Seconds 2
-    $ready = Wait-SerialMarker $targetPort ([int]$config.serial.baud_rate) ([string]$config.serial.ready_marker) ([int]$config.serial.ready_timeout_seconds) (Join-Path $evidenceDir "serial.log")
+    Update-RunStage "SERIAL_VERIFYING" $runId $evidenceDir $statePath $latestRunPath `
+        "Serial port is opening; reset reminder will be shown after it is ready."
+    $ready = Wait-SerialMarker $targetPort ([int]$config.serial.baud_rate) `
+        ([string]$config.serial.ready_marker) ([int]$config.serial.ready_timeout_seconds) `
+        (Join-Path $evidenceDir "serial.log") -PromptForReset -DisablePopup:$NoPopup
     $result.ready_detected = $ready
     if (-not $ready) {
         $result.result = "FLASH_SUCCESS_BUT_NO_READY"
@@ -265,5 +364,7 @@ try {
 } finally {
     $result.finished_at = [DateTimeOffset]::Now.ToString("o")
     Write-JsonFile $result $resultPath
+    Update-RunStage "FINISHED" $runId $evidenceDir $statePath $latestRunPath `
+        "$($result.result): $($result.message)"
     Write-Host "[evidence] $evidenceDir"
 }

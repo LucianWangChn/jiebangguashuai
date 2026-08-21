@@ -3,7 +3,7 @@
 > 面向本项目开发期间使用的 Codex、其他开发 Harness、两名参赛开发者及评审者。
 
 **文档状态：DRAFT v0.1（方向基线）**  
-**最后更新：2026-08-19**
+**最后更新：2026-08-21**
 
 ## 一句话说明
 
@@ -44,7 +44,8 @@
 16. [15_Agent_Kernel与Context_Planning.md](15_Agent_Kernel与Context_Planning.md)
 17. [16_Tool_Skill与CodeArtsAdapter契约.md](16_Tool_Skill与CodeArtsAdapter契约.md)
 18. [17_Memory_Event_Replanner规范.md](17_Memory_Event_Replanner规范.md)
-19. [CURRENT_STATE.md](CURRENT_STATE.md)
+19. [18_WS63_Phase1阶段状态.md](18_WS63_Phase1阶段状态.md)
+20. [CURRENT_STATE.md](CURRENT_STATE.md)
 
 ## 事实文件
 

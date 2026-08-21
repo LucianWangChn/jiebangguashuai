@@ -11,4 +11,8 @@
 ## 通用工程工具
 
 - [`tools/hil/`](tools/hil/)：WS63 半自动烧录、串口启动验证与证据归档工具。
+- [`firmware/ws63/samples/`](firmware/ws63/samples/)：可审查、可同步到 SDK 的 WS63 比赛固件样例源。
+- [`tools/ws63/`](tools/ws63/)：WS63 样例 overlay 安装与配置工具。
+- [`tools/ws63/README.md`](tools/ws63/README.md)：从新检出开始的统一构建、烧录和验证工作流。
+- [`book/18_WS63_Phase1阶段状态.md`](book/18_WS63_Phase1阶段状态.md)：本轮产物与比赛 Phase 1/英雄场景的完成度映射。
 - [`book/13_通用工程产物管理.md`](book/13_通用工程产物管理.md)：可复用新增产物的入库与说明约定。

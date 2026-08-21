@@ -1,14 +1,14 @@
 param(
-    [string]$SdkRoot = "E:\develop\xingshan\fbb_ws63\src",
-    [string]$Python = "E:\develop\xingshan\tools\python\python.exe",
-    [string]$Ccache = "E:\develop\xingshan\tools\cfbb\thirdparty\ccache\ccache.exe",
-    [string]$Cmake = "E:\develop\xingshan\tools\python\Lib\site-packages\cmake\data\bin\cmake.exe",
-    [string]$Ninja = "E:\develop\xingshan\tools\Windows\ninja\ninja.exe",
-    [string]$ToolEnv = "E:\develop\xingshan\tools\Windows\cc_riscv32_win_env",
+    [string]$SdkRoot = $env:WS63_SDK_ROOT,
+    [string]$Python = $env:WS63_PYTHON,
+    [string]$Ccache = $env:WS63_CCACHE,
+    [string]$Cmake = $env:WS63_CMAKE,
+    [string]$Ninja = $env:WS63_NINJA,
+    [string]$ToolEnv = $env:WS63_TOOL_ENV,
     [string]$Target = "ws63-liteos-app",
     [int]$Jobs = 1,
     [switch]$Clean,
-    [string]$Firmware = "E:\develop\xingshan\fbb_ws63\src\output\ws63\fwpkg\ws63-liteos-app\ws63-liteos-app_all.fwpkg",
+    [string]$Firmware,
     [string]$DeviceConfig = (Join-Path $PSScriptRoot "devices\A01.json"),
     [string]$Port,
     [switch]$BuildOnly,
@@ -18,7 +18,12 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
+if ([string]::IsNullOrWhiteSpace($SdkRoot)) {
+    throw "SDK root is required. Use the workflow environment config, pass -SdkRoot, or set WS63_SDK_ROOT."
+}
+
 function Resolve-RequiredFile([string]$LiteralPath, [string]$Label) {
+    if ([string]::IsNullOrWhiteSpace($LiteralPath)) { throw "$Label path is empty." }
     $resolved = Resolve-Path -LiteralPath $LiteralPath -ErrorAction SilentlyContinue
     if (-not $resolved -or -not (Test-Path -LiteralPath $resolved.ProviderPath -PathType Leaf)) {
         throw "$Label not found: $LiteralPath"
@@ -28,6 +33,9 @@ function Resolve-RequiredFile([string]$LiteralPath, [string]$Label) {
 
 $sdkPath = Resolve-Path -LiteralPath $SdkRoot -ErrorAction SilentlyContinue
 if (-not $sdkPath) { throw "SDK root not found: $SdkRoot" }
+if ([string]::IsNullOrWhiteSpace($Firmware)) {
+    $Firmware = Join-Path $sdkPath.ProviderPath "output\ws63\fwpkg\$Target\${Target}_all.fwpkg"
+}
 $pythonPath = Resolve-RequiredFile $Python "Python"
 $ccachePath = Resolve-RequiredFile $Ccache "ccache"
 $cmakePath = Resolve-RequiredFile $Cmake "CMake"
@@ -38,11 +46,14 @@ if (-not $toolEnvPath -or -not (Test-Path -LiteralPath $toolEnvPath.ProviderPath
 }
 $buildEntry = Resolve-RequiredFile (Join-Path $sdkPath.ProviderPath "build.py") "WS63 build entry"
 $repoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+$mapValidator = Resolve-RequiredFile (Join-Path $repoRoot "tools\ws63\Test-Ws63LinkMap.ps1") "Link map validator"
 $buildRunId = "{0}-{1}" -f ([DateTimeOffset]::Now.ToString("yyyyMMdd-HHmmss")), ([Guid]::NewGuid().ToString("N").Substring(0, 8))
 $buildEvidence = Join-Path $repoRoot "evidence\build\$buildRunId"
 New-Item -ItemType Directory -Path $buildEvidence -Force | Out-Null
 $buildLog = Join-Path $buildEvidence "build.log"
 $buildResultPath = Join-Path $buildEvidence "result.json"
+$sampleArchive = Join-Path $sdkPath.ProviderPath "output\ws63\acore\$Target\application\samples\libsamples.a"
+$targetOutput = Join-Path $sdkPath.ProviderPath "output\ws63\acore\$Target"
 $buildArgs = @("build.py", $Target)
 if ($Clean) { $buildArgs += "-c" }
 $buildArgs += "-j$Jobs"
@@ -63,17 +74,33 @@ $result = [ordered]@{
     tool_env = $toolEnvPath.ProviderPath
     firmware = $Firmware
     firmware_sha256 = $null
+    sample_archive = $sampleArchive
+    stale_sample_archive_removed = $false
+    map_validation = $null
+    size_tool = $null
+    memory_report = $null
     build_exit_code = $null
     message = $null
 }
 
 try {
     Set-Content -LiteralPath (Join-Path $buildEvidence "build-command.txt") -Encoding utf8 -Value $result.command
+    # This SDK's archive rule can retain members from a previously selected sample.
+    # Removing only the generated archive forces Ninja to recreate it from the current build graph.
+    if (Test-Path -LiteralPath $sampleArchive -PathType Leaf) {
+        Remove-Item -LiteralPath $sampleArchive -Force
+        $result.stale_sample_archive_removed = $true
+        Write-Host "[build] Removed generated sample archive to prevent stale sample objects: $sampleArchive"
+    }
+    $sizeTool = Get-ChildItem (Join-Path $sdkPath.ProviderPath "tools\bin\compiler\riscv") `
+        -Recurse -File -Filter "riscv32-linux-musl-size.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($sizeTool) { $result.size_tool = $sizeTool.FullName }
     $originalPath = $env:PATH
     try {
         $pythonDir = Split-Path $pythonPath -Parent
         $env:PATH = @(
             (Split-Path $ccachePath -Parent)
+            $(if ($sizeTool) { $sizeTool.DirectoryName })
             $toolEnvPath.ProviderPath
             (Split-Path $cmakePath -Parent)
             (Split-Path $ninjaPath -Parent)
@@ -105,8 +132,32 @@ try {
     }
     $result.firmware = $firmwarePath
     $result.firmware_sha256 = (Get-FileHash -LiteralPath $firmwarePath -Algorithm SHA256).Hash.ToLowerInvariant()
+    $memorySource = Resolve-RequiredFile (Join-Path $targetOutput "$Target.mem") "Memory report"
+    $memoryEvidence = Join-Path $buildEvidence "memory-report.txt"
+    Copy-Item -LiteralPath $memorySource -Destination $memoryEvidence
+    $result.memory_report = $memoryEvidence
     $result.result = "BUILD_SUCCESS"
     $result.message = "Build succeeded and a fresh firmware package was found."
+
+    $deviceConfigPath = Resolve-RequiredFile $DeviceConfig "Device config"
+    $deviceConfigValue = Get-Content -LiteralPath $deviceConfigPath -Raw | ConvertFrom-Json
+    if ($deviceConfigValue.PSObject.Properties.Name -contains "build_validation") {
+        $validation = $deviceConfigValue.build_validation
+        $mapPath = if ($validation.PSObject.Properties.Name -contains "map_path" -and
+            -not [string]::IsNullOrWhiteSpace([string]$validation.map_path)) {
+            [string]$validation.map_path
+        } else {
+            Join-Path $sdkPath.ProviderPath ([string]$validation.map_relative_to_sdk)
+        }
+        $mapResultPath = Join-Path $buildEvidence "map-validation.json"
+        & $mapValidator -MapPath $mapPath -RequiredPatterns @($validation.required_patterns) `
+            -ForbiddenPatterns @($validation.forbidden_patterns) -ResultPath $mapResultPath
+        if ($LASTEXITCODE -ne 0) {
+            $result.map_validation = Get-Content -LiteralPath $mapResultPath -Raw | ConvertFrom-Json
+            throw "Link map validation failed. See $mapResultPath"
+        }
+        $result.map_validation = Get-Content -LiteralPath $mapResultPath -Raw | ConvertFrom-Json
+    }
 
     if ($BuildOnly) { exit 0 }
 
@@ -117,7 +168,8 @@ try {
     & $flashScript @flashArgs
     exit $LASTEXITCODE
 } catch {
-    $result.result = if ($result.result -eq "STARTED") { "BUILD_PREFLIGHT_FAILED" } else { $result.result }
+    $result.result = if ($result.result -eq "BUILD_SUCCESS") { "BUILD_VALIDATION_FAILED" } `
+        elseif ($result.result -eq "STARTED") { "BUILD_PREFLIGHT_FAILED" } else { $result.result }
     $result.message = $_.Exception.Message
     Write-Host "[build failed] $($_.Exception.Message)" -ForegroundColor Red
     exit 50

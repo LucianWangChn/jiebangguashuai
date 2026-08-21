@@ -1,0 +1,40 @@
+{
+  "schema_version": "1.0",
+  "profile_status": "CONNECTED_PORT_IDENTIFIED_PERIPHERALS_GUIDE_MAPPED",
+  "device_id": "A01",
+  "board_vendor": "润和",
+  "board_model": "星闪开发套件（具体版本待板卡贴纸复核）",
+  "chip": "ws63",
+  "serial": {
+    "port": "COM3",
+    "baud_rate": 115200,
+    "expected_pnp_id_regex": "^USB\\\\VID_1A86&PID_7522\\\\",
+    "ready_marker": "SMART_LIGHT_BOOT",
+    "ready_timeout_seconds": 60
+  },
+  "flash": {
+    "baud_rate": 115200,
+    "reset_mode": "manual",
+    "automatic_reset_status": "UNSUPPORTED_ONBOARD_DTR_RTS_NOT_CONNECTED",
+    "reset_net": "POWER_ON_C",
+    "burn_tool_env": "WS63_BURN_TOOL"
+  },
+  "firmware": {
+    "relative_to_sdk": "output\\ws63\\fwpkg\\ws63-liteos-app\\ws63-liteos-app_all.fwpkg",
+    "source_status": "SMART_LIGHT_SMOKE_REQUIRES_FRESH_BUILD_AND_CONFIRMATION"
+  },
+  "build_validation": {
+    "map_relative_to_sdk": "output\\ws63\\acore\\ws63-liteos-app\\ws63-liteos-app.map",
+    "required_patterns": [
+      "smart_light_smoke\\.c\\.obj"
+    ],
+    "forbidden_patterns": [
+      "yocc_sensor_demo\\.c\\.obj"
+    ]
+  },
+  "provenance": {
+    "source_type": "user_report_local_pnp_scan_and_course_guide",
+    "reported_at": "2026-08-21",
+    "note": "COM3 身份已实测；PIR/光敏/RGB 引脚来自 1-2 光随境动实验手册；2026-08-21 已观察到 RGB 自检，但输入极性和完整实体行为仍待无 YOCC 冲突固件复核。"
+  }
+}

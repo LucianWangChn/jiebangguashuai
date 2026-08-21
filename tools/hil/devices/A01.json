@@ -17,10 +17,10 @@
     "reset_mode": "manual",
     "automatic_reset_status": "UNSUPPORTED_ONBOARD_DTR_RTS_NOT_CONNECTED",
     "reset_net": "POWER_ON_C",
-    "burn_tool": "E:\\develop\\xingshan\\tools\\BurnToolCmd\\BurnToolCmd.exe"
+    "burn_tool_env": "WS63_BURN_TOOL"
   },
   "firmware": {
-    "path": "E:\\develop\\xingshan\\fbb_ws63\\src\\output\\ws63\\fwpkg\\ws63-liteos-app\\ws63-liteos-app_all.fwpkg",
+    "relative_to_sdk": "output\\ws63\\fwpkg\\ws63-liteos-app\\ws63-liteos-app_all.fwpkg",
     "source_status": "YOCC_SENSOR_BASELINE_REQUIRES_FRESH_BUILD_AND_CONFIRMATION"
   },
   "provenance": {
