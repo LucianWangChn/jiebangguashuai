@@ -3,8 +3,9 @@
 .codeartsdoer/
 .codegraph/
 
-# 仓颉构建产物。
-agent/build/
+# 仓颉构建产物（流水线配置 codearts.yml 除外）。
+agent/build/*
+!agent/build/codearts.yml
 agent/target/
 **/target/
 
