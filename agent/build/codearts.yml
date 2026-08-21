@@ -148,6 +148,8 @@ jobs:
             source "${HOME}/cangjie-env.sh"
             cd "${WORKSPACE:-.}/agent"
             mkdir -p build/reports
+            # 现状说明：本仓库 agent/tests 自动化测试（场景 A/B/C 及变体，65 项断言）
+            # 当前由 build.ps1 -Tests 的等价 cjc 命令构建并运行 agent_tests.exe 驱动。
             # 等价回退（当所用 cjpm 版本不支持 test 子命令时，替换为仓库 build.ps1 -Tests 的等价命令）：
             #   cjc -p tests --output-type exe -o build/bin/agent_tests.exe \
             #       --import-path build/cjo -L build/cjo \
