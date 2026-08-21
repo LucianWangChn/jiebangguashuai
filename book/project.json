@@ -1,0 +1,62 @@
+{
+  "schema_version": "1.0",
+  "updated_at": "2026-08-21",
+  "status": "PARTIAL",
+  "goal": "Build a real-device, end-cloud collaborative Agent with verified control, autonomy, recovery and capability evolution.",
+  "principles": [
+    "REAL_HARDWARE_ONLY_FOR_CONTEST_EVIDENCE",
+    "EXPLICIT_COMMANDS_MUST_BE_FOLLOWED_EXACTLY",
+    "HIGH_RISK_ACTIONS_REQUIRE_CONFIRMATION",
+    "BUILD_FLASH_BOOT_PHYSICAL_ACTION_ARE_SEPARATE_CHECKPOINTS",
+    "UNKNOWN_FACTS_MUST_NOT_BE_INFERRED"
+  ],
+  "modules": {
+    "book": {
+      "path": "book",
+      "status": "CURRENT"
+    },
+    "hardware_ws63": {
+      "path": "hardware/ws63",
+      "public_entry": "hardware/ws63/workflow.ps1",
+      "status": "PARTIAL"
+    },
+    "agent": {
+      "path": null,
+      "status": "NOT_MIGRATED"
+    },
+    "harmony": {
+      "path": null,
+      "status": "NOT_MIGRATED"
+    }
+  },
+  "capabilities": {
+    "pir_light_rgb_local_loop": {
+      "status": "PARTIAL",
+      "current_evidence": "E1 isolated build; mixed-package boot and RGB observation are not independent E4 proof",
+      "target": "E4"
+    },
+    "exact_device_control": {
+      "status": "TARGET",
+      "target": "E5"
+    },
+    "authorized_home_autonomy": {
+      "status": "TARGET",
+      "target": "E5"
+    },
+    "physical_fault_recovery": {
+      "status": "TARGET",
+      "target": "E5"
+    },
+    "aiot_capability_evolution": {
+      "status": "PARTIAL",
+      "target": "E5"
+    }
+  },
+  "physical_devices": [],
+  "physical_inventory_status": "UNKNOWN_BOARD_REVISION; DO_NOT_REGISTER_UNTIL_PHYSICAL_INSPECTION",
+  "active_task": {
+    "id": "WS63_SMART_LIGHT_PHASE1",
+    "owner": "UNASSIGNED",
+    "next_gate": "Flash isolated package and verify PIR x light-state matrix"
+  }
+}
