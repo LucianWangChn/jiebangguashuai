@@ -18,7 +18,7 @@
     "hardware_ws63": {
       "path": "hardware/ws63",
       "public_entry": "hardware/ws63/workflow.ps1",
-      "status": "GATEWAY_PREREQUISITES_VERIFIED"
+      "status": "GATEWAY_INTEGRATED_SOURCE_FIX_PENDING_FLASH"
     },
     "device_contract": {
       "path": "book/contracts/DEVICE_CONTRACT.md",
@@ -34,9 +34,9 @@
     },
     "gateway": {
       "path": "gateway",
-      "public_entry": "gateway/gateway.js",
-      "status": "MOCK_ROUNDTRIP_VERIFIED",
-      "note": "Design (DESIGN.md), Device Contract models, simulated source, REST+WS API and Gateway local decision implemented; simulated minimal roundtrip verified (PIR report -> decision -> light command -> readback). Real IoTDA source and Agent RealGatewayAdapter pending."
+      "public_entry": "gateway/run.ps1",
+      "status": "REAL_DEVICE_VERIFIED",
+      "note": "Exact IoTDA model, dual application topics, Device Contract validation, presence policy, command ACK plus shadow readback, idempotency and localhost Agent API are implemented. A Node.js simulated roundtrip reference (gateway/gateway.js + internal/*.js) is retained for offline software-layer verification."
     },
     "harmony": {
       "path": "harmony",
@@ -52,6 +52,18 @@
     "iotda_device_roundtrip": {
       "status": "VERIFIED_ON_DEVICE",
       "target": "E4"
+    },
+    "gateway_device_roundtrip": {
+      "status": "VERIFIED_ON_DEVICE",
+      "target": "E5"
+    },
+    "presence_to_light_policy": {
+      "status": "VERIFIED_ON_DEVICE",
+      "target": "E5"
+    },
+    "presence_true_to_light_acceptance": {
+      "status": "AWAITING_PHYSICAL_TRIGGER",
+      "target": "E5"
     },
     "exact_agent_device_control": {
       "status": "TARGET",
@@ -76,9 +88,9 @@
     }
   ],
   "active_task": {
-    "id": "GATEWAY_IOTDA_ROUNDTRIP",
+    "id": "GATEWAY_LIVE_PRESENCE_ACCEPTANCE",
     "owner": "CODEX",
     "constraint": "NO_RESET_NO_FLASH",
-    "next_gate": "Real IoTDA source (dynamic password, power<->brightness mapping) or Gateway decision -> light command -> state readback over real link"
+    "next_gate": "Real PIR true -> presence report -> Gateway decision -> set_light -> ACK and shadow readback"
   }
 }

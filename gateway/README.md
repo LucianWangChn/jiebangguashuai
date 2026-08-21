@@ -1,76 +1,140 @@
-# Gateway 模块
+# Gateway
 
-设备侧与 Agent / Harmony 之间的传输边界实现（GATEWAY_MINIMUM_ROUNDTRIP）。
+本模块把真实 WS63、Huawei IoTDA 与 Agent 的 Device Contract 隔离开。它不包含凭据，不依赖串口，也不会执行编译、烧录或复位。
 
-> 状态：`MOCK_ROUNDTRIP_VERIFIED` —— 模拟源最小闭环已验证（REST + WS + 决策），
-> 真实 IoTDA 源（`internal/iotda_source.js`）与 Agent `RealGatewayAdapter` 为后续任务。
-> 设计依据见 [`DESIGN.md`](DESIGN.md)，契约唯一来源为 `book/contracts/DEVICE_CONTRACT.md`。
+> 主实现为 Python（`iot_gateway/`，`run.ps1` 入口，真实 IoTDA 实板验证）；
+> 另保留 Node.js 模拟参考（`gateway.js` + `internal/*.js`），用于无硬件/无云端时的软件层闭环验证（见「模拟参考」一节）。
 
-## 运行
+## 已实现边界
 
-```powershell
-# 模拟源（默认，无硬件/无云端凭据即可跑通最小闭环）
-node .\gateway\gateway.js --port 8080
-
-# 自定义设备 id
-node .\gateway\gateway.js --port 8080 --device room_node_01
+```text
+WS63 properties/report -> IoTDA -> sensor_data MQTTS
+WS63 messages/up       -> IoTDA -> device_contract MQTTS
+Gateway decision       -> IoTDA v5 standard command -> WS63
+WS63 command response  -> IoTDA REST response
+WS63 properties/report -> IoTDA shadow readback
+Agent                  -> localhost:8787 Device Contract API
 ```
 
-启动后输出各接口路径。健康检查：`GET http://127.0.0.1:8080/healthz`。
+- `sensor_data` 用于低延迟获取 `power/presence`。
+- `device_contract` 转发固件原始 `state/event/command_result`，Gateway 使用仓库 JSON Schema 校验，不伪造 `boot_id/seq/is_bright/control_mode`。
+- presence 策略是 `true -> ON`、`false -> OFF`。它只表示 PIR 当前触发，不解释为持续占用。
+- 运行前切换 `REMOTE`；正常停止时先恢复 `AUTO`，避免 Gateway 停止后设备失去本地自治。
+- `set_light` 只有收到设备 ACK 且影子回读一致才返回 Tool `SUCCESS`；无法确认返回 `UNKNOWN`，不猜测结果。
+- 首次由 presence 引起的成功灯控会生成 `.local/gateway/evidence/presence-roundtrip.json`，可在无人盯终端时完成实物触发留证。
+- MQTTS 瞬态断线会累计 `error_count`；自动重连后清除当前 `last_error` 并保留 `last_error_at/last_recovered_at`，区分当前故障与历史故障。
+
+## 配置
+
+复制非敏感模板到 Git 忽略目录并填写设备映射：
+
+```powershell
+Copy-Item .\gateway\config.example.json .\.local\gateway\config.json
+```
+
+IAM 密码、应用侧 Access Key / Access Code 只能通过环境变量或 `-CredentialDir` 注入。`tools/run_with_huawei_env.py` 只把值传给子进程，不打印也不写盘。
+
+## 标准流程
+
+```powershell
+# 1. 只读检查
+pwsh -File .\gateway\run.ps1 -Action Doctor -CredentialDir <华为云凭据目录>
+
+# 2. 预览并应用精确物模型与 device.message 转发规则
+pwsh -File .\gateway\run.ps1 -Action PlanCloud -CredentialDir <华为云凭据目录>
+pwsh -File .\gateway\run.ps1 -Action ApplyCloud -CredentialDir <华为云凭据目录>
+
+# 3. 真实命令、ACK、影子回读验证；末尾恢复 AUTO
+pwsh -File .\gateway\run.ps1 -Action Verify -CredentialDir <华为云凭据目录>
+
+# 4. 启动 Gateway；正常停止会恢复 AUTO
+pwsh -File .\gateway\run.ps1 -Action Serve -CredentialDir <华为云凭据目录>
+pwsh -File .\gateway\run.ps1 -Action Status
+pwsh -File .\gateway\run.ps1 -Action Stop
+```
+
+后台运行可追加 `-Background`。脚本只有在 MQTT 与运行态真正就绪后才返回；`Status` 同时报告 PID、状态快照和日志路径，`Stop` 等待退出并核对 AUTO 恢复。状态、日志、命令账本和实测证据只写入 `.local/gateway/`。
+
+`cloud/smarthome-capabilities.json` 将 `smarthome` 标记为本项目独占的精确模型。`ApplyCloud` 会从该服务删除不在清单中的课程遗留属性、命令和命令参数；不要把这一模式用于多人共用的产品服务。产品 ID 与现有设备不变，物模型对齐不要求固件重烧录。
+
+## Agent API
+
+```text
+GET  /health
+GET  /v1/devices/{logical_device_id}/state
+POST /v1/commands
+```
+
+`POST /v1/commands` 请求体是完整 Device Contract command，返回 `ToolExecutionResult`。默认只绑定 `127.0.0.1`；设置 `GATEWAY_API_TOKEN` 后要求 `Authorization: Bearer <token>`。
+
+## 幂等限制
+
+Gateway 按 Agent `request_id + command + args` 持久去重，并拒绝冲突。IoTDA 标准命令 API 不允许调用方指定设备 Topic 中的 `request_id`，因此网络超时后不能以同一设备 request ID 重发。此时 Gateway 返回并缓存 `UNKNOWN`，再通过影子或后续状态确认，避免盲目重复执行。
 
 ## 测试
 
 ```powershell
-# 单元测试（契约层 + 模拟最小闭环）：22 项断言
-node .\gateway\tests\run.js
-
-# 产品级集成验证（真实 HTTP/WS 协议模拟 Harmony 页面完整交互）：22 项断言
-node .\gateway\tests\integration.test.js
+# Python 主实现（契约解析、状态新鲜度、幂等、MQTT 假连接等）
+python -m pip install -r .\gateway\requirements.txt
+$env:PYTHONPATH = ".\gateway"
+python -m unittest discover -s .\gateway\tests -v
 ```
 
-退出码 = 失败断言数（0 = 全部通过）。覆盖：
-- 契约层：DeviceState/DeviceEvent/Command/ToolExecutionResult 往返与严格性（非法枚举、未知字段、负 seq、from==to 等拒绝）；
-- 最小闭环：AUTO 冲突、REMOTE 执行+回读、幂等重放、延迟>5s→UNKNOWN、离线、Gateway 本地决策（提议→授权→执行→回读；AUTO 不越权）；
-- 集成验证：页面轮询 snapshot → 命令 → WS 订阅 → 传感器事件驱动决策 → 授权/拒绝 → 回读 → 离线防护（与 harmony/index.ets 冻结的字段逐一比对）。
+### 模拟参考（Node.js，无硬件/无云端）
+
+`gateway.js` + `internal/*.js` 提供 Device Contract 严格模型与模拟 WS63 数据源，用于软件层闭环验证：
+
+```powershell
+node .\gateway\tests\run.js              # 契约层 + 模拟最小闭环：22 项断言
+node .\gateway\tests\integration.test.js # 产品级集成（模拟页面 HTTP/WS 交互）：22 项断言
+```
 
 证据（模拟层，E1/E2，非实体闭环）见 [`tests/evidence/roundtrip-e2e.txt`](tests/evidence/roundtrip-e2e.txt)
 与 [`tests/evidence/integration.txt`](tests/evidence/integration.txt)。
 
-## 北向 API（与 harmony/index.ets 冻结一致）
+## 测试
 
-| 方法 | 路径 | 说明 |
-|---|---|---|
-| GET | `/api/v1/devices/{id}/snapshot` | DeviceSnapshot（契约 §15.1） |
-| POST | `/api/v1/devices/{id}/commands` | Command → ToolExecutionResult（契约 §16） |
-| POST | `/api/v1/autonomy/confirm` | `{request_id, approved}` 授权自治执行 |
-| WS | `/api/v1/devices/{id}/events` | DeviceEvent / autonomy_request 推送 |
+```powershell
+# Python 主实现（契约解析、状态新鲜度、幂等、MQTT 假连接等）
+python -m pip install -r .\gateway\requirements.txt
+$env:PYTHONPATH = ".\gateway"
+python -m unittest discover -s .\gateway\tests -v
+```
+
+### 模拟参考（Node.js，无硬件/无云端）
+
+`gateway.js` + `internal/*.js` 提供 Device Contract 严格模型与模拟 WS63 数据源，用于软件层闭环验证：
+
+```powershell
+node .\gateway\tests\run.js              # 契约层 + 模拟最小闭环：22 项断言
+node .\gateway\tests\integration.test.js # 产品级集成（模拟页面 HTTP/WS 交互）：22 项断言
+```
+
+证据（模拟层，E1/E2，非实体闭环）见 [`tests/evidence/roundtrip-e2e.txt`](tests/evidence/roundtrip-e2e.txt)
+与 [`tests/evidence/integration.txt`](tests/evidence/integration.txt)。
 
 ## 目录
 
 ```text
 gateway/
-├─ gateway.js        唯一公共入口
-├─ DESIGN.md         传输边界设计（冻结中）
-├─ README.md         本文件
-├─ internal/
-│  ├─ contract.js        Device Contract 数据模型（严格解析/序列化）
-│  ├─ simulated_source.js  模拟 WS63 数据源（AUTO/REMOTE/幂等/超时/离线）
-│  ├─ command_ledger.js    request_id 台账（超时→UNKNOWN）
-│  ├─ decision.js          Gateway 本地规则（最小闭环兜底，标注 gateway_local_rule）
-│  ├─ translator.js        南向⇄北向映射（IoTDA 物模型映射预留）
-│  └─ http_server.js       REST + WS（零依赖实现）
+├─ run.ps1            主实现入口（Python，真实 IoTDA）
+├─ iot_gateway/       Python 实现包（api/cloud/command/config/contract/iotda/mqtt/runtime/state）
+├─ requirements.txt   Python 依赖（paho-mqtt、jsonschema）
+├─ config.example.json  非敏感配置模板（真实配置放 .local/gateway/）
+├─ cloud/smarthome-capabilities.json  IoTDA 物模型精确清单
+├─ DESIGN.md          传输边界设计
+├─ README.md          本文件
+├─ gateway.js         Node 模拟参考入口（离线软件层验证）
+├─ internal/          Node 模拟参考实现（contract/simulated_source/command_ledger/decision/http_server）
 ├─ tests/
-│  ├─ harness.js          单进程测试框架
-│  ├─ contract.test.js    契约层测试
-│  ├─ roundtrip.test.js   最小闭环测试
-│  ├─ run.js              测试入口
-│  └─ evidence/           验证证据（纯文本，无凭据）
-└─ .gitignore 中忽略 node_modules（接入 IoTDA 后 npm install mqtt）
+│  ├─ test_*.py       Python 主实现单元测试（unittest）
+│  ├─ run.js / contract.test.js / roundtrip.test.js / integration.test.js / harness.js  Node 模拟参考测试
+│  └─ evidence/       模拟层验证证据（纯文本，无凭据）
+└─ tools/run_with_huawei_env.py  华为云凭据注入（在仓库根 tools/）
 ```
 
 ## 配置与凭据边界
 
-- 运行配置与真实 IoTDA 凭据只放 `.local/`（如 `.local/gateway.json`、`.local/gateway-iotda.json`），**不提交**；
-- 无凭据时默认启动模拟源，任何环境可复现闭环；
-- 真实接入（`--source iotda`）需完成 `internal/iotda_source.js`：动态密码（timestamp 为 HMAC key、device secret 为 message）、
-  `power⇄brightness` 物模型映射（NOTES.md §契约适配边界，未实测，标 UNKNOWN）。
+- 运行配置与真实 IoTDA 凭据只放 `.local/gateway/`（`.local/gateway/config.json`、`.local/gateway/evidence/`），**不提交**；
+- IAM 密码、Access Key / Access Code 仅经环境变量或 `-CredentialDir` 注入，`tools/run_with_huawei_env.py` 只透传不落盘；
+- 无硬件/无云端时可用 Node 模拟参考复现软件层闭环。

@@ -9,6 +9,13 @@ agent/build/*
 agent/target/
 **/target/
 
+# Python caches and virtual environments.
+__pycache__/
+*.py[cod]
+.venv/
+# pip 意外残留的临时构建目录（安装中断时可能出现在仓库根）。
+pip-*/
+
 # 编辑器与本地杂项。
 .vscode/
 log.txt

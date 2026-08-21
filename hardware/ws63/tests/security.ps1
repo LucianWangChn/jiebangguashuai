@@ -1,12 +1,19 @@
 $ErrorActionPreference = "Stop"
 $moduleRoot = Split-Path $PSScriptRoot -Parent
 $mqttSource = Get-Content -LiteralPath (Join-Path $moduleRoot "firmware\connectivity\iotda_mqtt.c") -Raw
+$codecSource = Get-Content -LiteralPath (Join-Path $moduleRoot "firmware\runtime\device_codec.c") -Raw
 foreach ($required in @(
     'IOTDA_MQTT_CONNECTED,transport=mqtt,port=1883',
     'strcmp(schema_version->valuestring, DEVICE_SCHEMA_VERSION) == 0',
     'strcmp(type->valuestring, "command") == 0'
 )) {
     if (-not $mqttSource.Contains($required)) { throw "Missing MQTT runtime guard: $required" }
+}
+foreach ($required in @(
+    'strcmp(result->command_name, "set_control_mode") == 0',
+    '"control_mode", device_mode_text(result->reported_mode)'
+)) {
+    if (-not $codecSource.Contains($required)) { throw "Missing command_result contract encoding: $required" }
 }
 if ($mqttSource -match 'MQTTClient_SSLOptions|options\.ssl\s*=|globalsign_root') {
     throw "MQTT 1883 runtime still contains an active TLS transport configuration."

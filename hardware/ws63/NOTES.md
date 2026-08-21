@@ -13,7 +13,8 @@
 | AUTO/REMOTE、事件、幂等、命令结果 | DONE | AUTO 冲突及 REMOTE ON/OFF 均已实板闭环 |
 | Wi-Fi、时间同步、断线重连 | DONE | 板端网络任务已运行并持续 MQTT 心跳 |
 | IoTDA 上报、命令、响应、影子回读 | DONE | `PUBLISH rc: 0`、命令同步响应、影子读取成功 |
-| Gateway / Agent / OpenHarmony | 未开始联调 | 不属于本轮设备侧实现 |
+| Gateway | DONE | 双 Topic、标准命令、ACK、影子回读和本机 API 已接入实板 |
+| Agent / OpenHarmony | PARTIAL | Agent Mock 通过；真实 Adapter 与完整 Harmony 工程待联调 |
 
 ## 当前验收固件
 
@@ -27,6 +28,19 @@
 - 链接隔离：必要运行时对象存在，YOCC 和旧 smart-light 对象不存在
 - 当前板端状态：`AUTO / OFF`
 
+## 未烧录源码候选
+
+Gateway 实测发现板上 `v0.2.2` 对成功的 `set_control_mode` 错误编码为 `reported.light.power`。仓库源码已改为 `reported.control_mode`，但遵守本轮 `NO_RESET_NO_FLASH` 约束，没有改变当前板上固件。
+
+- Build：`20260821-182450-0c2eae80`
+- 结果：`BUILD_SUCCESS`，旧 `libsamples.a` 已在编译前删除
+- SHA-256：`4a2bf8b7c0124bccad49642ad3f1e7d5e6d326aaca21252b1e7b6d49c4e8101b`
+- 大小：`1,615,272 bytes`
+- Memory：ITCM `79.30%`，DTCM `90.99%`，SRAM `37.09%`
+- Link map：全部必要对象存在，课程旧样例对象不存在
+
+Gateway 会把当前板上这一已知旧回执记为 `CONTRACT_VIOLATION`，不把它误报为 MQTT 故障。REST 命令 ACK、完整 state 和影子回读不受影响。
+
 ## 端云闭环
 
 - 持续上报：`serial/20260821-164821-041f1a6f`
@@ -34,6 +48,7 @@
 - 云端只读验证：`cloud/20260821-171119-bac80586`
 - 云端六步验收：`cloud/20260821-171207-69ba0c7b`
 - 完整复位启动与四状态矩阵：`serial/20260821-172055-9b9232ff`
+- Gateway presence 纠偏：`.local/gateway/evidence/presence-roundtrip.json`，`presence=false,power=ON -> set_light OFF -> ACK/state/shadow OFF`
 
 六步命令序列均符合预期，并最终恢复 AUTO：
 
@@ -52,13 +67,13 @@
 
 云端已有设备 `SmartLight_01`。电脑端和板端均已通过设备级鉴权，因此“未创建设备”不是本轮问题。
 
+IoTDA 产品的 `smarthome` 服务现已精确收敛为真实板端能力：属性 `power/presence`，命令 `set_light(power)` 与 `set_control_mode(mode)`。产品 ID 和设备 ID 未变，课程遗留温湿度、空调、窗帘及 brightness 模型字段已删除。设备影子 API 仍可能返回历史 `brightness=80` 缓存；该键已不属于现行物模型，也不参与控制。
+
 完整复位日志捕获到新 `boot_id=boot-0adaeec6cc536e33`，并依次出现 `SMART_ROOM_BOOT`、`WIFI_CONNECTED`、`TIME_SYNC,source=ntp`、`IOTDA_MQTT_CONNECTED` 和 `IOTDA_PUBLISHED`。同一启动周期还覆盖四种输入组合：仅 `motion=true && bright=false` 时灯为 ON，其余三种均为 OFF。
 
 ## 契约适配边界
 
-Device Contract 使用 `set_light { power: "ON" | "OFF" }`。当前 IoTDA 产品模型中的同名命令参数却是 `brightness:int`，二者不能直接视为同一接口。
-
-本轮通过 IoTDA custom command 验收冻结契约，即命令不携带 `service_id`。Gateway 接入时应显式完成 `power` 与云端产品模型字段的映射；Agent 继续以 `book/contracts/DEVICE_CONTRACT.md` 为准，不应依赖当前 IoTDA 物模型的 `brightness` 参数。
+Device Contract 与 IoTDA 现均使用 `set_light { power: "ON" | "OFF" }`。Gateway 对 Agent 暴露 RC1 command/state/ToolExecutionResult，对 IoTDA 使用 v5 标准命令 API；Agent 不依赖 MQTT Topic、云设备 ID 或历史物模型字段。
 
 ## 固化经验
 
@@ -84,4 +99,4 @@ SDK 全局启用 MBEDTLS 时，即使 URI 为 `tcp://`，Paho 仍引用 `SSLSock
 
 1. 人工确认 OLED 页面内容和刷新是否正常。
 2. 后续补充 30 分钟稳定性和实体影像证据；它们不阻塞 Gateway 最小闭环开发。
-3. Gateway 按冻结契约接入真实设备，处理超时、同 `request_id` 重试与 UNKNOWN，再与 Agent 联调。
+3. Gateway 已生成 `presence=false -> OFF` 实板证据；下一次真实 PIR 触发补充 `true -> ON` 证据，再把 Agent 真实 Adapter 接入本机 API。
