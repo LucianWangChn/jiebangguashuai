@@ -9,7 +9,7 @@
 - 实板已连续验证启动、NTP、MQTT、属性上报、命令响应、设备影子以及 PIR x 明暗四状态。
 - 构建、Memory 检查、烧录确认、双 RESET、实时串口监督和云端验收流程已固化。
 - Agent 的契约模型、MockDeviceAdapter、Planner、Tool、FailureRouter、Memory 与三场景测试已迁入 `agent/`。
-- Gateway 已实现 IoTDA 双 Topic、RC1 Schema 校验、状态新鲜度、持久幂等、标准命令 ACK/影子回读、本机 Agent API 和停止时恢复 AUTO。
+- Gateway 已实现 IoTDA 双 Topic、RC1 Schema 校验、状态新鲜度、持久幂等、标准命令 ACK/影子回读、本机 HTTP/SSE Agent API 和停止时恢复 AUTO；SSE 只推送真实 `DeviceEvent`，支持鉴权、独立有界队列、心跳与断开清理。
 - IoTDA `smarthome` 已精确对齐为 `power/presence` 与 `set_light/set_control_mode`；课程遗留模型字段已清理，路由规则 `jbg_device_contract_v1` 已激活。
 - 真实设备已通过 `REMOTE -> ON -> OFF -> AUTO` 和 Agent API 命令重放闭环，设备保持 ONLINE。
 - presence 策略已完成实板纠偏闭环：真实状态上报 `presence=false,power=ON` 后，Gateway 下发 OFF，设备 ACK、完整 state 与影子回读均为 OFF，并自动生成验收证据。

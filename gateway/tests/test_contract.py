@@ -74,6 +74,20 @@ class ContractCodecTests(unittest.TestCase):
         with self.assertRaises(ContractError):
             self.codec.parse_contract_message(json.dumps({"content": "{\"type\":\"state\"}"}))
 
+    def test_device_uplink_rejects_agent_command_payload(self) -> None:
+        command = {
+            "schema_version": "0.1-rc1",
+            "type": "command",
+            "request_id": "contract-test-1",
+            "device_id": "room_node_01",
+            "command": "set_light",
+            "args": {"power": "ON"},
+        }
+        with self.assertRaisesRegex(
+            ContractError, "device message must be state, event or command_result"
+        ):
+            self.codec.parse_contract_message(json.dumps({"content": command}))
+
 
 def _state(seq: int = 1) -> dict[str, object]:
     return {

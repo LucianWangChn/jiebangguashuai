@@ -317,6 +317,10 @@ class GatewayRuntime:
 
     def refresh_connection_status(self) -> None:
         connected = self._subscriber.connected.is_set()
+        # The Gateway cannot treat cached sensor data as current fact while its
+        # application-side MQTT connection is explicitly down.  Reconnection
+        # clears OFFLINE; normal age-based ONLINE/STALE calculation then resumes.
+        self.state.set_offline(not connected)
         with self._status_lock:
             was_connected = bool(self._status["mqtt_connected"])
             self._status["mqtt_connected"] = connected

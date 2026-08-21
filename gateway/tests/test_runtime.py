@@ -16,8 +16,15 @@ from iot_gateway.runtime import EvidenceWriter, GatewayRuntime
 
 
 class _FakeState:
+    def __init__(self) -> None:
+        self.offline = False
+
     def snapshot(self) -> dict[str, Any]:
-        return {"device": {"seq": 1}, "gateway": {"availability": "ONLINE"}}
+        availability = "OFFLINE" if self.offline else "ONLINE"
+        return {"device": {"seq": 1}, "gateway": {"availability": availability}}
+
+    def set_offline(self, offline: bool) -> None:
+        self.offline = offline
 
 
 class _FakeExecutor:
@@ -182,10 +189,12 @@ class GatewayRuntimeFileTests(unittest.TestCase):
             runtime._on_error("MQTTS disconnected: Keep alive timeout")
             connected.clear()
             runtime.refresh_connection_status()
+            self.assertEqual(runtime.state.snapshot()["gateway"]["availability"], "OFFLINE")
             connected.set()
             runtime.refresh_connection_status()
 
             self.assertTrue(runtime._status["mqtt_connected"])
+            self.assertEqual(runtime.state.snapshot()["gateway"]["availability"], "ONLINE")
             self.assertEqual(runtime._status["last_error"], "")
             self.assertTrue(runtime._status["last_error_at"])
             self.assertTrue(runtime._status["last_recovered_at"])

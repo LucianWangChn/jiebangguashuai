@@ -18,8 +18,10 @@ class StateStore:
         self._received_at = ""
         self._boot_id = ""
         self._last_seq = -1
+        self._retired_boot_ids: set[str] = set()
         self._explicitly_offline = False
-        self._event_callbacks: list[Callable[[dict[str, Any]], None]] = []
+        self._event_callbacks: dict[int, Callable[[dict[str, Any]], None]] = {}
+        self._next_subscription_id = 1
         self._command_results: dict[str, dict[str, Any]] = {}
 
     def ingest(self, message: ContractMessage) -> bool:
@@ -31,6 +33,14 @@ class StateStore:
             seq = int(payload.get("seq", -1))
             if boot_id == self._boot_id and seq <= self._last_seq:
                 return False
+            if boot_id != self._boot_id:
+                # A delayed packet from an older boot must not make that boot
+                # active again. boot_id has no sortable meaning, so remember
+                # every boot that has already been superseded.
+                if boot_id in self._retired_boot_ids:
+                    return False
+                if self._boot_id:
+                    self._retired_boot_ids.add(self._boot_id)
             self._boot_id = boot_id
             self._last_seq = seq
             self._explicitly_offline = False
@@ -39,7 +49,7 @@ class StateStore:
                 self._received_monotonic = time.monotonic()
                 self._received_at = _utc_now()
             elif message_type == "event":
-                callbacks = list(self._event_callbacks)
+                callbacks = list(self._event_callbacks.values())
             elif message_type == "command_result":
                 request_id = str(payload.get("request_id", ""))
                 if request_id:
@@ -48,9 +58,30 @@ class StateStore:
             callback(copy.deepcopy(payload))
         return True
 
-    def subscribe_events(self, callback: Callable[[dict[str, Any]], None]) -> None:
+    def subscribe_events(
+        self, callback: Callable[[dict[str, Any]], None]
+    ) -> Callable[[], None]:
+        """Subscribe to DeviceEvent messages and return an idempotent unsubscribe.
+
+        Callbacks run after the store lock has been released.  A transport callback
+        must therefore remain non-blocking; the HTTP SSE layer only enqueues a deep
+        copy into its own bounded client queue and never writes a socket here.
+        """
         with self._lock:
-            self._event_callbacks.append(callback)
+            subscription_id = self._next_subscription_id
+            self._next_subscription_id += 1
+            self._event_callbacks[subscription_id] = callback
+
+        def unsubscribe() -> None:
+            with self._lock:
+                self._event_callbacks.pop(subscription_id, None)
+
+        return unsubscribe
+
+    def event_subscriber_count(self) -> int:
+        """Return the current subscriber count for health checks and tests."""
+        with self._lock:
+            return len(self._event_callbacks)
 
     def set_offline(self, offline: bool) -> None:
         with self._lock:

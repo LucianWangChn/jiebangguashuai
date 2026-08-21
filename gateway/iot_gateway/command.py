@@ -55,13 +55,17 @@ class CommandExecutor:
         self.ledger = ledger or CommandLedger()
         self._execute_lock = threading.Lock()
 
-    def execute(self, command: dict[str, Any]) -> dict[str, Any]:
+    def execute(
+        self, command: dict[str, Any], availability: str | None = None
+    ) -> dict[str, Any]:
         # One WS63 command is in flight at a time. This also makes ledger lookup
         # plus execution atomic for concurrent retries of the same request_id.
         with self._execute_lock:
-            return self._execute_locked(command)
+            return self._execute_locked(command, availability)
 
-    def _execute_locked(self, command: dict[str, Any]) -> dict[str, Any]:
+    def _execute_locked(
+        self, command: dict[str, Any], availability: str | None
+    ) -> dict[str, Any]:
         request_id, name, args = self._validate(command)
         fingerprint = _fingerprint(name, args)
         ledger_state, cached = self.ledger.lookup(request_id, fingerprint)
@@ -73,6 +77,16 @@ class CommandExecutor:
                 "REQUEST_ID_CONFLICT",
                 "request_id was already used for a different command",
             )
+
+        if availability in ("STALE", "OFFLINE"):
+            code = "STALE_STATE" if availability == "STALE" else "DEVICE_OFFLINE"
+            result = _failed(
+                request_id,
+                code,
+                f"command is not executed while device availability={availability}",
+            )
+            self.ledger.store(request_id, fingerprint, result)
+            return result
 
         try:
             response = self.client.send_command(
