@@ -48,6 +48,7 @@ Gateway 会把当前板上这一已知旧回执记为 `CONTRACT_VIOLATION`，不
 - 云端只读验证：`cloud/20260821-171119-bac80586`
 - 云端六步验收：`cloud/20260821-171207-69ba0c7b`
 - 完整复位启动与四状态矩阵：`serial/20260821-172055-9b9232ff`
+- Gateway presence 纠偏：`.local/gateway/evidence/presence-roundtrip.json`，`presence=false,power=ON -> set_light OFF -> ACK/state/shadow OFF`
 
 六步命令序列均符合预期，并最终恢复 AUTO：
 
@@ -98,4 +99,4 @@ SDK 全局启用 MBEDTLS 时，即使 URI 为 `tcp://`，Paho 仍引用 `SSLSock
 
 1. 人工确认 OLED 页面内容和刷新是否正常。
 2. 后续补充 30 分钟稳定性和实体影像证据；它们不阻塞 Gateway 最小闭环开发。
-3. 用下一次真实 PIR 触发生成 Gateway `presence-roundtrip.json`，再把 Agent 真实 Adapter 接入本机 API。
+3. Gateway 已生成 `presence=false -> OFF` 实板证据；下一次真实 PIR 触发补充 `true -> ON` 证据，再把 Agent 真实 Adapter 接入本机 API。

@@ -58,6 +58,10 @@
       "target": "E5"
     },
     "presence_to_light_policy": {
+      "status": "VERIFIED_ON_DEVICE",
+      "target": "E5"
+    },
+    "presence_true_to_light_acceptance": {
       "status": "AWAITING_PHYSICAL_TRIGGER",
       "target": "E5"
     },
