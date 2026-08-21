@@ -12,6 +12,7 @@
 - Gateway 已实现 IoTDA 双 Topic、RC1 Schema 校验、状态新鲜度、持久幂等、标准命令 ACK/影子回读、本机 Agent API 和停止时恢复 AUTO。
 - IoTDA `smarthome` 已精确对齐为 `power/presence` 与 `set_light/set_control_mode`；课程遗留模型字段已清理，路由规则 `jbg_device_contract_v1` 已激活。
 - 真实设备已通过 `REMOTE -> ON -> OFF -> AUTO` 和 Agent API 命令重放闭环，设备保持 ONLINE。
+- presence 策略已完成实板纠偏闭环：真实状态上报 `presence=false,power=ON` 后，Gateway 下发 OFF，设备 ACK、完整 state 与影子回读均为 OFF，并自动生成验收证据。
 
 ## 部分完成
 
@@ -20,7 +21,7 @@
 - OLED 驱动返回 `oled=ready`，但页面仍需人工目视确认。
 - 30 分钟稳定性与实体影像证据尚待补充。
 - 当前板上仍是 `v0.2.2`；仓库已修复 `set_control_mode SUCCESS` 的 `command_result.reported` 编码并编译通过，但按约束没有烧录。
-- presence 策略已在线可运行，尚待下一次真实 PIR `false -> true` 触发自动生成 `presence-roundtrip.json` 实物证据。
+- presence 策略已有 `false -> OFF` 实板证据；Gateway 继续后台运行，尚待人走到 PIR 前补充 `true -> ON` 正向实物证据。
 
 ## 未完成
 
