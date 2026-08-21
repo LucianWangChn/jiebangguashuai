@@ -1,0 +1,30 @@
+﻿[integration] gateway up at http://127.0.0.1:18081:18081 (simulated source)
+--- 1) 页面轮询 snapshot ---
+[PASS] snapshot: control_mode=AUTO
+[PASS] snapshot: power=OFF
+[PASS] snapshot: availability=ONLINE
+[PASS] snapshot: 契约头字段
+--- 2) 页面命令 set_light（AUTO）---
+[PASS] AUTO set_light -> FAILED/MODE_CONFLICT
+[PASS] MODE_CONFLICT 不改变灯
+--- 3) WS 事件订阅 ---
+[PASS] WS 连接成功
+--- 4) 页面命令 set_control_mode(REMOTE) + set_light(ON) ---
+[PASS] set_control_mode(REMOTE) -> SUCCESS
+[PASS] REMOTE set_light(ON) -> SUCCESS
+[PASS] 回读 power=ON
+[PASS] 回读 mode=REMOTE
+--- 5) 传感器事件驱动 Gateway 决策 ---
+[PASS] Gateway 提议自治执行（autonomy_request 生成）
+[PASS] autonomy_request 含 request_id
+[PASS] WS 收到 brightness_changed
+[PASS] WS 收到 motion_changed
+--- 6) 页面授权自治执行 ---
+[PASS] autonomy/confirm -> 200
+[PASS] 授权后回读 power=ON（实际 ON）
+--- 7) 拒绝授权路径 ---
+[PASS] 第二次提议生成
+[PASS] 拒绝后灯保持 OFF（不越权）
+--- 8) 离线防护 ---
+[PASS] 离线 -> availability=OFFLINE
+[PASS] 离线命令 -> DEVICE_OFFLINE

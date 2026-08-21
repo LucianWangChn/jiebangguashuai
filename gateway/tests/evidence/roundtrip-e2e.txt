@@ -1,0 +1,36 @@
+﻿=== 1) unit tests ===
+[PASS] contract: DeviceState round-trip
+[PASS] contract: DeviceEvent motion_changed round-trip
+[PASS] contract: Command set_light round-trip
+[PASS] contract: strict: invalid Power rejected
+[PASS] contract: strict: unknown field rejected
+[PASS] contract: strict: schema_version enforced
+[PASS] contract: strict: negative seq rejected
+[PASS] contract: strict: change from==to rejected (motion)
+[PASS] contract: strict: change from==to rejected (power)
+[PASS] contract: snapshot round-trip with optional received_at omitted
+[PASS] contract: ToolExecutionResult SUCCESS / FAILED / UNKNOWN round-trip
+[PASS] contract: strict: UNKNOWN error code must be RESULT_TIMEOUT
+[PASS] contract: command with unicode device_id round-trip
+[PASS] roundtrip: initial snapshot: AUTO / OFF / ONLINE
+[PASS] roundtrip: AUTO mode set_light -> MODE_CONFLICT
+[PASS] roundtrip: REMOTE set_light(ON) -> SUCCESS + readback ON
+[PASS] roundtrip: idempotent replay: same id same content; diff content conflict
+[PASS] roundtrip: delay>5s -> UNKNOWN but command applied; readback confirms ON
+[PASS] roundtrip: offline -> DEVICE_OFFLINE
+[PASS] roundtrip: gateway decision: REMOTE motion proposes, confirm executes, readback ON
+[PASS] roundtrip: gateway decision: AUTO mode is not overridden (noop)
+----
+ALL GATEWAY TESTS PASSED (0 failures)
+=== 2) e2e REST closed loop (2026-08-21) ===
+[snapshot] initial: AUTO/OFF/ONLINE
+[cmd] set_light(ON) in AUTO -> FAILED/MODE_CONFLICT          (契约 §10.2)
+[cmd] set_control_mode(REMOTE) -> SUCCESS reported.control_mode=REMOTE (契约 §16)
+[cmd] set_light(ON) in REMOTE -> SUCCESS reported.light.power=ON (契约 §16)
+[readback] power=ON, mode=REMOTE, gateway=ONLINE
+[invalid] power=MID -> HTTP 400 INVALID_ARGUMENT            (严格性)
+[autonomy] unknown request_id -> HTTP 404                   (台账校验)
+[ws] connect -> command -> received light_reported_changed   (契约 §7.3 推送)
+=== 3) WS push probe ===
+WS_OPEN + WS_MSG light_reported_changed + CMD_RESP SUCCESS
+证据边界：全部为模拟源软件层验证（E1/E2），非实体闭环（AGENTS.md 规则 2）。

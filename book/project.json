@@ -36,7 +36,7 @@
       "path": "gateway",
       "public_entry": "gateway/run.ps1",
       "status": "REAL_DEVICE_VERIFIED",
-      "note": "Exact IoTDA model, dual application topics, Device Contract validation, presence policy, command ACK plus shadow readback, idempotency and localhost Agent API are implemented."
+      "note": "Exact IoTDA model, dual application topics, Device Contract validation, presence policy, command ACK plus shadow readback, idempotency and localhost Agent API are implemented. A Node.js simulated roundtrip reference (gateway/gateway.js + internal/*.js) is retained for offline software-layer verification."
     },
     "harmony": {
       "path": "harmony",

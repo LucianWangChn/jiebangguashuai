@@ -2,6 +2,9 @@
 
 本模块把真实 WS63、Huawei IoTDA 与 Agent 的 Device Contract 隔离开。它不包含凭据，不依赖串口，也不会执行编译、烧录或复位。
 
+> 主实现为 Python（`iot_gateway/`，`run.ps1` 入口，真实 IoTDA 实板验证）；
+> 另保留 Node.js 模拟参考（`gateway.js` + `internal/*.js`），用于无硬件/无云端时的软件层闭环验证（见「模拟参考」一节）。
+
 ## 已实现边界
 
 ```text
@@ -71,7 +74,46 @@ Gateway 按 Agent `request_id + command + args` 持久去重，并拒绝冲突�
 ## 测试
 
 ```powershell
+# Python 主实现（契约解析、状态新鲜度、幂等、MQTT 假连接等）
 python -m pip install -r .\gateway\requirements.txt
 $env:PYTHONPATH = ".\gateway"
 python -m unittest discover -s .\gateway\tests -v
 ```
+
+### 模拟参考（Node.js，无硬件/无云端）
+
+`gateway.js` + `internal/*.js` 提供 Device Contract 严格模型与模拟 WS63 数据源，用于软件层闭环验证：
+
+```powershell
+node .\gateway\tests\run.js              # 契约层 + 模拟最小闭环：22 项断言
+node .\gateway\tests\integration.test.js # 产品级集成（模拟页面 HTTP/WS 交互）：22 项断言
+```
+
+证据（模拟层，E1/E2，非实体闭环）见 [`tests/evidence/roundtrip-e2e.txt`](tests/evidence/roundtrip-e2e.txt)
+与 [`tests/evidence/integration.txt`](tests/evidence/integration.txt)。
+
+## 目录
+
+```text
+gateway/
+├─ run.ps1            主实现入口（Python，真实 IoTDA）
+├─ iot_gateway/       Python 实现包（api/cloud/command/config/contract/iotda/mqtt/runtime/state）
+├─ requirements.txt   Python 依赖（paho-mqtt、jsonschema）
+├─ config.example.json  非敏感配置模板（真实配置放 .local/gateway/）
+├─ cloud/smarthome-capabilities.json  IoTDA 物模型精确清单
+├─ DESIGN.md          传输边界设计
+├─ README.md          本文件
+├─ gateway.js         Node 模拟参考入口（离线软件层验证）
+├─ internal/          Node 模拟参考实现（contract/simulated_source/command_ledger/decision/http_server）
+├─ tests/
+│  ├─ test_*.py       Python 主实现单元测试（unittest）
+│  ├─ run.js / contract.test.js / roundtrip.test.js / integration.test.js / harness.js  Node 模拟参考测试
+│  └─ evidence/       模拟层验证证据（纯文本，无凭据）
+└─ ../tools/run_with_huawei_env.py  华为云凭据注入（位于仓库根 tools/）
+```
+
+## 配置与凭据边界
+
+- 运行配置与真实 IoTDA 凭据只放 `.local/gateway/`（`.local/gateway/config.json`、`.local/gateway/evidence/`），**不提交**；
+- IAM 密码、Access Key / Access Code 仅经环境变量或 `-CredentialDir` 注入，`tools/run_with_huawei_env.py` 只透传不落盘；
+- 无硬件/无云端时可用 Node 模拟参考复现软件层闭环；它不替代 Python 主实现的实板证据。

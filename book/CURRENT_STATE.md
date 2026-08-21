@@ -18,15 +18,18 @@
 
 ## 部分完成
 
+- Node.js 模拟参考已完成 Device Contract、REST/WS、request_id 台账、UNKNOWN 和本地决策的离线闭环；Python 主实现已接入真实 IoTDA 与实板。尚未完成的是 Agent `RealGatewayAdapter`。
 - Agent 当前只连接 MockDeviceAdapter，尚未连接真实 Gateway。
-- Harmony 当前只有 ArkTS 主页面源码，缺少完整工程元数据、构建验证与真机证据。
+- Harmony 当前只有 ArkTS 主页面源码，缺少完整工程元数据、构建验证与真机证据；页面已修正契约偏差（set_control_mode 返回格式、UNKNOWN 回读确认、demo 事件订阅），未经 DevEco 构建验证。
 - OLED 驱动返回 `oled=ready`，但页面仍需人工目视确认。
 - 30 分钟稳定性与实体影像证据尚待补充。
 
 ## 未完成
 
+- Agent `RealGatewayAdapter` 接入真实 Gateway（localhost:8787 Device Contract API，Planner/Tool/Memory 零改动）；
 - Agent、Gateway、Harmony 的跨层联调；
-- 实板故障降级与恢复。
+- 实板故障降级与恢复；
+- Harmony 工程补齐与真机展示（见下）。
 
 ## 当前任务
 
