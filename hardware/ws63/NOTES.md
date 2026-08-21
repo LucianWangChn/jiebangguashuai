@@ -1,51 +1,87 @@
-# WS63 实测记录与复盘
+# WS63 结果与复盘
 
-> 更新日期：2026-08-21。这里只保留会影响后续开发的结论，不保存逐轮聊天或原始日志。
+> 更新日期：2026-08-21。这里只保留影响复现、联调和比赛验收的结论；原始证据位于 `.local/ws63/evidence/`，不提交 Git。
 
-## 当前结论
+## 阶段结论
 
-- A01 在本机识别为 `USB-SERIAL CH340K (COM3)`。
-- YOCC 基线曾完成 Build → 用户确认 → BurnTool → RESET → `YOCC_BOOT`，达到 E2。
-- smart-light 混合包曾输出 `SMART_LIGHT_BOOT`，并观察到红、绿、蓝、自检后白灯和熄灭。
-- 该包同时残留 YOCC 任务，存在 ADC2/GPIO9 资源冲突，不能作为独立 smart-light 验收。
-- 修正后的固件已经通过构建和 map 隔离校验，只含 `smart_light_smoke.c.obj`，但尚未重新烧录。
-- 修正包 SHA-256：`3504066303f333b79f8b3f729b75ad3bde33556916084770d8b2c6cdf519c791`。
-- 最后一次资源统计：SRAM 33.55%，PROGRAM 54.85%。
+本轮完成了 Gateway 建立前的设备侧基础能力。它为后续 Gateway 和 Agent 提供真实设备入口，但不等于 Gateway 或 Agent 已完成。
 
-因此当前状态是：独立固件 E1 已验证，PIR/光敏/RGB 实体闭环仍为 `PARTIAL`。
+| 能力 | 结果 | 证据摘要 |
+|---|---|---|
+| PIR、光敏、RGB、自检、去抖、AUTO | DONE | RGB 红/绿/蓝/白/灭；PIR 变化使 AUTO 灯 `OFF -> ON -> OFF` |
+| OLED 状态页 | PARTIAL | 驱动返回 `oled=ready`，仍需人工确认画面 |
+| AUTO/REMOTE、事件、幂等、命令结果 | DONE | AUTO 冲突及 REMOTE ON/OFF 均已实板闭环 |
+| Wi-Fi、时间同步、断线重连 | DONE | 板端网络任务已运行并持续 MQTT 心跳 |
+| IoTDA 上报、命令、响应、影子回读 | DONE | `PUBLISH rc: 0`、命令同步响应、影子读取成功 |
+| Gateway / Agent / OpenHarmony | 未开始联调 | 不属于本轮设备侧实现 |
 
-## 必须保留的经验
+## 当前验收固件
 
-### 不要根据对话沉默判断烧录未运行
+- 版本：`v0.2.2`
+- SHA-256：`c0b2b1b7053da1f2d55535513a7fbb9c270f4f0ac607809b3ea23b1a07e06901`
+- 大小：`1,615,208 bytes`
+- Memory：ITCM `79.30%`，DTCM `90.99%`，SRAM `37.09%`，PROGRAM `61.46%`
+- Build：`20260821-164028-32c59b1f`
+- 烧录与启动：`20260821-164405-12d6397c`，结果 `FLASH_SUCCESS_AND_READY`
+- 启动标志：`SMART_ROOM_BOOT,v0.2.2`
+- 链接隔离：必要运行时对象存在，YOCC 和旧 smart-light 对象不存在
+- 当前板端状态：`AUTO / OFF`
 
-原生 BurnTool 输出可能被命令通道缓冲。流程会写入阶段状态和持续增长的 `flash.log`；长任务应使用 `workflow.ps1 -Action Watch` 监督。
+## 端云闭环
 
-### 烧录需要两次 RESET
+- 持续上报：`serial/20260821-164821-041f1a6f`
+- 命令闭环：`serial/20260821-170429-dac007b9`
+- 云端只读验证：`cloud/20260821-171119-bac80586`
+- 云端六步验收：`cloud/20260821-171207-69ba0c7b`
+- 完整复位启动与四状态矩阵：`serial/20260821-172055-9b9232ff`
 
-下载前 RESET 用于进入下载流程；烧录后 RESET 用于启动新应用。此前 `serial.log` 为 0 字节的原因是缺少第二次可见提醒。现在串口先打开，再弹出复位提醒。
+六步命令序列均符合预期，并最终恢复 AUTO：
 
-### 配置关闭不等于旧对象消失
+1. 设置 AUTO，成功。
+2. AUTO 下开灯，返回 `MODE_CONFLICT`。
+3. 设置 REMOTE，成功。
+4. 开灯，成功并回读 ON。
+5. 关灯，成功并回读 OFF。
+6. 恢复 AUTO，成功。
 
-实测出现 Kconfig 和 `build.ninja` 已关闭 YOCC，但 `libsamples.a` 仍保留 `yocc_sensor_demo.c.obj`。只检查“新字符串存在”不够，还必须检查“禁止对象不存在”。构建流程已经固化归档重建和 map 双向校验。
+每条命令均捕获到 `IOTDA_COMMAND_RECEIVED`、`command_result` 和后续状态/事件上报。最终设备影子为：
 
-### 监督信息不能阻断主流程
+```json
+{"brightness":80,"power":"OFF","presence":false}
+```
 
-`latest-run.json` 曾因短暂文件占用让已成功的 Preflight 失败。现在每轮目录中的 `state.json` 是权威记录；便利指针写入失败只告警。
+云端已有设备 `SmartLight_01`。电脑端和板端均已通过设备级鉴权，因此“未创建设备”不是本轮问题。
 
-### 文档语义必须服从实测
+完整复位日志捕获到新 `boot_id=boot-0adaeec6cc536e33`，并依次出现 `SMART_ROOM_BOOT`、`WIFI_CONNECTED`、`TIME_SYNC,source=ntp`、`IOTDA_MQTT_CONNECTED` 和 `IOTDA_PUBLISHED`。同一启动周期还覆盖四种输入组合：仅 `motion=true && bright=false` 时灯为 ON，其余三种均为 OFF。
 
-旧示例代码与指导材料对光敏高低语义有冲突。当前默认采用“高电平表示亮”，但 PIR 与光敏四状态矩阵仍需用隔离包实测，不能从旧代码推断完成。
+## 契约适配边界
 
-## 已知警告
+Device Contract 使用 `set_light { power: "ON" | "OFF" }`。当前 IoTDA 产品模型中的同名命令参数却是 `brightness:int`，二者不能直接视为同一接口。
 
-- 启动日志曾出现 `Flash Init Fail! ret = 0x80001341` 后继续进入调度器，原因尚未确认。
-- 板卡具体版本仍待贴纸或照片复核，因此暂未写入权威实体台账。
-- CH340K 仅连接 TX/RX；DTR、RTS 及组合脉冲实测均不能触发 `POWER_ON_C` 复位。
+本轮通过 IoTDA custom command 验收冻结契约，即命令不携带 `service_id`。Gateway 接入时应显式完成 `power` 与云端产品模型字段的映射；Agent 继续以 `book/contracts/DEVICE_CONTRACT.md` 为准，不应依赖当前 IoTDA 物模型的 `brightness` 参数。
 
-## 下一验收门
+## 固化经验
 
-1. 经新的 `YES` 确认烧录隔离包。
-2. 串口只能出现 `SMART_LIGHT_BOOT/STATE`，不得出现 YOCC。
-3. 验证 PIR 0/1 与明/暗四种组合，核对 LED 和串口。
-4. 记录板号、固件哈希、串口日志及实体影像，形成 E4。
-5. 再接入网关、产品 Agent、状态回读和 OpenHarmony，推进 E5。
+### 烧录监督与复位
+
+BurnTool 输出可能被命令通道缓冲，不能因暂时没有终端输出就判断烧录未运行。应实时读取本轮 `state.json`、`flash.log`，或执行 `workflow.ps1 -Action Watch`。下载前 RESET 进入下载流程；下载完成后必须再次 RESET 才会启动新应用。串口监听应在第二次 RESET 前启动；单独复位验收使用 `Monitor -PromptReset`，由脚本在串口就绪后发出声音和弹窗提醒。
+
+### 旧固件污染
+
+Kconfig 关闭旧样例不代表增量构建中的 `libsamples.a` 已清除。构建必须删除这个可再生归档、重新生成固件，并用 map 同时确认新对象存在、旧对象不存在。使用假配置编译出的固件不得进入标准烧录路径。
+
+### 课程 MQTT 通道
+
+课程 2-1/2-2 和 SDK `wifi/smart_home` 的 WS63 设备侧路径使用 `tcp://...:1883`。2-2 的 `8883` 是 Python 应用侧 MQTTS 数据转发通道，不能套用设备 ID/secret。当前 1883 路径用于课程兼容与本阶段验收；生产部署仍需补齐链路加密边界。
+
+SDK 全局启用 MBEDTLS 时，即使 URI 为 `tcp://`，Paho 仍引用 `SSLSocket_*` 符号，因此 CMake 必须保留 `SSLSocket.c` 和 `SSLSocket_mbedtls.c`。是否真正使用 TLS 由 URI 和 connect options 决定。
+
+### IoTDA 鉴权
+
+本项目参考凭据验证的动态密码算法为 timestamp 作 HMAC key、device secret 作 message。管理 API 则必须使用专属 IoTDA endpoint、匹配区域的 project ID、IAM password token 和正确 Instance-Id；直接以 AK/SK 调用标准端点曾返回 `IOTDA.000021`。
+
+## 剩余验收
+
+1. 人工确认 OLED 页面内容和刷新是否正常。
+2. 后续补充 30 分钟稳定性和实体影像证据；它们不阻塞 Gateway 最小闭环开发。
+3. Gateway 按冻结契约接入真实设备，处理超时、同 `request_id` 重试与 UNKNOWN，再与 Agent 联调。

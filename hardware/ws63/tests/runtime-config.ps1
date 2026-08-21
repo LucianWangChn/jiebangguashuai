@@ -1,0 +1,48 @@
+$ErrorActionPreference = "Stop"
+$moduleRoot = Split-Path $PSScriptRoot -Parent
+$generator = Join-Path $moduleRoot "internal\new-runtime-config.ps1"
+$tempRoot = Join-Path ([IO.Path]::GetTempPath()) ("ws63-runtime-config-" + [Guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Path $tempRoot | Out-Null
+try {
+    $configPath = Join-Path $tempRoot "runtime.json"
+    $headerPath = Join-Path $tempRoot "generated_runtime_config.h"
+    $config = [ordered]@{
+        schema_version = "1.0"
+        device = [ordered]@{ logical_id = "room_node_test" }
+        wifi = [ordered]@{ ssid = 'test"ssid'; password = "unit-test-wifi-password" }
+        iotda = [ordered]@{
+            address = "tcp://unit-test.iotda.invalid:1883"
+            device_id = "unit-test-device"
+            device_secret = "unit-test-iotda-secret"
+            service_id = "smarthome"
+            ntp_server = "pool.ntp.org"
+        }
+    }
+    $config | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $configPath -Encoding utf8
+    $console = @(& $generator -ConfigPath $configPath -OutputPath $headerPath -BuildUtcEpoch 1787270400) -join "`n"
+    if ($console -match 'unit-test-wifi-password|unit-test-iotda-secret|unit-test-device') {
+        throw "Generator leaked runtime credentials to console output."
+    }
+    $header = Get-Content -LiteralPath $headerPath -Raw
+    if ($header -notmatch '#define JBG_BUILD_UTC_EPOCH 1787270400ULL' -or
+        $header -notmatch '#define JBG_IOTDA_ADDRESS "tcp://unit-test\.iotda\.invalid:1883"' -or
+        $header -notmatch 'JBG_WIFI_SSID "test\\"ssid"') {
+        throw "Generated header is missing validated or escaped values."
+    }
+
+    $config.iotda.address = "ssl://unit-test.iotda.invalid:8883"
+    $config | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $configPath -Encoding utf8
+    $rejected = $false
+    try {
+        & $generator -ConfigPath $configPath -OutputPath $headerPath | Out-Null
+    } catch {
+        $rejected = $true
+    }
+    if (-not $rejected) { throw "Generator accepted an unsupported IoTDA endpoint." }
+    Write-Host "RUNTIME_CONFIG_TEST PASS"
+} finally {
+    $resolved = Resolve-Path -LiteralPath $tempRoot -ErrorAction SilentlyContinue
+    if ($resolved -and $resolved.ProviderPath -like ([IO.Path]::GetTempPath().TrimEnd('\') + '\ws63-runtime-config-*')) {
+        Remove-Item -LiteralPath $resolved.ProviderPath -Recurse -Force
+    }
+}

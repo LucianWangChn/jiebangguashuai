@@ -2,7 +2,8 @@ $ErrorActionPreference = "Stop"
 $moduleRoot = Split-Path $PSScriptRoot -Parent
 $operationalRoots = @($moduleRoot)
 $files = Get-ChildItem $operationalRoots -Recurse -File | Where-Object {
-    $_.Name -ne "environment.local.json" -and $_.Extension -in @(".ps1", ".json", ".c", ".md", ".txt")
+    $_.Name -ne "environment.local.json" -and ($_.Extension -in @(".ps1", ".json", ".c", ".h", ".md", ".txt") -or
+        $_.Name -in @("CMakeLists.txt", "Kconfig"))
 }
 
 $absoluteMachinePaths = Select-String -Path $files.FullName -Pattern '[A-Z]:\\develop\\xingshan' -CaseSensitive:$false
@@ -21,6 +22,13 @@ Get-ChildItem $moduleRoot -Recurse -Filter *.ps1 | ForEach-Object {
     }
 }
 if ($parseFailed) { throw "PowerShell parse check failed." }
+
+$workflowSource = Get-Content -LiteralPath (Join-Path $moduleRoot "workflow.ps1") -Raw
+$monitorSource = Get-Content -LiteralPath (Join-Path $moduleRoot "internal\monitor-serial.ps1") -Raw
+if ($workflowSource -notmatch 'PromptReset\s*=\s*\$PromptReset' -or
+    $monitorSource -notmatch 'if\s*\(\$PromptReset\)\s*\{\s*Show-ResetNotice') {
+    throw "Monitor RESET reminder is not wired through the public workflow."
+}
 
 Get-ChildItem $moduleRoot -Recurse -Filter *.json | Where-Object {
     $_.Name -ne "environment.local.json"
