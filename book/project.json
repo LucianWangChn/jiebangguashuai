@@ -18,7 +18,7 @@
     "hardware_ws63": {
       "path": "hardware/ws63",
       "public_entry": "hardware/ws63/workflow.ps1",
-      "status": "GATEWAY_INTEGRATED_SOURCE_FIX_PENDING_FLASH"
+      "status": "GATEWAY_INTEGRATED_VERIFIED_ON_DEVICE"
     },
     "device_contract": {
       "path": "book/contracts/DEVICE_CONTRACT.md",
@@ -62,7 +62,7 @@
       "target": "E5"
     },
     "presence_true_to_light_acceptance": {
-      "status": "AWAITING_PHYSICAL_TRIGGER",
+      "status": "VERIFIED_ON_DEVICE",
       "target": "E5"
     },
     "exact_agent_device_control": {
@@ -83,14 +83,16 @@
       "id": "A01",
       "port": "COM3",
       "firmware_version": "v0.2.2",
+      "firmware_sha256": "4a2bf8b7c0124bccad49642ad3f1e7d5e6d326aaca21252b1e7b6d49c4e8101b",
+      "boot_id": "boot-56c8660a81d71904",
       "cloud_device_id": "SmartLight_01",
       "board_revision": "UNKNOWN"
     }
   ],
   "active_task": {
-    "id": "GATEWAY_LIVE_PRESENCE_ACCEPTANCE",
+    "id": "AGENT_REAL_GATEWAY_ADAPTER",
     "owner": "CODEX",
-    "constraint": "NO_RESET_NO_FLASH",
-    "next_gate": "Real PIR true -> presence report -> Gateway decision -> set_light -> ACK and shadow readback"
+    "constraint": "NEW_FLASH_REQUIRES_NEW_CONFIRMATION",
+    "next_gate": "Agent tools -> localhost Gateway API -> real WS63 -> verified result"
   }
 }

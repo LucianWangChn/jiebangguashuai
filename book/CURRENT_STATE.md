@@ -13,6 +13,8 @@
 - IoTDA `smarthome` 已精确对齐为 `power/presence` 与 `set_light/set_control_mode`；课程遗留模型字段已清理，路由规则 `jbg_device_contract_v1` 已激活。
 - 真实设备已通过 `REMOTE -> ON -> OFF -> AUTO` 和 Agent API 命令重放闭环，设备保持 ONLINE。
 - presence 策略已完成实板纠偏闭环：真实状态上报 `presence=false,power=ON` 后，Gateway 下发 OFF，设备 ACK、完整 state 与影子回读均为 OFF，并自动生成验收证据。
+- 修复版固件已烧录并捕获新 `boot_id=boot-56c8660a81d71904`；新启动周期的 `set_control_mode SUCCESS` 正确回报 `reported.control_mode`，Gateway 契约违规数为 0。
+- 真实 PIR 已完成 `presence=true -> ON` 与 `presence=false -> OFF` 双向策略闭环，并最终恢复 AUTO。
 
 ## 部分完成
 
@@ -20,8 +22,6 @@
 - Harmony 当前只有 ArkTS 主页面源码，缺少完整工程元数据、构建验证与真机证据。
 - OLED 驱动返回 `oled=ready`，但页面仍需人工目视确认。
 - 30 分钟稳定性与实体影像证据尚待补充。
-- 当前板上仍是 `v0.2.2`；仓库已修复 `set_control_mode SUCCESS` 的 `command_result.reported` 编码并编译通过，但按约束没有烧录。
-- presence 策略已有 `false -> OFF` 实板证据；Gateway 继续后台运行，尚待人走到 PIR 前补充 `true -> ON` 正向实物证据。
 
 ## 未完成
 
@@ -30,9 +30,9 @@
 
 ## 当前任务
 
-1. 保持 Gateway 后台运行，用真实 PIR 触发完成 presence 策略实物留证。
-2. 将 Agent 的真实 Adapter 接到 `localhost:8787` Device Contract API。
-3. 补齐 Harmony 工程与真机展示。
-4. 在取得新的烧录确认后，才把 command_result 修复刷入开发板并消除已知契约违规。
+1. 将 Agent 的真实 Adapter 接到 `localhost:8787` Device Contract API。
+2. 补齐 Harmony 工程与真机展示。
+3. 补充 30 分钟稳定性、OLED 目视和实体影像证据。
+4. 后续任何再次烧录仍需重新展示固件身份并取得新的明确确认。
 
 固件身份、端云证据和复盘见 [`../hardware/ws63/NOTES.md`](../hardware/ws63/NOTES.md)。

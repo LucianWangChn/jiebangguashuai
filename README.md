@@ -25,4 +25,4 @@ pwsh -File .\gateway\run.ps1 -Action Doctor -CredentialDir <华为云凭据目�
 pwsh -File .\gateway\run.ps1 -Action Serve -CredentialDir <华为云凭据目录>
 ```
 
-WS63 `v0.2.2` 已完成实板烧录、IoTDA 上报/命令/回读和 Gateway 双向接入。仓库源码另含一项 command_result 契约修复，已经编译但尚未烧录；当前运行差异见 [`hardware/ws63/NOTES.md`](hardware/ws63/NOTES.md)。烧录前先阅读 [`hardware/ws63/README.md`](hardware/ws63/README.md)，比赛完成度见 [`book/CURRENT_STATE.md`](book/CURRENT_STATE.md)。
+WS63 `v0.2.2` 已完成实板烧录、IoTDA 上报/命令/回读、Gateway 双向接入和 `command_result` 契约修复验收。固件身份与实板证据见 [`hardware/ws63/NOTES.md`](hardware/ws63/NOTES.md)。烧录前先阅读 [`hardware/ws63/README.md`](hardware/ws63/README.md)，比赛完成度见 [`book/CURRENT_STATE.md`](book/CURRENT_STATE.md)。
