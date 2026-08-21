@@ -10,6 +10,7 @@
 - 已确认当前润和板卡不能通过 CH340K 的 DTR/RTS 自动复位。
 - smart-light 权威源码、SDK overlay、构建隔离、Memory 报告、确认门、双 RESET、串口验证和回归测试已固化。
 - 隔离后的 smart-light 包已经通过 E1：链接 map 含 smart-light 且不含 YOCC。
+- Device Contract v0.1-rc1 及 JSON Schema 已入库，Agent 可据此并行开发数据模型、Tool 和 Mock Adapter；真实 Gateway 传输接口尚未冻结。
 
 ## 部分完成
 

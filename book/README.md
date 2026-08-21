@@ -28,6 +28,7 @@ AIoT 是 Agent 的能力域，不是产品的全部。比赛重点不是设备�
 - [ARCHITECTURE.md](ARCHITECTURE.md)：产品与技术边界。
 - [ROADMAP.md](ROADMAP.md)：比赛场景、证据等级和开发顺序。
 - [CURRENT_STATE.md](CURRENT_STATE.md)：已经完成、尚缺什么。
+- [contracts/DEVICE_CONTRACT.md](contracts/DEVICE_CONTRACT.md)：硬件、Gateway 与 Agent 共同遵守的设备语义契约。
 - [project.json](project.json)：供 Agent 和工具读取的精简事实模型。
 - [AGENTS.md](AGENTS.md)：在本仓库工作的规则。
 
