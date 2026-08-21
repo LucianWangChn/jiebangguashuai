@@ -18,9 +18,11 @@
 # Usage:
 #   powershell -ExecutionPolicy Bypass -File .\build.ps1           # build + run self-check
 #   powershell -ExecutionPolicy Bypass -File .\build.ps1 -SkipRun  # build only
+#   powershell -ExecutionPolicy Bypass -File .\build.ps1 -Tests   # also build + run agent tests (agent/tests)
 
 param(
-    [switch]$SkipRun
+    [switch]$SkipRun,
+    [switch]$Tests
 )
 
 $ErrorActionPreference = "Stop"
@@ -63,6 +65,9 @@ Invoke-Cjc "-p $root\src\planner --output-type staticlib -o $root\build\cjo --im
 # 8) entry + link (static libs in dependency order: dependents first)
 Invoke-Cjc "$root\src\main.cj --import-path $root\build\cjo -L $root\build\cjo -l agent.planner -l agent.tool -l agent.failure -l agent.memory -l agent.adapter -l agent.contract -l agent.internal -o $root\build\bin\agent.exe"
 
+# 9) agent tests (package agent.test, executable; DEVICE_CONTRACT section 18 scenarios)
+Invoke-Cjc "-p $root\tests --output-type exe -o $root\build\bin\agent_tests.exe --import-path $root\build\cjo -L $root\build\cjo -l agent.planner -l agent.tool -l agent.failure -l agent.memory -l agent.adapter -l agent.contract -l agent.internal"
+
 if ($SkipRun) {
     Write-Host "build OK (skip run)"
     exit 0
@@ -74,4 +79,13 @@ if ($LASTEXITCODE -ne 0) {
     throw "self-check failed (exit $LASTEXITCODE)"
 }
 Write-Host "self-check OK"
+
+if ($Tests) {
+    Write-Host "==> run agent_tests.exe"
+    & "$root\build\bin\agent_tests.exe"
+    if ($LASTEXITCODE -ne 0) {
+        throw "agent tests failed (exit $LASTEXITCODE)"
+    }
+    Write-Host "agent tests OK"
+}
 exit 0

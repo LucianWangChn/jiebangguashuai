@@ -13,6 +13,7 @@
 - Device Contract v0.1-rc1 及 JSON Schema 已入库，Agent 可据此并行开发数据模型、Tool 和 Mock Adapter；真实 Gateway 传输接口尚未冻结。
 - Agent 代码已入库：`agent/src/contract` 数据模型 + `agent/src/adapter` MockDeviceAdapter（模拟 WS63 + PIR + 光敏 + RGB 灯：AUTO 规则 / MODE_CONFLICT / REMOTE 控制 / 模式切换 / request_id 幂等 / 网络延迟与 UNKNOWN / 心跳与可用性 / 事件订阅 / 重启语义）。
 - Agent 核心运行时已入库：`planner/`（ContextPlanner 三输入分类 + TaskPlanner 任务图 + BootstrapContext）、`tool/`（ToolRegistry + get_state/set_light/set_control_mode）、`failure/`（FailureRouter：Retry 复用 request_id / Degrade / EscalateToHuman / Abort）、`memory/`（MemoryPipeline 语义事件 E0-E5）。契约第 18 节三种场景（明确指令 / 模糊需求 / 事件驱动）与五条绝对规则（STALE/OFFLINE 不自治、超时 UNKNOWN 不推断、重试复用 request_id、AUTO 不 set_light、UNKNOWN 后回读确认）均有断言覆盖。自检入口 `agent/src/main.cj` 共 137 项断言全部通过（`powershell -File agent/build.ps1` 可复现，在仓库根目录运行会加载真实 `book/project.json` 与 `book/CURRENT_STATE.md`）。
+- Agent 三场景自动化测试已入库：`agent/tests/`（`test_utils.cj` 测试辅助 + `test_scenario_a/b/c.cj`），覆盖契约第 18 节场景 A 明确指令「开灯」/ 场景 B 模糊需求「屋里有点暗」（含变体 B1 亮环境澄清不执行、B2 STALE 返回状态陈旧不自治）/ 场景 C 事件驱动 motion_changed（含变体 C1 未授权记录不执行、C2 STALE 不执行），共 65 项断言全部通过（`powershell -ExecutionPolicy Bypass -File agent/build.ps1 -Tests` 可复现，退出码 0；断言中的 reported.power/SUCCESS 只到 E1 软件层，非实体证据）。
 
 ## 部分完成
 

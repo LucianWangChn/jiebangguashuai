@@ -9,6 +9,8 @@
 #   src/failure/*.cj         包 agent.failure  —— FailureRouter（Retry/Degrade/Escalate/Abort）
 #   src/tool/*.cj            包 agent.tool     —— ToolRegistry + get_state/set_light/set_control_mode
 #   src/planner/*.cj         包 agent.planner  —— ContextPlanner / TaskPlanner / BootstrapContext
+#   tests/*.cj               包 agent.test     —— 三种场景自动化测试（test_utils + test_scenario_a/b/c，
+#                                                经 `build.ps1 -Tests` 构建为 build/bin/agent_tests.exe 并运行）
 #
 # 说明：本机工作区路径含非 ASCII 字符（揭榜挂帅），cjpm 的依赖扫描在 GBK 控制台下
 # 会因 cjc 子进程输出编码问题报 "Invalid utf8 byte sequence"；这是环境限制，不是

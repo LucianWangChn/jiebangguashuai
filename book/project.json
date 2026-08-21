@@ -29,7 +29,7 @@
       "path": "agent",
       "public_entry": "agent/build.ps1",
       "status": "PARTIAL",
-      "note": "contract data models + MockDeviceAdapter + core runtime (planner/tool/failure/memory/bootstrap); 137 self-check assertions green incl. 3 contract scenarios; real Gateway transport not frozen"
+      "note": "contract data models + MockDeviceAdapter + core runtime (planner/tool/failure/memory/bootstrap); 137 self-check assertions green incl. 3 contract scenarios; agent/tests 3 scenario automated tests (A/B/C with B1/B2/C1/C2 variants, 65 assertions) green via build.ps1 -Tests; real Gateway transport not frozen"
     },
     "harmony": {
       "path": null,
