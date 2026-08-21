@@ -1,0 +1,35 @@
+config SMART_LIGHT_SMOKE_PIR_PIN
+    int
+    prompt "PIR sensor GPIO pin"
+    default 12
+
+config SMART_LIGHT_SMOKE_SENSOR_PIN
+    int
+    prompt "Light sensor GPIO pin"
+    default 9
+
+config SMART_LIGHT_SMOKE_RED_PIN
+    int
+    prompt "Red LED GPIO pin"
+    default 7
+
+config SMART_LIGHT_SMOKE_GREEN_PIN
+    int
+    prompt "Green LED GPIO pin"
+    default 11
+
+config SMART_LIGHT_SMOKE_BLUE_PIN
+    int
+    prompt "Blue LED GPIO pin"
+    default 10
+
+config SMART_LIGHT_SMOKE_LIGHT_HIGH_IS_BRIGHT
+    bool
+    prompt "Treat a high light-sensor level as a bright environment"
+    default y
+
+config SMART_LIGHT_SMOKE_DEBOUNCE_SAMPLES
+    int
+    prompt "Consecutive samples required before accepting an input change"
+    range 1 20
+    default 3
