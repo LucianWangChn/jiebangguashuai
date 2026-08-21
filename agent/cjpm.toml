@@ -1,0 +1,28 @@
+# cjpm.toml —— agent 包配置（Device Contract v0.1-rc1 数据模型 + Mock 适配器）
+#
+# 包结构：
+#   src/main.cj              包 agent           —— 自检入口（可执行）
+#   src/contract/*.cj        包 agent.contract  —— Device Contract 数据模型
+#   src/internal/jsonutil.cj 包 agent.internal —— JSON 工具（内部实现）
+#   src/adapter/*.cj         包 agent.adapter  —— DeviceAdapter 接口 + Mock 实现
+#
+# 说明：本机工作区路径含非 ASCII 字符（揭榜挂帅），cjpm 的依赖扫描在 GBK 控制台下
+# 会因 cjc 子进程输出编码问题报 "Invalid utf8 byte sequence"；这是环境限制，不是
+# 工程配置问题。在纯 ASCII 路径下 `cjpm build` 正常。本仓库内可用等价 cjc 命令构建：
+#   pwsh -File .\build.ps1
+# 见 build.ps1 与 main.cj 顶部注释。
+
+[package]
+  cjc-version = "1.0.0"
+  name = "agent"
+  description = "Smart lighting agent: Device Contract v0.1-rc1 Cangjie data models"
+  version = "0.1.0"
+  target-dir = ""
+  src-dir = ""
+  output-type = "executable"
+  compile-option = ""
+  override-compile-option = ""
+  link-option = ""
+  package-configuration = {}
+
+[dependencies]

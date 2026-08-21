@@ -11,6 +11,7 @@
 - smart-light 权威源码、SDK overlay、构建隔离、Memory 报告、确认门、双 RESET、串口验证和回归测试已固化。
 - 隔离后的 smart-light 包已经通过 E1：链接 map 含 smart-light 且不含 YOCC。
 - Device Contract v0.1-rc1 及 JSON Schema 已入库，Agent 可据此并行开发数据模型、Tool 和 Mock Adapter；真实 Gateway 传输接口尚未冻结。
+- Agent 代码已入库：`agent/src/contract` 数据模型 + `agent/src/adapter` MockDeviceAdapter（模拟 WS63 + PIR + 光敏 + RGB 灯：AUTO 规则 / MODE_CONFLICT / REMOTE 控制 / 模式切换 / request_id 幂等 / 网络延迟与 UNKNOWN / 心跳与可用性 / 事件订阅 / 重启语义）。自检入口 `agent/src/main.cj` 共 72 项断言全部通过（`pwsh -File agent/build.ps1` 可复现）。
 
 ## 部分完成
 

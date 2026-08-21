@@ -1,8 +1,7 @@
 {
   "schema_version": "1.0",
   "updated_at": "2026-08-21",
-  "status": "PARTIAL",
-  "goal": "Build a real-device, end-cloud collaborative Agent with verified control, autonomy, recovery and capability evolution.",
+  "status": "PARTIAL",  "goal": "Build a real-device, end-cloud collaborative Agent with verified control, autonomy, recovery and capability evolution.",
   "principles": [
     "REAL_HARDWARE_ONLY_FOR_CONTEST_EVIDENCE",
     "EXPLICIT_COMMANDS_MUST_BE_FOLLOWED_EXACTLY",
@@ -27,8 +26,10 @@
       "status": "RELEASE_CANDIDATE"
     },
     "agent": {
-      "path": null,
-      "status": "NOT_MIGRATED"
+      "path": "agent",
+      "public_entry": "agent/build.ps1",
+      "status": "PARTIAL",
+      "note": "contract data models + MockDeviceAdapter verified by 72 self-check assertions; real Gateway transport not frozen"
     },
     "harmony": {
       "path": null,
