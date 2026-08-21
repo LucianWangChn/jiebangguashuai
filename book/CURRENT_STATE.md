@@ -4,40 +4,32 @@
 
 ## 已完成
 
-- 比赛方向已冻结：真实设备优先，软件仿真不计入核心证据。
-- 仓库已按 `book/` 与 `hardware/` 分层；Agent 和 Harmony 代码尚未迁入。
-- WS63 本机构建、烧录、串口和证据链已经跑通 YOCC 基线，达到 E2。
-- 已确认当前润和板卡不能通过 CH340K 的 DTR/RTS 自动复位。
-- smart-light 权威源码、SDK overlay、构建隔离、Memory 报告、确认门、双 RESET、串口验证和回归测试已固化。
-- 隔离后的 smart-light 包已经通过 E1：链接 map 含 smart-light 且不含 YOCC。
-- Device Contract v0.1-rc1 及 JSON Schema 已入库，Agent 可据此并行开发数据模型、Tool 和 Mock Adapter；真实 Gateway 传输接口尚未冻结。
+- 比赛方向与 Device Contract v0.1-rc1 已冻结，Agent 可按契约并行开发。
+- 仓库已按 `book/` 与 `hardware/` 分层；构建、Memory 检查、确认门、烧录监督、双 RESET 和串口证据链已固化。
+- WS63 `v0.2.2` 已完成 PIR、光敏、RGB、本地 AUTO/REMOTE、Wi-Fi 和 IoTDA MQTT 集成。
+- 完整复位日志已连续捕获启动、Wi-Fi、NTP、MQTT 和发布；PIR x 明暗四状态均符合 AUTO 规则。
+- IoTDA 已完成状态上报、AUTO 冲突、REMOTE 开关灯、命令响应、事件/状态回读和设备影子验证。
+- 云端设备 `SmartLight_01` 存在且设备级鉴权有效。
+- Gateway 前设备侧基础能力已完成，可以进入真实 Gateway 最小闭环开发。
 
 ## 部分完成
 
-### PIR + 光敏 + RGB
+- OLED 驱动初始化成功并返回 `oled=ready`，但页面内容尚未人工目视确认。
+- 30 分钟稳定性和实体影像证据尚待补充。
+- 工具链已可复用，但尚未由产品 Agent 或 CodeArts 在真实跨层任务中调用。
 
-实板曾观察到 RGB 自检并捕获 `SMART_LIGHT_BOOT`，但当次包同时残留 YOCC 任务，不能作为独立闭环验收。修正包尚未重新烧录，因此当前为 `PARTIAL`，不是 E4。
+## 未完成
 
-### 工程能力演化
-
-仓库已具备可复用的 Prepare → Build → Preflight → Flash → Verify 工具链，但尚未由产品 Agent/CodeArts 在真实跨层任务中完整调用并验证。
-
-## 尚未迁入或验证
-
-- 产品 Agent 运行时代码；
-- OpenHarmony 应用代码及真机展示；
-- 星闪网关/中枢的当前真实链路；
-- IoTDA 当前真实板在线、命令和属性回读；
-- PIR/明暗四状态矩阵和 30 分钟稳定性测试；
-- OLED 集成；
-- 故障降级与恢复；
-- 任一 E5 英雄场景。
+- Gateway 对冻结契约与 IoTDA 产品模型的字段映射；
+- 产品 Agent 与真实设备联调；
+- OpenHarmony 应用迁入和真机展示；
+- 故障降级、恢复和任一完整 E5 英雄场景。
 
 ## 下一步
 
-1. 烧录无 YOCC 的 smart-light 隔离包并取得 E2。
-2. 完成 PIR × 明暗四状态矩阵，形成带板号、哈希、日志和实体影像的 E4。
-3. 稳定后再集成 OLED。
-4. 选择并迁入真实网关、Agent 与 Harmony 主线代码，建立 E5 最小闭环。
+1. 人工确认 OLED。
+2. 建立最小 Gateway：消费完整 Device Contract 消息，完成命令下发、回读、超时和幂等处理。
+3. 接入刘川开发的 Agent，完成一个真实传感器触发、Agent 决策、设备执行、状态回读的 E5 闭环。
+4. 再接入 OpenHarmony 展示层，并补充稳定性与故障恢复验收。
 
-硬件细节和复盘见 [`../hardware/ws63/NOTES.md`](../hardware/ws63/NOTES.md)。
+固件身份、端云证据和复盘见 [`../hardware/ws63/NOTES.md`](../hardware/ws63/NOTES.md)。
