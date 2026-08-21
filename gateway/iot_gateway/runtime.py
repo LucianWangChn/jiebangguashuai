@@ -60,6 +60,9 @@ class GatewayRuntime:
             "last_property_at": "",
             "last_contract_at": "",
             "last_error": "",
+            "last_error_at": "",
+            "last_recovered_at": "",
+            "error_count": 0,
             "contract_violation_count": 0,
             "last_contract_violation": "",
             "last_presence": None,
@@ -280,6 +283,8 @@ class GatewayRuntime:
     def _on_error(self, message: str) -> None:
         with self._status_lock:
             self._status["last_error"] = message[:500]
+            self._status["last_error_at"] = _utc_now()
+            self._status["error_count"] += 1
         self.evidence.write("ERROR", {"message": message[:500]})
         self._write_status()
 
@@ -313,7 +318,15 @@ class GatewayRuntime:
     def refresh_connection_status(self) -> None:
         connected = self._subscriber.connected.is_set()
         with self._status_lock:
+            was_connected = bool(self._status["mqtt_connected"])
             self._status["mqtt_connected"] = connected
+            if (
+                connected
+                and not was_connected
+                and str(self._status["last_error"]).startswith("MQTTS ")
+            ):
+                self._status["last_error"] = ""
+                self._status["last_recovered_at"] = _utc_now()
         self._write_status()
 
     def _write_status(self) -> None:

@@ -19,6 +19,7 @@ Agent                  -> localhost:8787 Device Contract API
 - 运行前切换 `REMOTE`；正常停止时先恢复 `AUTO`，避免 Gateway 停止后设备失去本地自治。
 - `set_light` 只有收到设备 ACK 且影子回读一致才返回 Tool `SUCCESS`；无法确认返回 `UNKNOWN`，不猜测结果。
 - 首次由 presence 引起的成功灯控会生成 `.local/gateway/evidence/presence-roundtrip.json`，可在无人盯终端时完成实物触发留证。
+- MQTTS 瞬态断线会累计 `error_count`；自动重连后清除当前 `last_error` 并保留 `last_error_at/last_recovered_at`，区分当前故障与历史故障。
 
 ## 配置
 

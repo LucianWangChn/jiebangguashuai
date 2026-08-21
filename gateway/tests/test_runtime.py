@@ -164,6 +164,33 @@ class GatewayRuntimeFileTests(unittest.TestCase):
             ]
             self.assertEqual(modes, ["REMOTE", "AUTO"])
 
+    def test_mqtt_recovery_clears_transient_error(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            runtime = _runtime(Path(temporary))
+            connected = threading.Event()
+            connected.set()
+            runtime._subscriber = SimpleNamespace(connected=connected)
+            runtime._status.update(
+                {
+                    "mqtt_connected": True,
+                    "last_error": "",
+                    "last_error_at": "",
+                    "last_recovered_at": "",
+                    "error_count": 0,
+                }
+            )
+            runtime._on_error("MQTTS disconnected: Keep alive timeout")
+            connected.clear()
+            runtime.refresh_connection_status()
+            connected.set()
+            runtime.refresh_connection_status()
+
+            self.assertTrue(runtime._status["mqtt_connected"])
+            self.assertEqual(runtime._status["last_error"], "")
+            self.assertTrue(runtime._status["last_error_at"])
+            self.assertTrue(runtime._status["last_recovered_at"])
+            self.assertEqual(runtime._status["error_count"], 1)
+
 
 def _runtime(root: Path) -> GatewayRuntime:
     runtime = object.__new__(GatewayRuntime)
