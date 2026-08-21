@@ -4,43 +4,33 @@
 
 ## 已完成
 
-- 比赛方向已冻结：真实设备优先，软件仿真不计入核心证据。
-- 仓库已按 `book/` 与 `hardware/` 分层；Agent 和 Harmony 代码尚未迁入。
-- WS63 本机构建、烧录、串口和证据链已经跑通 YOCC 基线，达到 E2。
-- 已确认当前润和板卡不能通过 CH340K 的 DTR/RTS 自动复位。
-- smart-light 权威源码、SDK overlay、构建隔离、Memory 报告、确认门、双 RESET、串口验证和回归测试已固化。
-- 隔离后的 smart-light 包已经通过 E1：链接 map 含 smart-light 且不含 YOCC。
-- Device Contract v0.1-rc1 及 JSON Schema 已入库，Agent 可据此并行开发数据模型、Tool 和 Mock Adapter；真实 Gateway 传输接口尚未冻结。
-- Agent 代码已入库：`agent/src/contract` 数据模型 + `agent/src/adapter` MockDeviceAdapter（模拟 WS63 + PIR + 光敏 + RGB 灯：AUTO 规则 / MODE_CONFLICT / REMOTE 控制 / 模式切换 / request_id 幂等 / 网络延迟与 UNKNOWN / 心跳与可用性 / 事件订阅 / 重启语义）。
-- Agent 核心运行时已入库：`planner/`（ContextPlanner 三输入分类 + TaskPlanner 任务图 + BootstrapContext）、`tool/`（ToolRegistry + get_state/set_light/set_control_mode）、`failure/`（FailureRouter：Retry 复用 request_id / Degrade / EscalateToHuman / Abort）、`memory/`（MemoryPipeline 语义事件 E0-E5）。契约第 18 节三种场景（明确指令 / 模糊需求 / 事件驱动）与五条绝对规则（STALE/OFFLINE 不自治、超时 UNKNOWN 不推断、重试复用 request_id、AUTO 不 set_light、UNKNOWN 后回读确认）均有断言覆盖。自检入口 `agent/src/main.cj` 共 137 项断言全部通过（`powershell -File agent/build.ps1` 可复现，在仓库根目录运行会加载真实 `book/project.json` 与 `book/CURRENT_STATE.md`）。
-- Agent 三场景自动化测试已入库：`agent/tests/`（`test_utils.cj` 测试辅助 + `test_scenario_a/b/c.cj`），覆盖契约第 18 节场景 A 明确指令「开灯」/ 场景 B 模糊需求「屋里有点暗」（含变体 B1 亮环境澄清不执行、B2 STALE 返回状态陈旧不自治）/ 场景 C 事件驱动 motion_changed（含变体 C1 未授权记录不执行、C2 STALE 不执行），共 65 项断言全部通过（`powershell -ExecutionPolicy Bypass -File agent/build.ps1 -Tests` 可复现，退出码 0；断言中的 reported.power/SUCCESS 只到 E1 软件层，非实体证据）。
+- Device Contract v0.1-rc1 与 JSON Schema 已固定在 `book/contracts/`。
+- WS63 `v0.2.2` 已完成 PIR、光敏、RGB、OLED 驱动、本地 AUTO/REMOTE、Wi-Fi 和 IoTDA MQTT 集成。
+- 实板已连续验证启动、NTP、MQTT、属性上报、命令响应、设备影子以及 PIR x 明暗四状态。
+- 构建、Memory 检查、烧录确认、双 RESET、实时串口监督和云端验收流程已固化。
+- Agent 的契约模型、MockDeviceAdapter、Planner、Tool、FailureRouter、Memory 与三场景测试已迁入 `agent/`。
 
 ## 部分完成
 
-### PIR + 光敏 + RGB
+- Gateway 已完成传输边界设计（`gateway/DESIGN.md`）与模拟源最小闭环：Device Contract 模型、REST+WS API（对齐 Harmony 页面冻结接口）、request_id 台账与超时→UNKNOWN、本地决策（提议→授权→执行→回读）均已在模拟层验证（`gateway/tests/` 单元 22 项 + 产品级集成 22 项全通过，证据见 `gateway/tests/evidence/`）；真实 IoTDA 源与 Agent RealGatewayAdapter 尚未实现。
+- Agent 当前只连接 MockDeviceAdapter，尚未连接真实 Gateway。
+- Harmony 当前只有 ArkTS 主页面源码，缺少完整工程元数据、构建验证与真机证据；页面已修正契约偏差（set_control_mode 返回格式、UNKNOWN 回读确认、demo 事件订阅），未经 DevEco 构建验证。
+- OLED 驱动返回 `oled=ready`，但页面仍需人工目视确认。
+- 30 分钟稳定性与实体影像证据尚待补充。
 
-实板曾观察到 RGB 自检并捕获 `SMART_LIGHT_BOOT`，但当次包同时残留 YOCC 任务，不能作为独立闭环验收。修正包尚未重新烧录，因此当前为 `PARTIAL`，不是 E4。
+## 未完成
 
-### 工程能力演化
+- Gateway 真实 IoTDA 源：动态密码（timestamp 为 HMAC key、device secret 为 message）、`power⇄brightness` 物模型映射、真实 MQTT 通道双向闭环；
+- Agent `RealGatewayAdapter` 接入真实 Gateway（Planner/Tool/Memory 零改动）；
+- 人体状态上报触发云端决策、灯控命令和状态回读的真实 E5 闭环；
+- Agent、Gateway、Harmony 的跨层联调；
+- 实板故障降级与恢复。
 
-仓库已具备可复用的 Prepare → Build → Preflight → Flash → Verify 工具链，但尚未由产品 Agent/CodeArts 在真实跨层任务中完整调用并验证。
+## 当前任务
 
-## 尚未迁入或验证
+1. 实现 Gateway 真实 IoTDA 源：动态密码鉴权、`power⇄brightness` 物模型映射、真实 MQTT 订阅与命令下发（设计已冻结于 `gateway/DESIGN.md`）。
+2. 实现 Agent `RealGatewayAdapter`（实现 `DeviceAdapter` 接口），接入真实 Gateway。
+3. 在不复位、不烧录当前设备的条件下验证 Gateway 真实在线闭环。
+4. 接入 Agent，再补齐 Harmony 工程与真机展示。
 
-- 产品 Agent 的真实传输适配（星闪网关/中枢、IoTDA 当前真实链路）：运行时已按 DeviceAdapter 接口实现，待接入真实 Adapter；
-- OpenHarmony 应用代码及真机展示；
-- 星闪网关/中枢的当前真实链路；
-- IoTDA 当前真实板在线、命令和属性回读；
-- PIR/明暗四状态矩阵和 30 分钟稳定性测试；
-- OLED 集成；
-- 故障降级与恢复（实板）；
-- 任一 E5 英雄场景。
-
-## 下一步
-
-1. 烧录无 YOCC 的 smart-light 隔离包并取得 E2。
-2. 完成 PIR × 明暗四状态矩阵，形成带板号、哈希、日志和实体影像的 E4。
-3. 稳定后再集成 OLED。
-4. 选择并迁入真实网关、Agent 与 Harmony 主线代码，建立 E5 最小闭环。
-
-硬件细节和复盘见 [`../hardware/ws63/NOTES.md`](../hardware/ws63/NOTES.md)。
+固件身份、端云证据和复盘见 [`../hardware/ws63/NOTES.md`](../hardware/ws63/NOTES.md)。

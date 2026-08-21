@@ -1,10 +1,19 @@
 param(
-    [ValidateSet("Init", "Doctor", "Prepare", "Build", "Preflight", "Flash", "BuildFlash", "Watch")]
+    [ValidateSet("Init", "Configure", "Doctor", "Prepare", "Build", "Preflight", "Flash", "BuildFlash", "Watch", "Monitor", "VerifyCloud")]
     [string]$Action = "Doctor",
     [string]$Environment = (Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) ".local\ws63\environment.json"),
+    [string]$RuntimeConfig = (Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) ".local\ws63\runtime.json"),
     [string]$DeviceConfig = (Join-Path $PSScriptRoot "config\device.json"),
     [string]$WorkspaceRoot,
+    [string]$WifiProfile,
+    [string]$IoTdaDeviceFile = $env:WS63_IOTDA_DEVICE_FILE,
+    [string]$CloudCredentialDir = $env:WS63_HUAWEI_CREDENTIAL_DIR,
+    [string]$IoTdaRole = "SMART_LIGHT",
     [string]$Port,
+    [int]$DurationSeconds = 120,
+    [switch]$StopOnSuccess,
+    [switch]$RunCloudCommands,
+    [switch]$PromptReset,
     [switch]$NoPopup
 )
 
@@ -19,6 +28,9 @@ $overlay = Join-Path $internal "install-overlay.ps1"
 $builder = Join-Path $internal "build.ps1"
 $flasher = Join-Path $internal "flash.ps1"
 $watcher = Join-Path $internal "watch.ps1"
+$monitor = Join-Path $internal "monitor-serial.ps1"
+$runtimeImporter = Join-Path $internal "import-runtime-config.ps1"
+$cloudVerifier = Join-Path $internal "verify-iotda.ps1"
 
 if ($Action -eq "Init") {
     $initParams = @{ OutputPath = $Environment; Force = $true }
@@ -28,6 +40,38 @@ if ($Action -eq "Init") {
 }
 if ($Action -eq "Watch") {
     & $watcher
+    exit 0
+}
+if ($Action -eq "Monitor") {
+    $monitorParams = @{
+        DeviceConfig = $DeviceConfig
+        DurationSeconds = $DurationSeconds
+        StopOnSuccess = $StopOnSuccess
+        PromptReset = $PromptReset
+        NoPopup = $NoPopup
+    }
+    if ($Port) { $monitorParams.Port = $Port }
+    & $monitor @monitorParams
+    exit $LASTEXITCODE
+}
+if ($Action -eq "Configure") {
+    if ([string]::IsNullOrWhiteSpace($WifiProfile)) {
+        throw "Configure requires -WifiProfile. The password is read from the Windows Wi-Fi profile without echoing it."
+    }
+    if ([string]::IsNullOrWhiteSpace($IoTdaDeviceFile)) {
+        throw "Configure requires -IoTdaDeviceFile or WS63_IOTDA_DEVICE_FILE."
+    }
+    & $runtimeImporter -OutputPath $RuntimeConfig -WifiProfile $WifiProfile `
+        -IoTdaDeviceFile $IoTdaDeviceFile -IoTdaRole $IoTdaRole
+    exit $LASTEXITCODE
+}
+if ($Action -eq "VerifyCloud") {
+    if ([string]::IsNullOrWhiteSpace($CloudCredentialDir)) {
+        throw "VerifyCloud requires -CloudCredentialDir or WS63_HUAWEI_CREDENTIAL_DIR."
+    }
+    & $cloudVerifier -CredentialDir $CloudCredentialDir -RuntimeConfig $RuntimeConfig `
+        -RunCommands:$RunCloudCommands
+    if (-not $?) { exit 50 }
     exit 0
 }
 
@@ -48,7 +92,7 @@ if ($Port) { $flashParams.Port = $Port }
 if ($NoPopup) { $flashParams.NoPopup = $true }
 
 if ($Action -in @("Prepare", "Build", "BuildFlash")) {
-    & $overlay -SdkRoot $sdkRoot -SelectProfile
+    & $overlay -SdkRoot $sdkRoot -RuntimeConfig $RuntimeConfig -SelectProfile
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     if ($Action -eq "Prepare") { exit 0 }
 }

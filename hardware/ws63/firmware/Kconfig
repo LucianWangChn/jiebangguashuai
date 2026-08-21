@@ -1,35 +1,56 @@
-config SMART_LIGHT_SMOKE_PIR_PIN
+config SMART_ROOM_PIR_PIN
     int
     prompt "PIR sensor GPIO pin"
     default 12
 
-config SMART_LIGHT_SMOKE_SENSOR_PIN
+config SMART_ROOM_LIGHT_SENSOR_PIN
     int
     prompt "Light sensor GPIO pin"
     default 9
 
-config SMART_LIGHT_SMOKE_RED_PIN
+config SMART_ROOM_RED_PIN
     int
     prompt "Red LED GPIO pin"
     default 7
 
-config SMART_LIGHT_SMOKE_GREEN_PIN
+config SMART_ROOM_GREEN_PIN
     int
     prompt "Green LED GPIO pin"
     default 11
 
-config SMART_LIGHT_SMOKE_BLUE_PIN
+config SMART_ROOM_BLUE_PIN
     int
     prompt "Blue LED GPIO pin"
     default 10
 
-config SMART_LIGHT_SMOKE_LIGHT_HIGH_IS_BRIGHT
+config SMART_ROOM_PIR_HIGH_IS_MOTION
+    bool
+    prompt "Treat a high PIR level as motion detected"
+    default y
+
+config SMART_ROOM_LIGHT_HIGH_IS_BRIGHT
     bool
     prompt "Treat a high light-sensor level as a bright environment"
     default y
 
-config SMART_LIGHT_SMOKE_DEBOUNCE_SAMPLES
+config SMART_ROOM_DEBOUNCE_SAMPLES
     int
     prompt "Consecutive samples required before accepting an input change"
     range 1 20
     default 3
+
+config SMART_ROOM_OLED_SCL_PIN
+    int
+    prompt "OLED I2C SCL pin"
+    default 15
+
+config SMART_ROOM_OLED_SDA_PIN
+    int
+    prompt "OLED I2C SDA pin"
+    default 16
+
+config SMART_ROOM_OLED_PIN_MODE
+    int
+    prompt "OLED I2C pin mode"
+    range 0 8
+    default 2

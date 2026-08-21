@@ -1,0 +1,17 @@
+{
+  "schema_version": "1.0",
+  "device": {
+    "logical_id": "room_node_01"
+  },
+  "wifi": {
+    "ssid": "replace-me",
+    "password": "replace-me"
+  },
+  "iotda": {
+    "address": "tcp://replace-me.invalid:1883",
+    "device_id": "replace-me",
+    "device_secret": "replace-me",
+    "service_id": "smarthome",
+    "ntp_server": "pool.ntp.org"
+  }
+}

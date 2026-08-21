@@ -84,7 +84,7 @@ interface DeviceStateMsg {
 interface GatewayStateMsg {
   availability: string        // 'ONLINE' | 'STALE' | 'OFFLINE'
   last_state_age_ms: number
-  received_at: string
+  received_at?: string        // 契约 §5：可选字段
 }
 
 interface Snapshot {
@@ -215,7 +215,7 @@ class DemoAgent {
         const r: ToolResult = {
           request_id: requestId,
           status: 'SUCCESS',
-          result: { reported: { light: { power: this.power } } },
+          result: { reported: { control_mode: mode } },
           error: null
         }
         resolve(r)
@@ -305,6 +305,8 @@ class AgentClient {
   static base: string = AGENT_API_BASE
   static demo: boolean = false
   static ws: webSocket.WebSocket | null = null
+  // 当前事件回调引用：demo 与 WS 模式共用，退订时用同一引用移除（防止 listener 泄漏）
+  static uiCallback: ((msg: PushMessage) => void) | null = null
 
   static configure(baseUrl: string, demo: boolean): void {
     AgentClient.base = baseUrl
@@ -370,6 +372,7 @@ class AgentClient {
 
   // ---- 事件推送订阅（WS；Gateway 未就绪时静默降级，由轮询兜底）----
   static subscribeEvents(deviceId: string, cb: (msg: PushMessage) => void): void {
+    AgentClient.uiCallback = cb
     if (AgentClient.demo) {
       DemoAgent.get().subscribe(cb)
       return
@@ -399,6 +402,11 @@ class AgentClient {
   }
 
   static unsubscribeEvents(): void {
+    // demo 模式：用同一回调引用从 DemoAgent 移除（防止切换模式时 listener 累积）
+    if (AgentClient.uiCallback !== null) {
+      DemoAgent.get().unsubscribe(AgentClient.uiCallback)
+      AgentClient.uiCallback = null
+    }
     if (AgentClient.demo) {
       return
     }
@@ -639,6 +647,9 @@ struct Index {
   private flashTimers: number[] = []
   private refreshing: boolean = false
   private authRequest: AuthRequest = new AuthRequest()
+  // UNKNOWN 命令的目标值：回读确认时用于判断是否达到目标（契约 §13.1/§14.3，不臆断成败）
+  private pendingLightTarget: boolean | null = null
+  private pendingModeTarget: string | null = null
 
   authDialogCtrl: CustomDialogController = new CustomDialogController({
     builder: AuthDialog({
@@ -707,11 +718,33 @@ struct Index {
     this.controlMode = dev.control_mode
     this.lightOn = dev.actuators.light.reported.power === 'ON'
     this.lastUpdateText = this.formatNow()
-    // UNKNOWN 命令：回读确认（契约 §14.3）——快照到达即消除未知标记
-    if (this.lightCmdState === 'UNKNOWN') {
-      this.lightCmdState = 'SUCCESS'
-      this.lightCmdMsg = '已回读确认'
-      this.addLog('SYSTEM', '回读确认：灯' + (this.lightOn ? '开' : '关'))
+    // UNKNOWN 命令：回读确认（契约 §14.3）——必须与命令目标比对，不臆断成功。
+    // 灯控制：
+    if (this.lightCmdState === 'UNKNOWN' && this.pendingLightTarget !== null) {
+      if (this.lightOn === this.pendingLightTarget) {
+        this.lightCmdState = 'SUCCESS'
+        this.lightCmdMsg = '已回读确认'
+        this.addLog('SYSTEM', '回读确认：灯' + (this.lightOn ? '开' : '关') + '（达到目标）')
+      } else {
+        this.lightCmdState = 'FAILED'
+        this.lightCmdMsg = '回读未达目标'
+        // lightOn 已由上方的快照赋值覆盖为真实状态，即视为回滚乐观更新
+        this.addLog('SYSTEM', '回读未达目标：灯实际' + (this.lightOn ? '开' : '关'))
+      }
+      this.pendingLightTarget = null
+    }
+    // 模式切换：
+    if (this.modeCmdState === 'UNKNOWN' && this.pendingModeTarget !== null) {
+      if (this.controlMode === this.pendingModeTarget) {
+        this.modeCmdState = 'SUCCESS'
+        this.modeCmdMsg = '已回读确认'
+        this.addLog('SYSTEM', '模式回读确认：' + this.controlMode)
+      } else {
+        this.modeCmdState = 'FAILED'
+        this.modeCmdMsg = '回读未达目标'
+        this.addLog('SYSTEM', '模式回读未达目标：实际 ' + this.controlMode)
+      }
+      this.pendingModeTarget = null
     }
   }
 
@@ -783,6 +816,7 @@ struct Index {
     }
     const previous: boolean = this.lightOn
     this.lightOn = target // 乐观更新
+    this.pendingLightTarget = target // 记录目标，供 UNKNOWN 回读确认比对
     this.lightCmdState = 'SENDING'
     this.lightCmdMsg = '执行中…'
     this.addLog('CMD', 'set_light(' + (target ? 'ON' : 'OFF') + ') 发送中')
@@ -796,11 +830,13 @@ struct Index {
     if (res.status === 'SUCCESS') {
       this.lightCmdState = 'SUCCESS'
       this.lightCmdMsg = '已执行'
+      this.pendingLightTarget = null
       this.addLog('CMD', 'set_light → SUCCESS')
       this.refresh() // 回读验证（软件层 E1）
     } else if (res.status === 'FAILED') {
       this.lightCmdState = 'FAILED'
       this.lightOn = previous // 失败回滚
+      this.pendingLightTarget = null
       const code: string = res.error !== null ? res.error.code : 'UNKNOWN_ERROR'
       this.lightCmdMsg = '失败：' + code
       this.addLog('CMD', 'set_light → FAILED ' + code)
@@ -850,6 +886,7 @@ struct Index {
   private sendModeSwitch(mode: string): void {
     this.modeCmdState = 'SENDING'
     this.modeCmdMsg = '执行中…'
+    this.pendingModeTarget = mode // 记录目标，供 UNKNOWN 回读确认比对
     this.addLog('CMD', 'set_control_mode(' + mode + ') 发送中')
     AgentClient.setControlMode(DEVICE_ID, mode)
       .then((res: ToolResult) => {
@@ -857,10 +894,12 @@ struct Index {
           this.modeCmdState = 'SUCCESS'
           this.modeCmdMsg = '已切换'
           this.controlMode = mode
+          this.pendingModeTarget = null
           this.addLog('CMD', 'set_control_mode → SUCCESS')
           this.refresh()
         } else if (res.status === 'FAILED') {
           this.modeCmdState = 'FAILED'
+          this.pendingModeTarget = null
           const code: string = res.error !== null ? res.error.code : 'UNKNOWN_ERROR'
           this.modeCmdMsg = '失败：' + code
           this.addLog('CMD', 'set_control_mode → FAILED ' + code)
@@ -1007,6 +1046,9 @@ struct Index {
               .onChange((on: boolean) => {
                 this.demoMode = on
                 AgentClient.configure(AGENT_API_BASE, on)
+                // 切换事件源：演示模式 → DemoAgent；真实模式 → WS
+                AgentClient.unsubscribeEvents()
+                AgentClient.subscribeEvents(DEVICE_ID, (msg: PushMessage) => { this.onPush(msg) })
                 this.addLog('SYSTEM', on ? '已切换到演示模式（本地模拟，不代表实体闭环）' : '已切换到真实 Agent 接口')
               })
           }
