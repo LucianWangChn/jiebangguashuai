@@ -89,6 +89,26 @@ class CommandExecutorTests(unittest.TestCase):
         self.assertEqual(len(results), 2)
         self.assertEqual(results[0], results[1])
 
+    def test_stale_and_offline_commands_are_rejected_without_cloud_call(self) -> None:
+        for availability, expected_code in (
+            ("STALE", "STALE_STATE"),
+            ("OFFLINE", "DEVICE_OFFLINE"),
+        ):
+            with self.subTest(availability=availability):
+                fake = FakeClient()
+                executor = CommandExecutor(  # type: ignore[arg-type]
+                    fake, _config(), CommandLedger()
+                )
+                command = make_command(
+                    "room_node_01", f"unavailable-{availability}", "set_light", {"power": "ON"}
+                )
+                result = executor.execute(command, availability=availability)
+                replay = executor.execute(command, availability="ONLINE")
+                self.assertEqual(result["status"], "FAILED")
+                self.assertEqual(result["error"]["code"], expected_code)
+                self.assertEqual(replay, result)
+                self.assertEqual(fake.calls, [])
+
 
 def _config() -> GatewayConfig:
     return GatewayConfig(

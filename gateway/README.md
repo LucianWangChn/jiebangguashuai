@@ -62,10 +62,23 @@ pwsh -File .\gateway\run.ps1 -Action Stop
 ```text
 GET  /health
 GET  /v1/devices/{logical_device_id}/state
+GET  /v1/devices/{logical_device_id}/events  (SSE)
 POST /v1/commands
 ```
 
-`POST /v1/commands` 请求体是完整 Device Contract command，返回 `ToolExecutionResult`。默认只绑定 `127.0.0.1`；设置 `GATEWAY_API_TOKEN` 后要求 `Authorization: Bearer <token>`。
+`POST /v1/commands` 请求体是完整 Device Contract `Command`，返回 `ToolExecutionResult`。`state`、`Command`、`ToolExecutionResult` 和 SSE 事件均使用 `book/contracts/device-contract.schema.json` 校验。
+
+事件订阅请求必须携带 `Accept: text/event-stream`。SSE 只推送设备真实上报的完整 `DeviceEvent`，不把周期 `DeviceState` 或状态心跳伪装成事件：
+
+```text
+id: {boot_id}:{seq}
+event: {DeviceEvent.name}
+data: {完整 DeviceEvent JSON}
+```
+
+每个 SSE 客户端使用独立的有界非阻塞队列；MQTT 回调只入队，不直接写 socket。Gateway 会发送 SSE 注释心跳，并在客户端断开后安全退订。事件不做永久保存，Agent 重连后必须重新调用 `get_state` 校准当前事实。
+
+默认只绑定 `127.0.0.1`；设置 `GATEWAY_API_TOKEN` 后，所有正式接口均要求 `Authorization: Bearer <token>`。Agent 对应关系及可复制的仓颉声明见 [`../book/contracts/AGENT_GATEWAY_MAPPING.md`](../book/contracts/AGENT_GATEWAY_MAPPING.md)。
 
 ## 幂等限制
 

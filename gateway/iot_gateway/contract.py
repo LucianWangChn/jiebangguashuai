@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import json
 from dataclasses import dataclass
 from pathlib import Path
@@ -43,6 +44,41 @@ class ContractCodec:
         validator_class.check_schema(schema)
         self._validator = validator_class(schema, format_checker=jsonschema.FormatChecker())
 
+    def validate_payload(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Validate one complete frozen-contract document and return a copy."""
+        if not isinstance(payload, dict):
+            raise ContractError("Device Contract payload must be an object")
+        errors = sorted(self._validator.iter_errors(payload), key=lambda error: list(error.path))
+        if errors:
+            path = ".".join(str(part) for part in errors[0].absolute_path)
+            prefix = f"{path}: " if path else ""
+            raise ContractError(prefix + errors[0].message)
+        return copy.deepcopy(payload)
+
+    def validate_device_event(self, payload: dict[str, Any]) -> dict[str, Any]:
+        validated = self.validate_payload(payload)
+        if validated.get("type") != "event":
+            raise ContractError("payload is not a DeviceEvent")
+        return validated
+
+    def validate_command(self, payload: dict[str, Any]) -> dict[str, Any]:
+        validated = self.validate_payload(payload)
+        if validated.get("type") != "command":
+            raise ContractError("payload is not a Command")
+        return validated
+
+    def validate_device_snapshot(self, payload: dict[str, Any]) -> dict[str, Any]:
+        validated = self.validate_payload(payload)
+        if set(validated) != {"device", "gateway"}:
+            raise ContractError("payload is not a DeviceSnapshot")
+        return validated
+
+    def validate_tool_execution_result(self, payload: dict[str, Any]) -> dict[str, Any]:
+        validated = self.validate_payload(payload)
+        if validated.get("status") not in ("SUCCESS", "FAILED", "UNKNOWN"):
+            raise ContractError("payload is not a ToolExecutionResult")
+        return validated
+
     def parse_property_report(self, raw: bytes | str) -> PropertyReport:
         document = _json_object(raw)
         body, header = _body_and_header(document)
@@ -81,14 +117,12 @@ class ContractCodec:
         cloud_device_id = cloud_device_id or _first_text(
             message_envelope.get("object_device_id"), message_envelope.get("device_id")
         )
-        errors = sorted(self._validator.iter_errors(payload), key=lambda error: list(error.path))
-        if errors:
-            path = ".".join(str(part) for part in errors[0].absolute_path)
-            prefix = f"{path}: " if path else ""
-            raise ContractError(prefix + errors[0].message)
+        payload = self.validate_payload(payload)
+        if payload.get("type") not in ("state", "event", "command_result"):
+            raise ContractError("device message must be state, event or command_result")
         return ContractMessage(
             cloud_device_id=cloud_device_id,
-            payload=dict(payload),
+            payload=payload,
             event_time=_first_text(body.get("event_time"), document.get("event_time")),
         )
 
