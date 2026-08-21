@@ -1,4 +1,5 @@
 # HIL 运行证据默认留在本机；审查、脱敏后的正式证据再单独纳入版本管理。
 evidence/hil/
 evidence/build/
+evidence/hil-reset-probe/
 .codegraph/

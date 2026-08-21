@@ -136,3 +136,24 @@ pwsh -File .\tests\Test-Ws63ConfirmationGate.ps1
 - HIL 结果为 `FLASH_SUCCESS_AND_READY`。
 
 本次固件仅用于验证构建、烧录和串口链路，不代表 PIR、光敏、三色灯或 OLED 比赛功能已经完成。启动日志曾出现 `Flash Init Fail! ret = 0x80001341`，之后系统仍进入调度器并启动 YOCC 示例；该信息作为待调查警告保留，后续切换正式实验固件时需要复核是否仍然出现。
+
+## 自动复位可行性
+
+匹配板卡的 `HIHOPE_NEARLINK_DK_3863E_V03.pdf` 第 2 页显示：RESET 按键 S1 将 `POWER_ON_C` 拉低；板载 CH340K 仅连接 TXD/RXD，DTR#、RTS# 和 CTS# 均未连接到 `POWER_ON_C`。指导手册也明确要求在 BurnTool 提示连接时人工复位。因此当前板卡不能仅靠 COM3 的 DTR/RTS 实现完全自动烧录。
+
+可用下面的无烧录诊断再次核验控制线。它只切换 DTR/RTS 并监听重启标志，不调用 BurnTool：
+
+```powershell
+pwsh -File .\tools\hil\Test-Ws63ControlLineReset.ps1
+```
+
+退出码 0 表示至少一种脉冲触发了重启；退出码 60 表示未检测到控制线复位。证据写入 `evidence/hil-reset-probe/`。
+
+2026-08-21 已在 A01 上实际执行上述诊断：DTR、RTS、DTR+RTS 三种脉冲均未触发重启，YOCC 数据序号连续，结果为 `NO_CONTROL_LINE_RESET_DETECTED`。这与原理图中控制线未连接的结论一致。
+
+完全自动化有两条实施路径：
+
+1. 增加独立 USB GPIO/继电器/开漏晶体管，将 `POWER_ON_C` 短时拉低；烧录脚本在启动 BurnTool 后控制该设备产生复位脉冲。
+2. 对板卡做硬件改造，将可控信号通过合适的开漏或脉冲电路接入 `POWER_ON_C`。不建议把 DTR 直接硬连 RESET，以免串口打开时持续保持复位。
+
+BurnTool 的通用配置包含 `resetBeforeBurn`，但官方 WS63 命令说明未承诺该选项能在应用运行态进入下载模式；在完成独立实验前，不能把它当作已支持的自动复位能力。无论采用哪种自动复位方式，固件身份展示和大写 `YES` 用户确认门都应保留。
