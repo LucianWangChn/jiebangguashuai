@@ -2,6 +2,7 @@
 .local/
 .codeartsdoer/
 .codegraph/
+.cache/
 
 # 仓颉构建产物（流水线配置 codearts.yml 除外）。
 agent/build/*
