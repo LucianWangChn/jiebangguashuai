@@ -1,0 +1,125 @@
+# WS63 半自动烧录与串口验证工具
+
+本目录保存可跨实验复用的硬件在环（HIL）工具。业务固件可以变化，但“烧录前检查—用户确认—人工 RESET 提醒—烧录—串口标志验证—证据归档”流程保持一致。
+
+## 当前边界
+
+- 适用芯片：WS63。
+- 当前设备配置：`devices/A01.json`，润和星闪开发套件。
+- `COM3` 来自用户报告，只是默认值；工具每次运行都会检查端口是否当前存在且可打开。
+- 当前未将 A01 写入 `book/model/physical-devices.yaml`：只有接板并完成实物检查后才能登记为实物事实。
+- 工具不会自动选择其他 COM 口，也不会跳过用户确认。
+- 第一版默认人工按 RESET，不假定 DTR/RTS 已连接复位电路。
+- 工具不会编译或改写固件；它接收明确的 `.fwpkg`，便于复用于指导书中的任意实验。
+
+## 依赖
+
+- Windows PowerShell 7（Windows PowerShell 5.1 通常也可用）。
+- `Get-CimInstance` 可读取 `Win32_SerialPort`。
+- 华为/海思 `BurnToolCmd.exe`。
+- 已由 WS63 SDK 构建产生的 `.fwpkg`。
+- 待验证固件应输出配置中的 `ready_marker`。当前默认是 `READY`。
+
+
+## 从构建开始的一条命令
+
+`Invoke-Ws63BuildFlashVerify.ps1` 复用同一确认与烧录流程，并在烧录前调用 SDK 的 `build.py`。它只构建当前 SDK 已选中的配置，不擅自切换 Kconfig 或复制实验源码：
+
+```powershell
+pwsh -File .\tools\hil\Invoke-Ws63BuildFlashVerify.ps1 -Clean
+```
+
+仅构建、不触碰开发板：
+
+```powershell
+pwsh -File .\tools\hil\Invoke-Ws63BuildFlashVerify.ps1 -Clean -BuildOnly
+```
+
+构建包装器要求产物时间戳来自本次构建，拒绝把旧 `.fwpkg` 当成本次产物。构建证据写入 `evidence/build/`。在把指导书实验配置集成或选入 SDK 后，再使用这个入口进行完整开发内环。
+
+## 最安全的首次用法
+
+先只做检查，不烧录：
+
+```powershell
+pwsh -File .\tools\hil\Invoke-Ws63FlashVerify.ps1 -PreflightOnly
+```
+
+若固件或端口不同，显式覆盖：
+
+```powershell
+pwsh -File .\tools\hil\Invoke-Ws63FlashVerify.ps1 `
+  -PreflightOnly `
+  -Port COM3 `
+  -Firmware E:\path\to\ws63-liteos-app_all.fwpkg
+```
+
+真正烧录：
+
+```powershell
+pwsh -File .\tools\hil\Invoke-Ws63FlashVerify.ps1 `
+  -Port COM3 `
+  -Firmware E:\path\to\ws63-liteos-app_all.fwpkg
+```
+
+脚本显示设备、串口、固件大小和 SHA-256。只有输入**区分大小写的 `YES`**才调用烧录工具。之后根据终端/弹窗提醒按下并释放 RESET。
+
+自动化测试可用 `-ConfirmationToken` 验证取消分支，但不得在连接实物时将 `YES` 写进常用脚本。`-SkipSerialVerify` 仅用于诊断 BurnTool，不形成 E2 证据。
+
+## 退出码和结果
+
+| 退出码 | `result.json` 结果 | 含义 |
+|---:|---|---|
+| 0 | `PREFLIGHT_OK` | 仅检查成功，未烧录 |
+| 0 | `FLASH_SUCCESS_AND_READY` | 烧录成功且观察到启动标志 |
+| 0 | `FLASH_SUCCESS_SERIAL_SKIPPED` | 烧录成功但明确跳过串口验证，不构成完整验收 |
+| 10 | `USER_CANCELLED` | 未输入精确的 `YES`，未调用烧录工具 |
+| 20 | `PREFLIGHT_FAILED` | 工具、固件、端口或端口占用检查失败 |
+| 30 | `FLASH_FAILED` | BurnToolCmd 返回失败 |
+| 40 | `FLASH_SUCCESS_BUT_NO_READY` | 烧录成功，但超时前未观察到启动标志 |
+
+## 证据
+
+默认写入仓库根目录的 `evidence/hil/<时间>-<随机后缀>/`：
+
+- `manifest.json`：板卡配置、当前串口身份、固件元数据和工具参数；
+- `device-config.json`：本次使用的设备配置快照；
+- `firmware.sha256`：固件哈希；
+- `flash-command.txt`：实际烧录命令；
+- `flash.log`：烧录工具输出；
+- `serial.log`：烧录后的串口输出；
+- `result.json`：机器可读的最终结果。
+
+原始证据默认不提交 Git，避免日志膨胀和意外提交敏感运行信息。需要形成比赛证据时，应人工审查、脱敏后按项目证据规范归档。
+
+## 新增设备或复用到其他实验
+
+1. 复制 `devices/A01.json`，使用稳定设备编号命名。
+2. 修改串口、波特率、BurnTool 路径、固件路径和启动标志。
+3. 在接板实物检查前，将 `profile_status` 保持为非 VERIFIED 状态。
+4. 运行 `-PreflightOnly`。
+5. 首次烧录后核对 VID/PID、板卡贴纸、固件标志和实体行为，再更新实物台账。
+
+业务固件无需复制本工具。指导书中的三色灯、PIR、光敏和 OLED 实验均可通过 `-Firmware` 或独立设备配置复用同一烧录流程。
+
+## BurnTool 参数依据
+
+WS63 使用官方说明中的形式：
+
+```text
+BurnToolCmd.exe --burn -n ws63 -m serial COM3 --baudRate 115200 -f firmware.fwpkg
+```
+
+旧提醒脚本使用了另一组位置参数；本工具已经改为 `readme_zh.txt` 明确记录的 WS63 `--baudRate` 形式。
+
+
+
+## 自检
+
+确认门测试不需要开发板，也不会运行真实 BurnTool：
+
+```powershell
+pwsh -File .\tests\Test-Ws63ConfirmationGate.ps1
+```
+
+该测试验证小写 `yes` 会被取消，退出码为 10，且不会生成 `flash-command.txt`。
