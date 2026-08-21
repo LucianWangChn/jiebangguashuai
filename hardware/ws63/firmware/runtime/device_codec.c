@@ -1,5 +1,7 @@
 #include "device_codec.h"
 
+#include <string.h>
+
 #include "cJSON.h"
 
 static cJSON *create_message_root(const device_runtime_t *runtime, const char *type,
@@ -132,15 +134,23 @@ int device_codec_encode_command_result(const device_runtime_t *runtime, const de
     cJSON_AddStringToObject(root, "status", result->status == DEVICE_RESULT_SUCCESS ? "SUCCESS" : "FAILED");
     if (result->status == DEVICE_RESULT_SUCCESS) {
         cJSON *reported = cJSON_CreateObject();
-        cJSON *light = cJSON_CreateObject();
-        if (reported == NULL || light == NULL) {
+        if (reported == NULL) {
             cJSON_Delete(root);
             cJSON_Delete(reported);
-            cJSON_Delete(light);
             return -1;
         }
-        cJSON_AddStringToObject(light, "power", device_power_text(result->reported_power));
-        cJSON_AddItemToObject(reported, "light", light);
+        if (strcmp(result->command_name, "set_control_mode") == 0) {
+            cJSON_AddStringToObject(reported, "control_mode", device_mode_text(result->reported_mode));
+        } else {
+            cJSON *light = cJSON_CreateObject();
+            if (light == NULL) {
+                cJSON_Delete(root);
+                cJSON_Delete(reported);
+                return -1;
+            }
+            cJSON_AddStringToObject(light, "power", device_power_text(result->reported_power));
+            cJSON_AddItemToObject(reported, "light", light);
+        }
         cJSON_AddItemToObject(root, "reported", reported);
     } else {
         cJSON *error = cJSON_CreateObject();

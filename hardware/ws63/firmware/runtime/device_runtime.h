@@ -61,6 +61,7 @@ typedef struct {
     char error_code[DEVICE_COMMAND_NAME_MAX];
     char error_message[128];
     device_power_t reported_power;
+    device_control_mode_t reported_mode;
     device_message_header_t header;
     bool replayed;
 } device_command_result_t;

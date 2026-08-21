@@ -1,0 +1,23 @@
+{
+  "cloud": {
+    "endpoint": "https://replace-me.iotda.cn-north-4.myhuaweicloud.com",
+    "project_id": "replace-me",
+    "instance_id": "replace-me",
+    "app_broker": ""
+  },
+  "device": {
+    "cloud_device_id": "replace-me",
+    "logical_device_id": "room_node_01",
+    "product_id": "replace-me",
+    "service_id": "smarthome"
+  },
+  "topics": {
+    "properties": "sensor_data",
+    "contract": "device_contract"
+  },
+  "runtime": {
+    "command_timeout_seconds": 10,
+    "shadow_timeout_seconds": 8,
+    "stale_after_seconds": 15
+  }
+}

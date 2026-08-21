@@ -9,6 +9,11 @@ agent/build/*
 agent/target/
 **/target/
 
+# Python caches and virtual environments.
+__pycache__/
+*.py[cod]
+.venv/
+
 # 编辑器与本地杂项。
 .vscode/
 log.txt

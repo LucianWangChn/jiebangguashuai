@@ -18,7 +18,7 @@
     "hardware_ws63": {
       "path": "hardware/ws63",
       "public_entry": "hardware/ws63/workflow.ps1",
-      "status": "GATEWAY_PREREQUISITES_VERIFIED"
+      "status": "GATEWAY_INTEGRATED_SOURCE_FIX_PENDING_FLASH"
     },
     "device_contract": {
       "path": "book/contracts/DEVICE_CONTRACT.md",
@@ -33,8 +33,10 @@
       "note": "Contract models, MockDeviceAdapter, planner, tools, failure routing, memory and scenario tests are present; real Gateway adapter is pending."
     },
     "gateway": {
-      "path": null,
-      "status": "NOT_IMPLEMENTED"
+      "path": "gateway",
+      "public_entry": "gateway/run.ps1",
+      "status": "REAL_DEVICE_VERIFIED",
+      "note": "Exact IoTDA model, dual application topics, Device Contract validation, presence policy, command ACK plus shadow readback, idempotency and localhost Agent API are implemented."
     },
     "harmony": {
       "path": "harmony",
@@ -50,6 +52,14 @@
     "iotda_device_roundtrip": {
       "status": "VERIFIED_ON_DEVICE",
       "target": "E4"
+    },
+    "gateway_device_roundtrip": {
+      "status": "VERIFIED_ON_DEVICE",
+      "target": "E5"
+    },
+    "presence_to_light_policy": {
+      "status": "AWAITING_PHYSICAL_TRIGGER",
+      "target": "E5"
     },
     "exact_agent_device_control": {
       "status": "TARGET",
@@ -74,9 +84,9 @@
     }
   ],
   "active_task": {
-    "id": "GATEWAY_MINIMUM_ROUNDTRIP",
+    "id": "GATEWAY_LIVE_PRESENCE_ACCEPTANCE",
     "owner": "CODEX",
     "constraint": "NO_RESET_NO_FLASH",
-    "next_gate": "Presence report -> cloud or Gateway decision -> light command -> state readback"
+    "next_gate": "Real PIR true -> presence report -> Gateway decision -> set_light -> ACK and shadow readback"
   }
 }

@@ -9,6 +9,9 @@
 - 实板已连续验证启动、NTP、MQTT、属性上报、命令响应、设备影子以及 PIR x 明暗四状态。
 - 构建、Memory 检查、烧录确认、双 RESET、实时串口监督和云端验收流程已固化。
 - Agent 的契约模型、MockDeviceAdapter、Planner、Tool、FailureRouter、Memory 与三场景测试已迁入 `agent/`。
+- Gateway 已实现 IoTDA 双 Topic、RC1 Schema 校验、状态新鲜度、持久幂等、标准命令 ACK/影子回读、本机 Agent API 和停止时恢复 AUTO。
+- IoTDA `smarthome` 已精确对齐为 `power/presence` 与 `set_light/set_control_mode`；课程遗留模型字段已清理，路由规则 `jbg_device_contract_v1` 已激活。
+- 真实设备已通过 `REMOTE -> ON -> OFF -> AUTO` 和 Agent API 命令重放闭环，设备保持 ONLINE。
 
 ## 部分完成
 
@@ -16,19 +19,19 @@
 - Harmony 当前只有 ArkTS 主页面源码，缺少完整工程元数据、构建验证与真机证据。
 - OLED 驱动返回 `oled=ready`，但页面仍需人工目视确认。
 - 30 分钟稳定性与实体影像证据尚待补充。
+- 当前板上仍是 `v0.2.2`；仓库已修复 `set_control_mode SUCCESS` 的 `command_result.reported` 编码并编译通过，但按约束没有烧录。
+- presence 策略已在线可运行，尚待下一次真实 PIR `false -> true` 触发自动生成 `presence-roundtrip.json` 实物证据。
 
 ## 未完成
 
-- Gateway 对 Device Contract、IoTDA 产品模型和真实 MQTT 通道的双向映射；
-- 人体状态上报触发云端决策、灯控命令和状态回读的真实 E5 闭环；
 - Agent、Gateway、Harmony 的跨层联调；
 - 实板故障降级与恢复。
 
 ## 当前任务
 
-1. 参考课程 MQTT、鸿蒙命令工程和 C 端回复实现，冻结 Gateway 传输边界。
-2. 校正 IoTDA 产品模型中的属性与命令定义。
-3. 在不复位、不烧录当前设备的条件下实现并验证 Gateway 在线闭环。
-4. 接入 Agent，再补齐 Harmony 工程与真机展示。
+1. 保持 Gateway 后台运行，用真实 PIR 触发完成 presence 策略实物留证。
+2. 将 Agent 的真实 Adapter 接到 `localhost:8787` Device Contract API。
+3. 补齐 Harmony 工程与真机展示。
+4. 在取得新的烧录确认后，才把 command_result 修复刷入开发板并消除已知契约违规。
 
 固件身份、端云证据和复盘见 [`../hardware/ws63/NOTES.md`](../hardware/ws63/NOTES.md)。
