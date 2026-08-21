@@ -2,3 +2,12 @@
 .local/
 .codeartsdoer/
 .codegraph/
+
+# 仓颉构建产物。
+agent/build/
+agent/target/
+**/target/
+
+# 编辑器与本地杂项。
+.vscode/
+log.txt

@@ -1,0 +1,1057 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.local/schemas/device-contract-v0.1-rc1.schema.json",
+  "title": "Device Contract v0.1-rc1",
+  "description": "JSON Schema for the minimal WS63 + PIR + light sensor + RGB light Device Contract. Transport-agnostic: does not define MQTT topics, IoTDA paths, serial frames, or NearLink UUIDs.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/DeviceState"
+    },
+    {
+      "$ref": "#/$defs/DeviceEvent"
+    },
+    {
+      "$ref": "#/$defs/Command"
+    },
+    {
+      "$ref": "#/$defs/CommandResult"
+    },
+    {
+      "$ref": "#/$defs/DeviceSnapshot"
+    },
+    {
+      "$ref": "#/$defs/ToolExecutionResult"
+    }
+  ],
+  "$defs": {
+    "SchemaVersion": {
+      "type": "string",
+      "const": "0.1-rc1"
+    },
+    "DeviceId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "BootId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "Must change on every device boot. Cross-message uniqueness/change cannot be enforced by JSON Schema."
+    },
+    "RequestId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "description": "System-wide unique idempotency key. Uniqueness across messages cannot be enforced by JSON Schema."
+    },
+    "Seq": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Must be strictly monotonic within one boot_id. Temporal monotonicity cannot be enforced by JSON Schema."
+    },
+    "UptimeMs": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "Power": {
+      "type": "string",
+      "enum": [
+        "ON",
+        "OFF"
+      ]
+    },
+    "ControlMode": {
+      "type": "string",
+      "enum": [
+        "AUTO",
+        "REMOTE"
+      ]
+    },
+    "DeviceMessageHeader": {
+      "type": "object",
+      "required": [
+        "schema_version",
+        "type",
+        "device_id",
+        "boot_id",
+        "seq",
+        "uptime_ms"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/SchemaVersion"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "state",
+            "event",
+            "command_result"
+          ]
+        },
+        "device_id": {
+          "$ref": "#/$defs/DeviceId"
+        },
+        "boot_id": {
+          "$ref": "#/$defs/BootId"
+        },
+        "seq": {
+          "$ref": "#/$defs/Seq"
+        },
+        "uptime_ms": {
+          "$ref": "#/$defs/UptimeMs"
+        }
+      }
+    },
+    "SensorState": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "motion_detected",
+        "is_bright"
+      ],
+      "properties": {
+        "motion_detected": {
+          "type": "boolean",
+          "description": "Current PIR trigger state only; must not be interpreted as persistent occupancy."
+        },
+        "is_bright": {
+          "type": "boolean",
+          "description": "Binary light-sensor judgment. true=bright, false=dark/not bright enough."
+        }
+      }
+    },
+    "LightReportedState": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "power"
+      ],
+      "properties": {
+        "power": {
+          "$ref": "#/$defs/Power"
+        }
+      }
+    },
+    "ActuatorState": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "light"
+      ],
+      "properties": {
+        "light": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "reported"
+          ],
+          "properties": {
+            "reported": {
+              "$ref": "#/$defs/LightReportedState"
+            }
+          }
+        }
+      }
+    },
+    "DeviceState": {
+      "title": "DeviceState",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "device_id",
+        "boot_id",
+        "seq",
+        "uptime_ms",
+        "sensors",
+        "actuators",
+        "control_mode"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/SchemaVersion"
+        },
+        "type": {
+          "const": "state"
+        },
+        "device_id": {
+          "$ref": "#/$defs/DeviceId"
+        },
+        "boot_id": {
+          "$ref": "#/$defs/BootId"
+        },
+        "seq": {
+          "$ref": "#/$defs/Seq"
+        },
+        "uptime_ms": {
+          "$ref": "#/$defs/UptimeMs"
+        },
+        "sensors": {
+          "$ref": "#/$defs/SensorState"
+        },
+        "actuators": {
+          "$ref": "#/$defs/ActuatorState"
+        },
+        "control_mode": {
+          "$ref": "#/$defs/ControlMode"
+        }
+      }
+    },
+    "CausedByRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "request_id"
+      ],
+      "properties": {
+        "request_id": {
+          "$ref": "#/$defs/RequestId"
+        }
+      }
+    },
+    "CausedByLocalAuto": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source"
+      ],
+      "properties": {
+        "source": {
+          "const": "LOCAL_AUTO"
+        }
+      }
+    },
+    "CausedBy": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/CausedByRequest"
+        },
+        {
+          "$ref": "#/$defs/CausedByLocalAuto"
+        }
+      ]
+    },
+    "MotionChangedEvent": {
+      "title": "motion_changed",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "device_id",
+        "boot_id",
+        "seq",
+        "uptime_ms",
+        "name",
+        "data"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/SchemaVersion"
+        },
+        "type": {
+          "const": "event"
+        },
+        "device_id": {
+          "$ref": "#/$defs/DeviceId"
+        },
+        "boot_id": {
+          "$ref": "#/$defs/BootId"
+        },
+        "seq": {
+          "$ref": "#/$defs/Seq"
+        },
+        "uptime_ms": {
+          "$ref": "#/$defs/UptimeMs"
+        },
+        "name": {
+          "const": "motion_changed"
+        },
+        "data": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "from",
+                "to"
+              ],
+              "properties": {
+                "from": {
+                  "const": false
+                },
+                "to": {
+                  "const": true
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "from",
+                "to"
+              ],
+              "properties": {
+                "from": {
+                  "const": true
+                },
+                "to": {
+                  "const": false
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "BrightnessChangedEvent": {
+      "title": "brightness_changed",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "device_id",
+        "boot_id",
+        "seq",
+        "uptime_ms",
+        "name",
+        "data"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/SchemaVersion"
+        },
+        "type": {
+          "const": "event"
+        },
+        "device_id": {
+          "$ref": "#/$defs/DeviceId"
+        },
+        "boot_id": {
+          "$ref": "#/$defs/BootId"
+        },
+        "seq": {
+          "$ref": "#/$defs/Seq"
+        },
+        "uptime_ms": {
+          "$ref": "#/$defs/UptimeMs"
+        },
+        "name": {
+          "const": "brightness_changed"
+        },
+        "data": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "from",
+                "to"
+              ],
+              "properties": {
+                "from": {
+                  "const": false
+                },
+                "to": {
+                  "const": true
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "from",
+                "to"
+              ],
+              "properties": {
+                "from": {
+                  "const": true
+                },
+                "to": {
+                  "const": false
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "LightReportedChangedEvent": {
+      "title": "light_reported_changed",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "device_id",
+        "boot_id",
+        "seq",
+        "uptime_ms",
+        "name",
+        "data"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/SchemaVersion"
+        },
+        "type": {
+          "const": "event"
+        },
+        "device_id": {
+          "$ref": "#/$defs/DeviceId"
+        },
+        "boot_id": {
+          "$ref": "#/$defs/BootId"
+        },
+        "seq": {
+          "$ref": "#/$defs/Seq"
+        },
+        "uptime_ms": {
+          "$ref": "#/$defs/UptimeMs"
+        },
+        "name": {
+          "const": "light_reported_changed"
+        },
+        "caused_by": {
+          "$ref": "#/$defs/CausedBy"
+        },
+        "data": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "from",
+                "to"
+              ],
+              "properties": {
+                "from": {
+                  "const": "OFF"
+                },
+                "to": {
+                  "const": "ON"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "from",
+                "to"
+              ],
+              "properties": {
+                "from": {
+                  "const": "ON"
+                },
+                "to": {
+                  "const": "OFF"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "ControlModeChangedEvent": {
+      "title": "control_mode_changed",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "device_id",
+        "boot_id",
+        "seq",
+        "uptime_ms",
+        "name",
+        "data"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/SchemaVersion"
+        },
+        "type": {
+          "const": "event"
+        },
+        "device_id": {
+          "$ref": "#/$defs/DeviceId"
+        },
+        "boot_id": {
+          "$ref": "#/$defs/BootId"
+        },
+        "seq": {
+          "$ref": "#/$defs/Seq"
+        },
+        "uptime_ms": {
+          "$ref": "#/$defs/UptimeMs"
+        },
+        "name": {
+          "const": "control_mode_changed"
+        },
+        "caused_by": {
+          "$ref": "#/$defs/CausedBy"
+        },
+        "data": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "from",
+                "to"
+              ],
+              "properties": {
+                "from": {
+                  "const": "AUTO"
+                },
+                "to": {
+                  "const": "REMOTE"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "from",
+                "to"
+              ],
+              "properties": {
+                "from": {
+                  "const": "REMOTE"
+                },
+                "to": {
+                  "const": "AUTO"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "DeviceEvent": {
+      "title": "DeviceEvent",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/MotionChangedEvent"
+        },
+        {
+          "$ref": "#/$defs/BrightnessChangedEvent"
+        },
+        {
+          "$ref": "#/$defs/LightReportedChangedEvent"
+        },
+        {
+          "$ref": "#/$defs/ControlModeChangedEvent"
+        }
+      ]
+    },
+    "SetLightCommand": {
+      "title": "set_light command",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "request_id",
+        "device_id",
+        "command",
+        "args"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/SchemaVersion"
+        },
+        "type": {
+          "const": "command"
+        },
+        "request_id": {
+          "$ref": "#/$defs/RequestId"
+        },
+        "device_id": {
+          "$ref": "#/$defs/DeviceId"
+        },
+        "command": {
+          "const": "set_light"
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "power"
+          ],
+          "properties": {
+            "power": {
+              "$ref": "#/$defs/Power"
+            }
+          }
+        }
+      }
+    },
+    "SetControlModeCommand": {
+      "title": "set_control_mode command",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "request_id",
+        "device_id",
+        "command",
+        "args"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/SchemaVersion"
+        },
+        "type": {
+          "const": "command"
+        },
+        "request_id": {
+          "$ref": "#/$defs/RequestId"
+        },
+        "device_id": {
+          "$ref": "#/$defs/DeviceId"
+        },
+        "command": {
+          "const": "set_control_mode"
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "mode"
+          ],
+          "properties": {
+            "mode": {
+              "$ref": "#/$defs/ControlMode"
+            }
+          }
+        }
+      }
+    },
+    "Command": {
+      "title": "Command",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/SetLightCommand"
+        },
+        {
+          "$ref": "#/$defs/SetControlModeCommand"
+        }
+      ]
+    },
+    "DeviceErrorCode": {
+      "type": "string",
+      "enum": [
+        "INVALID_ARGUMENT",
+        "UNKNOWN_DEVICE",
+        "MODE_CONFLICT",
+        "ACTUATOR_ERROR",
+        "UNSUPPORTED_COMMAND",
+        "REQUEST_ID_CONFLICT"
+      ]
+    },
+    "DeviceError": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "message"
+      ],
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/DeviceErrorCode"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        }
+      }
+    },
+    "SetLightSuccessResult": {
+      "title": "set_light SUCCESS",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "device_id",
+        "boot_id",
+        "seq",
+        "uptime_ms",
+        "request_id",
+        "command",
+        "status",
+        "reported"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/SchemaVersion"
+        },
+        "type": {
+          "const": "command_result"
+        },
+        "device_id": {
+          "$ref": "#/$defs/DeviceId"
+        },
+        "boot_id": {
+          "$ref": "#/$defs/BootId"
+        },
+        "seq": {
+          "$ref": "#/$defs/Seq"
+        },
+        "uptime_ms": {
+          "$ref": "#/$defs/UptimeMs"
+        },
+        "request_id": {
+          "$ref": "#/$defs/RequestId"
+        },
+        "command": {
+          "const": "set_light"
+        },
+        "status": {
+          "const": "SUCCESS"
+        },
+        "reported": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "light"
+          ],
+          "properties": {
+            "light": {
+              "$ref": "#/$defs/LightReportedState"
+            }
+          }
+        }
+      }
+    },
+    "SetControlModeSuccessResult": {
+      "title": "set_control_mode SUCCESS",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "device_id",
+        "boot_id",
+        "seq",
+        "uptime_ms",
+        "request_id",
+        "command",
+        "status",
+        "reported"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/SchemaVersion"
+        },
+        "type": {
+          "const": "command_result"
+        },
+        "device_id": {
+          "$ref": "#/$defs/DeviceId"
+        },
+        "boot_id": {
+          "$ref": "#/$defs/BootId"
+        },
+        "seq": {
+          "$ref": "#/$defs/Seq"
+        },
+        "uptime_ms": {
+          "$ref": "#/$defs/UptimeMs"
+        },
+        "request_id": {
+          "$ref": "#/$defs/RequestId"
+        },
+        "command": {
+          "const": "set_control_mode"
+        },
+        "status": {
+          "const": "SUCCESS"
+        },
+        "reported": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "control_mode"
+          ],
+          "properties": {
+            "control_mode": {
+              "$ref": "#/$defs/ControlMode"
+            }
+          }
+        }
+      }
+    },
+    "FailedCommandResult": {
+      "title": "FAILED CommandResult",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "device_id",
+        "boot_id",
+        "seq",
+        "uptime_ms",
+        "request_id",
+        "command",
+        "status",
+        "error"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/SchemaVersion"
+        },
+        "type": {
+          "const": "command_result"
+        },
+        "device_id": {
+          "$ref": "#/$defs/DeviceId"
+        },
+        "boot_id": {
+          "$ref": "#/$defs/BootId"
+        },
+        "seq": {
+          "$ref": "#/$defs/Seq"
+        },
+        "uptime_ms": {
+          "$ref": "#/$defs/UptimeMs"
+        },
+        "request_id": {
+          "$ref": "#/$defs/RequestId"
+        },
+        "command": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "status": {
+          "const": "FAILED"
+        },
+        "error": {
+          "$ref": "#/$defs/DeviceError"
+        }
+      }
+    },
+    "CommandResult": {
+      "title": "CommandResult",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/SetLightSuccessResult"
+        },
+        {
+          "$ref": "#/$defs/SetControlModeSuccessResult"
+        },
+        {
+          "$ref": "#/$defs/FailedCommandResult"
+        }
+      ]
+    },
+    "Availability": {
+      "type": "string",
+      "enum": [
+        "ONLINE",
+        "STALE",
+        "OFFLINE"
+      ]
+    },
+    "GatewayState": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "availability",
+        "last_state_age_ms"
+      ],
+      "properties": {
+        "availability": {
+          "$ref": "#/$defs/Availability"
+        },
+        "last_state_age_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "received_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "DeviceSnapshot": {
+      "title": "DeviceSnapshot",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "device",
+        "gateway"
+      ],
+      "properties": {
+        "device": {
+          "$ref": "#/$defs/DeviceState"
+        },
+        "gateway": {
+          "$ref": "#/$defs/GatewayState"
+        }
+      }
+    },
+    "ToolStatus": {
+      "type": "string",
+      "enum": [
+        "SUCCESS",
+        "FAILED",
+        "UNKNOWN"
+      ]
+    },
+    "ToolTimeoutError": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "message"
+      ],
+      "properties": {
+        "code": {
+          "const": "RESULT_TIMEOUT"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        }
+      }
+    },
+    "ToolFailedError": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/DeviceError"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "message"
+          ],
+          "properties": {
+            "code": {
+              "type": "string",
+              "enum": [
+                "STALE_STATE",
+                "DEVICE_OFFLINE",
+                "ROUTING_ERROR"
+              ]
+            },
+            "message": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024
+            }
+          }
+        }
+      ]
+    },
+    "ToolSuccessResultPayload": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "reported": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "light": {
+              "$ref": "#/$defs/LightReportedState"
+            },
+            "control_mode": {
+              "$ref": "#/$defs/ControlMode"
+            }
+          },
+          "minProperties": 1
+        }
+      }
+    },
+    "ToolExecutionSuccess": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "request_id",
+        "status",
+        "result"
+      ],
+      "properties": {
+        "request_id": {
+          "$ref": "#/$defs/RequestId"
+        },
+        "status": {
+          "const": "SUCCESS"
+        },
+        "result": {
+          "$ref": "#/$defs/ToolSuccessResultPayload"
+        }
+      }
+    },
+    "ToolExecutionFailed": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "request_id",
+        "status",
+        "error"
+      ],
+      "properties": {
+        "request_id": {
+          "$ref": "#/$defs/RequestId"
+        },
+        "status": {
+          "const": "FAILED"
+        },
+        "error": {
+          "$ref": "#/$defs/ToolFailedError"
+        }
+      }
+    },
+    "ToolExecutionUnknown": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "request_id",
+        "status",
+        "error"
+      ],
+      "properties": {
+        "request_id": {
+          "$ref": "#/$defs/RequestId"
+        },
+        "status": {
+          "const": "UNKNOWN"
+        },
+        "error": {
+          "$ref": "#/$defs/ToolTimeoutError"
+        }
+      }
+    },
+    "ToolExecutionResult": {
+      "title": "ToolExecutionResult",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/ToolExecutionSuccess"
+        },
+        {
+          "$ref": "#/$defs/ToolExecutionFailed"
+        },
+        {
+          "$ref": "#/$defs/ToolExecutionUnknown"
+        }
+      ]
+    }
+  }
+}
