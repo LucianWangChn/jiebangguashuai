@@ -1,0 +1,55 @@
+{
+  "management": {
+    "service_model": "exact"
+  },
+  "service": {
+    "service_id": "smarthome",
+    "service_type": "smarthome",
+    "properties": [
+      {
+        "property_name": "power",
+        "data_type": "string",
+        "required": false,
+        "enum_list": ["ON", "OFF"],
+        "max_length": 3,
+        "method": "R",
+        "description": "WS63 reported RGB light power"
+      },
+      {
+        "property_name": "presence",
+        "data_type": "boolean",
+        "required": false,
+        "method": "R",
+        "description": "Current PIR trigger, not persistent occupancy"
+      }
+    ],
+    "commands": [
+      {
+        "command_name": "set_light",
+        "paras": [
+          {
+            "para_name": "power",
+            "data_type": "string",
+            "required": false,
+            "enum_list": ["ON", "OFF"],
+            "max_length": 3,
+            "description": "Requested RGB light power"
+          }
+        ]
+      },
+      {
+        "command_name": "set_control_mode",
+        "paras": [
+          {
+            "para_name": "mode",
+            "data_type": "string",
+            "required": false,
+            "enum_list": ["AUTO", "REMOTE"],
+            "max_length": 6,
+            "description": "Local AUTO or cloud REMOTE control"
+          }
+        ]
+      }
+    ]
+  }
+}

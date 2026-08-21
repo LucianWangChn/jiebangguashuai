@@ -135,6 +135,7 @@ void device_runtime_execute_command(device_runtime_t *runtime, const device_comm
     copy_text(result->command_name, sizeof(result->command_name), command->command_name);
     result->status = DEVICE_RESULT_SUCCESS;
     result->reported_power = runtime->state.light_power;
+    result->reported_mode = runtime->state.control_mode;
 
     device_idempotency_entry_t *cached = find_cached(runtime, command->request_id);
     if (cached != NULL) {
@@ -204,6 +205,7 @@ void device_runtime_execute_command(device_runtime_t *runtime, const device_comm
     }
 
     result->reported_power = runtime->state.light_power;
+    result->reported_mode = runtime->state.control_mode;
     device_runtime_next_header(runtime, uptime_ms, &result->header);
     store_cached(runtime, command, result);
 }
