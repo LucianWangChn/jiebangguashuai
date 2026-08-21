@@ -92,27 +92,6 @@ node .\gateway\tests\integration.test.js # 产品级集成（模拟页面 HTTP/W
 证据（模拟层，E1/E2，非实体闭环）见 [`tests/evidence/roundtrip-e2e.txt`](tests/evidence/roundtrip-e2e.txt)
 与 [`tests/evidence/integration.txt`](tests/evidence/integration.txt)。
 
-## 测试
-
-```powershell
-# Python 主实现（契约解析、状态新鲜度、幂等、MQTT 假连接等）
-python -m pip install -r .\gateway\requirements.txt
-$env:PYTHONPATH = ".\gateway"
-python -m unittest discover -s .\gateway\tests -v
-```
-
-### 模拟参考（Node.js，无硬件/无云端）
-
-`gateway.js` + `internal/*.js` 提供 Device Contract 严格模型与模拟 WS63 数据源，用于软件层闭环验证：
-
-```powershell
-node .\gateway\tests\run.js              # 契约层 + 模拟最小闭环：22 项断言
-node .\gateway\tests\integration.test.js # 产品级集成（模拟页面 HTTP/WS 交互）：22 项断言
-```
-
-证据（模拟层，E1/E2，非实体闭环）见 [`tests/evidence/roundtrip-e2e.txt`](tests/evidence/roundtrip-e2e.txt)
-与 [`tests/evidence/integration.txt`](tests/evidence/integration.txt)。
-
 ## 目录
 
 ```text
@@ -130,11 +109,11 @@ gateway/
 │  ├─ test_*.py       Python 主实现单元测试（unittest）
 │  ├─ run.js / contract.test.js / roundtrip.test.js / integration.test.js / harness.js  Node 模拟参考测试
 │  └─ evidence/       模拟层验证证据（纯文本，无凭据）
-└─ tools/run_with_huawei_env.py  华为云凭据注入（在仓库根 tools/）
+└─ ../tools/run_with_huawei_env.py  华为云凭据注入（位于仓库根 tools/）
 ```
 
 ## 配置与凭据边界
 
 - 运行配置与真实 IoTDA 凭据只放 `.local/gateway/`（`.local/gateway/config.json`、`.local/gateway/evidence/`），**不提交**；
 - IAM 密码、Access Key / Access Code 仅经环境变量或 `-CredentialDir` 注入，`tools/run_with_huawei_env.py` 只透传不落盘；
-- 无硬件/无云端时可用 Node 模拟参考复现软件层闭环。
+- 无硬件/无云端时可用 Node 模拟参考复现软件层闭环；它不替代 Python 主实现的实板证据。

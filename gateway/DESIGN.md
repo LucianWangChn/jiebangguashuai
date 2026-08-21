@@ -1,6 +1,8 @@
-# Gateway 传输边界设计（GATEWAY_MINIMUM_ROUNDTRIP）
+# Gateway Node.js 模拟参考设计
 
-> 状态：**DESIGN_DRAFT（2026-08-21 定稿评审中）**
+> 状态：**REFERENCE**。本文记录 Node.js 离线模拟参考的设计背景，不是当前实现状态的权威来源。
+> 当前主实现是 `iot_gateway/` + `run.ps1`，已接入真实 Huawei IoTDA 和 WS63；最新事实以
+> `gateway/README.md`、`book/CURRENT_STATE.md` 与 `hardware/ws63/NOTES.md` 为准。
 > 依据：`book/contracts/DEVICE_CONTRACT.md`（v0.1-rc1，唯一设备语义来源）、
 > `hardware/ws63/NOTES.md`（IoTDA 实测结论）、`harmony/entry/src/main/ets/pages/index.ets`
 > （页面已冻结的 HTTP/WS 接口约定）。

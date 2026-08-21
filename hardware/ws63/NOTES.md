@@ -19,27 +19,28 @@
 ## 当前验收固件
 
 - 版本：`v0.2.2`
-- SHA-256：`c0b2b1b7053da1f2d55535513a7fbb9c270f4f0ac607809b3ea23b1a07e06901`
-- 大小：`1,615,208 bytes`
-- Memory：ITCM `79.30%`，DTCM `90.99%`，SRAM `37.09%`，PROGRAM `61.46%`
-- Build：`20260821-164028-32c59b1f`
-- 烧录与启动：`20260821-164405-12d6397c`，结果 `FLASH_SUCCESS_AND_READY`
-- 启动标志：`SMART_ROOM_BOOT,v0.2.2`
-- 链接隔离：必要运行时对象存在，YOCC 和旧 smart-light 对象不存在
-- 当前板端状态：`AUTO / OFF`
-
-## 未烧录源码候选
-
-Gateway 实测发现板上 `v0.2.2` 对成功的 `set_control_mode` 错误编码为 `reported.light.power`。仓库源码已改为 `reported.control_mode`，但遵守本轮 `NO_RESET_NO_FLASH` 约束，没有改变当前板上固件。
-
-- Build：`20260821-182450-0c2eae80`
-- 结果：`BUILD_SUCCESS`，旧 `libsamples.a` 已在编译前删除
 - SHA-256：`4a2bf8b7c0124bccad49642ad3f1e7d5e6d326aaca21252b1e7b6d49c4e8101b`
 - 大小：`1,615,272 bytes`
 - Memory：ITCM `79.30%`，DTCM `90.99%`，SRAM `37.09%`
-- Link map：全部必要对象存在，课程旧样例对象不存在
+- Build：`20260821-182450-0c2eae80`
+- 烧录与启动：`20260821-211228-2390af84`，结果 `FLASH_SUCCESS_AND_READY`
+- 启动标志：`SMART_ROOM_BOOT,v0.2.2`，`boot_id=boot-56c8660a81d71904`
+- 链接隔离：必要运行时对象存在，YOCC 和旧 smart-light 对象不存在
+- 当前板端状态：`AUTO / OFF`
 
-Gateway 会把当前板上这一已知旧回执记为 `CONTRACT_VIOLATION`，不把它误报为 MQTT 故障。REST 命令 ACK、完整 state 和影子回读不受影响。
+## command_result 修复验收
+
+旧固件对成功的 `set_control_mode` 错误编码为 `reported.light.power`。修复版已烧录；新启动周期真实消息为：
+
+```json
+{
+  "command": "set_control_mode",
+  "status": "SUCCESS",
+  "reported": {"control_mode": "REMOTE"}
+}
+```
+
+清空应用侧历史积压后再次启动 Gateway，当前 `boot_id` 的 `contract_violation_count=0`、`last_error=""`，停止时恢复 AUTO 成功。
 
 ## 端云闭环
 
@@ -49,6 +50,8 @@ Gateway 会把当前板上这一已知旧回执记为 `CONTRACT_VIOLATION`，不
 - 云端六步验收：`cloud/20260821-171207-69ba0c7b`
 - 完整复位启动与四状态矩阵：`serial/20260821-172055-9b9232ff`
 - Gateway presence 纠偏：`.local/gateway/evidence/presence-roundtrip.json`，`presence=false,power=ON -> set_light OFF -> ACK/state/shadow OFF`
+- 修复版烧录：`hil/20260821-211228-2390af84`，BurnTool 100%、启动标志和新 boot_id 均已捕获
+- Gateway 双向 PIR：新 boot 下真实 `presence=true -> ON` 与 `presence=false -> OFF` 均通过 ACK、state 和影子回读
 
 六步命令序列均符合预期，并最终恢复 AUTO：
 
@@ -69,7 +72,7 @@ Gateway 会把当前板上这一已知旧回执记为 `CONTRACT_VIOLATION`，不
 
 IoTDA 产品的 `smarthome` 服务现已精确收敛为真实板端能力：属性 `power/presence`，命令 `set_light(power)` 与 `set_control_mode(mode)`。产品 ID 和设备 ID 未变，课程遗留温湿度、空调、窗帘及 brightness 模型字段已删除。设备影子 API 仍可能返回历史 `brightness=80` 缓存；该键已不属于现行物模型，也不参与控制。
 
-完整复位日志捕获到新 `boot_id=boot-0adaeec6cc536e33`，并依次出现 `SMART_ROOM_BOOT`、`WIFI_CONNECTED`、`TIME_SYNC,source=ntp`、`IOTDA_MQTT_CONNECTED` 和 `IOTDA_PUBLISHED`。同一启动周期还覆盖四种输入组合：仅 `motion=true && bright=false` 时灯为 ON，其余三种均为 OFF。
+早期完整复位日志捕获到 `boot_id=boot-0adaeec6cc536e33`，并依次出现 `SMART_ROOM_BOOT`、`WIFI_CONNECTED`、`TIME_SYNC,source=ntp`、`IOTDA_MQTT_CONNECTED` 和 `IOTDA_PUBLISHED`。修复版启动产生 `boot_id=boot-56c8660a81d71904`，云端 ONLINE 与双向 PIR 策略再次通过。
 
 ## 契约适配边界
 
@@ -99,4 +102,4 @@ SDK 全局启用 MBEDTLS 时，即使 URI 为 `tcp://`，Paho 仍引用 `SSLSock
 
 1. 人工确认 OLED 页面内容和刷新是否正常。
 2. 后续补充 30 分钟稳定性和实体影像证据；它们不阻塞 Gateway 最小闭环开发。
-3. Gateway 已生成 `presence=false -> OFF` 实板证据；下一次真实 PIR 触发补充 `true -> ON` 证据，再把 Agent 真实 Adapter 接入本机 API。
+3. 把 Agent 真实 Adapter 接入本机 Gateway API，完成 Agent 到实板的跨层验收。
