@@ -7,7 +7,7 @@ New-Item -ItemType Directory -Path $tempRoot | Out-Null
 try {
     $scriptText = Get-Content -LiteralPath $script -Raw
     $scriptText = $scriptText.Replace(
-        '@(Get-CimInstance Win32_SerialPort -ErrorAction Stop | Where-Object DeviceID -eq $TargetPort)',
+        '@(Get-CimInstance Win32_SerialPort -ErrorAction SilentlyContinue | Where-Object DeviceID -eq $TargetPort)',
         '@([pscustomobject]@{ DeviceID = $TargetPort; Name = "TEST SERIAL"; PNPDeviceID = "TEST\\VID_0000&PID_0000" })'
     )
     $scriptText = $scriptText.Replace(

@@ -33,7 +33,21 @@ function Resolve-RequiredFile {
 
 function Get-SerialPortInfo {
     param([string]$TargetPort)
-    @(Get-CimInstance Win32_SerialPort -ErrorAction Stop | Where-Object DeviceID -eq $TargetPort)
+    $serialPorts = @(Get-CimInstance Win32_SerialPort -ErrorAction SilentlyContinue | Where-Object DeviceID -eq $TargetPort)
+    if ($serialPorts.Count -gt 0) { return $serialPorts }
+
+    # Win32_SerialPort can intermittently omit USB-UART devices during PnP enumeration.
+    $escapedPort = [regex]::Escape($TargetPort)
+    $pnpPorts = @(Get-CimInstance Win32_PnPEntity -ErrorAction Stop | Where-Object {
+        $_.PNPClass -eq "Ports" -and $_.Status -eq "OK" -and $_.Name -match "\($escapedPort\)$"
+    })
+    @($pnpPorts | ForEach-Object {
+        [pscustomobject]@{
+            DeviceID = $TargetPort
+            Name = $_.Name
+            PNPDeviceID = $_.PNPDeviceID
+        }
+    })
 }
 
 function Test-SerialPortAvailable {
@@ -146,6 +160,13 @@ try {
 
     $portInfo = @(Get-SerialPortInfo $targetPort)
     if ($portInfo.Count -eq 0) { throw "Serial port is not currently present: $targetPort" }
+    if ($config.serial.PSObject.Properties.Name -contains "expected_pnp_id_regex") {
+        $expectedPnpIdRegex = [string]$config.serial.expected_pnp_id_regex
+        if (-not [string]::IsNullOrWhiteSpace($expectedPnpIdRegex) -and
+            [string]$portInfo[0].PNPDeviceID -notmatch $expectedPnpIdRegex) {
+            throw "Serial port identity mismatch for $targetPort. PNPDeviceID: $($portInfo[0].PNPDeviceID)"
+        }
+    }
     try { [void](Test-SerialPortAvailable $targetPort ([int]$config.serial.baud_rate)) }
     catch { throw "Serial port cannot be opened (it may be occupied): $targetPort. $($_.Exception.Message)" }
 

@@ -1,6 +1,10 @@
 param(
     [string]$SdkRoot = "E:\develop\xingshan\fbb_ws63\src",
     [string]$Python = "E:\develop\xingshan\tools\python\python.exe",
+    [string]$Ccache = "E:\develop\xingshan\tools\cfbb\thirdparty\ccache\ccache.exe",
+    [string]$Cmake = "E:\develop\xingshan\tools\python\Lib\site-packages\cmake\data\bin\cmake.exe",
+    [string]$Ninja = "E:\develop\xingshan\tools\Windows\ninja\ninja.exe",
+    [string]$ToolEnv = "E:\develop\xingshan\tools\Windows\cc_riscv32_win_env",
     [string]$Target = "ws63-liteos-app",
     [int]$Jobs = 1,
     [switch]$Clean,
@@ -25,6 +29,13 @@ function Resolve-RequiredFile([string]$LiteralPath, [string]$Label) {
 $sdkPath = Resolve-Path -LiteralPath $SdkRoot -ErrorAction SilentlyContinue
 if (-not $sdkPath) { throw "SDK root not found: $SdkRoot" }
 $pythonPath = Resolve-RequiredFile $Python "Python"
+$ccachePath = Resolve-RequiredFile $Ccache "ccache"
+$cmakePath = Resolve-RequiredFile $Cmake "CMake"
+$ninjaPath = Resolve-RequiredFile $Ninja "Ninja"
+$toolEnvPath = Resolve-Path -LiteralPath $ToolEnv -ErrorAction SilentlyContinue
+if (-not $toolEnvPath -or -not (Test-Path -LiteralPath $toolEnvPath.ProviderPath -PathType Container)) {
+    throw "Toolchain runtime directory not found: $ToolEnv"
+}
 $buildEntry = Resolve-RequiredFile (Join-Path $sdkPath.ProviderPath "build.py") "WS63 build entry"
 $repoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 $buildRunId = "{0}-{1}" -f ([DateTimeOffset]::Now.ToString("yyyyMMdd-HHmmss")), ([Guid]::NewGuid().ToString("N").Substring(0, 8))
@@ -46,6 +57,10 @@ $result = [ordered]@{
     sdk_root = $sdkPath.ProviderPath
     target = $Target
     command = ('"{0}" {1}' -f $pythonPath, ($buildArgs -join " "))
+    ccache = $ccachePath
+    cmake = $cmakePath
+    ninja = $ninjaPath
+    tool_env = $toolEnvPath.ProviderPath
     firmware = $Firmware
     firmware_sha256 = $null
     build_exit_code = $null
@@ -54,12 +69,28 @@ $result = [ordered]@{
 
 try {
     Set-Content -LiteralPath (Join-Path $buildEvidence "build-command.txt") -Encoding utf8 -Value $result.command
-    Push-Location $sdkPath.ProviderPath
+    $originalPath = $env:PATH
     try {
-        & $pythonPath @buildArgs 2>&1 | Tee-Object -FilePath $buildLog
-        $result.build_exit_code = $LASTEXITCODE
+        $pythonDir = Split-Path $pythonPath -Parent
+        $env:PATH = @(
+            (Split-Path $ccachePath -Parent)
+            $toolEnvPath.ProviderPath
+            (Split-Path $cmakePath -Parent)
+            (Split-Path $ninjaPath -Parent)
+            $pythonDir
+            (Join-Path $pythonDir "Scripts")
+            (Join-Path $env:SystemRoot "System32")
+            $env:SystemRoot
+        ) -join ";"
+        Push-Location $sdkPath.ProviderPath
+        try {
+            & $pythonPath @buildArgs 2>&1 | Tee-Object -FilePath $buildLog
+            $result.build_exit_code = $LASTEXITCODE
+        } finally {
+            Pop-Location
+        }
     } finally {
-        Pop-Location
+        $env:PATH = $originalPath
     }
     if ($result.build_exit_code -ne 0) {
         $result.result = "BUILD_FAILED"

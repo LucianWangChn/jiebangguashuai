@@ -6,7 +6,7 @@
 
 - 适用芯片：WS63。
 - 当前设备配置：`devices/A01.json`，润和星闪开发套件。
-- `COM3` 来自用户报告，只是默认值；工具每次运行都会检查端口是否当前存在且可打开。
+- `COM3` 已在 2026-08-21 识别为 `USB-SERIAL CH340K`（VID_1A86&PID_7522）；工具每次运行仍会检查端口是否存在、身份是否匹配且可打开。
 - 当前未将 A01 写入 `book/model/physical-devices.yaml`：只有接板并完成实物检查后才能登记为实物事实。
 - 工具不会自动选择其他 COM 口，也不会跳过用户确认。
 - 第一版默认人工按 RESET，不假定 DTR/RTS 已连接复位电路。
@@ -17,8 +17,9 @@
 - Windows PowerShell 7（Windows PowerShell 5.1 通常也可用）。
 - `Get-CimInstance` 可读取 `Win32_SerialPort`。
 - 华为/海思 `BurnToolCmd.exe`。
+- SDK 配套的 CMake、Ninja、`ccache.exe` 和 `cc_riscv32_win_env`；构建包装器会校验路径，并在构建期间使用确定性的最小 `PATH`，避免误用其他 SDK 工具链。
 - 已由 WS63 SDK 构建产生的 `.fwpkg`。
-- 待验证固件应输出配置中的 `ready_marker`。当前默认是 `READY`。
+- 待验证固件应输出配置中的 `ready_marker`。当前 YOCC 基线固件使用 `YOCC_BOOT`；切换实验固件时必须同步修改标志。
 
 
 ## 从构建开始的一条命令
@@ -123,3 +124,15 @@ pwsh -File .\tests\Test-Ws63ConfirmationGate.ps1
 ```
 
 该测试验证小写 `yes` 会被取消，退出码为 10，且不会生成 `flash-command.txt`。
+
+## 实板验证状态
+
+2026-08-21 已在 A01 的 `USB-SERIAL CH340K (COM3)` 上完成一次完整闭环：
+
+- 使用固定的项目工具链环境执行 `build.py ws63-liteos-app -j1`；
+- 构建日志包含 `Build target:ws63_liteos_app success` 和 `packet success!`；
+- BurnTool 返回 0，并输出 `Burned successfully.`；
+- 串口观察到 YOCC 基线固件标志 `YOCC_BOOT`；
+- HIL 结果为 `FLASH_SUCCESS_AND_READY`。
+
+本次固件仅用于验证构建、烧录和串口链路，不代表 PIR、光敏、三色灯或 OLED 比赛功能已经完成。启动日志曾出现 `Flash Init Fail! ret = 0x80001341`，之后系统仍进入调度器并启动 YOCC 示例；该信息作为待调查警告保留，后续切换正式实验固件时需要复核是否仍然出现。
