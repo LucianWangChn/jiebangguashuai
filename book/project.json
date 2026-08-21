@@ -20,6 +20,12 @@
       "public_entry": "hardware/ws63/workflow.ps1",
       "status": "PARTIAL"
     },
+    "device_contract": {
+      "path": "book/contracts/DEVICE_CONTRACT.md",
+      "schema": "book/contracts/device-contract.schema.json",
+      "version": "0.1-rc1",
+      "status": "RELEASE_CANDIDATE"
+    },
     "agent": {
       "path": null,
       "status": "NOT_MIGRATED"
