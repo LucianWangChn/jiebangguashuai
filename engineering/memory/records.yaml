@@ -384,3 +384,70 @@ memories:
     superseded_by: null
     created_at: "2026-08-23T21:00:00+08:00"
     updated_at: "2026-08-23T21:00:00+08:00"
+
+  - memory_id: codearts.project-skill-status-line-endings
+    title: CodeArts 26.8.8 项目 Skill 状态文件的 LF/CRLF 兼容问题
+    status: CANDIDATE
+    status_reason: 根因、CRLF 恢复与修复后 CodeArts 重启三项复验均已完成；但仓库内仍只有 E0 脱敏事件报告，没有可重复的 E1+ 回归检查，因此继续隔离且不参与任务检索
+    category: TOOLCHAIN
+    scope:
+      layers: [TEST, DOCUMENTATION]
+      modules: [.codeartsdoer/skills]
+      environments: [Windows, CodeArts_26.8.8]
+      keywords: [ProjectSkillStatus.txt, CRLF, LF, skill-disabled, bootstrap]
+    problem:
+      symptoms:
+        - 多个项目 Skill 均被写为启用，但首次 bootstrap 后只有列表第一项被标记为禁用
+        - Skill frontmatter 已正常解析，且没有重复名称或无效头部错误
+      context: Windows 上 CodeArts CLI 26.8.8 读取项目级 Skill 生成态状态文件时
+    root_cause: 该版本状态读取实现只按 CRLF 拆分记录；LF-only 多行内容被当作单条记录，使第一项的值包含后续文本而不再等于 true，其他项则回退为默认启用，随后 CRLF 重写把误判持久化
+    resolution:
+      actions:
+        - 优先通过 CodeArts Skill 管理界面启用受影响项，让产品自行持久化状态格式
+        - 界面不可用时只进行保留已知条目的精确 CRLF 修复，并记录修复前后哈希
+        - 重启 CodeArts 后同时核对状态文件、bootstrap 禁用日志和 Skill 列表
+        - 后续避免用不能保证 CRLF 的通用补丁工具编辑该生成态文件
+      stop_conditions:
+        - 修复后尚未重启并通过三项核对时不得宣称恢复
+        - CodeArts 版本或状态实现不同时必须重新检查，不直接套用本结论
+    applicability:
+      when:
+        - 环境为 Windows 与 CodeArts CLI 26.8.8
+        - 状态文件曾被外部工具写为 LF-only，且呈现只有第一项异常禁用的症状
+      not_when:
+        - 用户或管理界面明确禁用了该 Skill
+        - 当前版本已支持 LF 或使用不同的状态持久化实现
+        - 日志显示重复 Skill、无效 frontmatter 或其他独立加载错误
+    evidence:
+      - kind: INCIDENT_REPORT
+        level: E0
+        source: engineering/memory/incidents/codearts-26.8.8-project-skill-status-line-endings.md
+        locator: "## Reproduction and diagnosis"
+        assertion: 脱敏事件报告记录了 LF-only 输入、CRLF-only 拆分、首项误判和后续 CRLF 固化之间的完整因果链
+        result: OBSERVED
+        verified_at: "2026-08-23T23:06:01+08:00"
+        repository_revision:
+          kind: GIT_COMMIT
+          commit: 3516a215fb93dcf9e16fe239622004db28d69557
+          content_sha256: null
+        artifact: null
+      - kind: INCIDENT_REPORT
+        level: E0
+        source: engineering/memory/incidents/codearts-26.8.8-project-skill-status-line-endings.md
+        locator: "## Recovery and verification"
+        assertion: 脱敏事件报告记录了状态重建后六项 true、bootstrap 无项目 Skill 禁用以及 debug 列表包含全部六项的恢复复验
+        result: OBSERVED
+        verified_at: "2026-08-23T23:45:50+08:00"
+        repository_revision:
+          kind: GIT_COMMIT
+          commit: 3516a215fb93dcf9e16fe239622004db28d69557
+          content_sha256: null
+        artifact: null
+    limitations:
+      - 该记录只约束 CodeArts 26.8.8 的项目 Skill 状态兼容排查，不是设备、接口或能力事实
+      - CANDIDATE 不参与 inspect-aiot-project 检索，也不能替代当前版本源码检查
+      - 本记忆不授权修改生成态配置、云端、固件或实体设备
+    supersedes: []
+    superseded_by: null
+    created_at: "2026-08-23T23:06:01+08:00"
+    updated_at: "2026-08-23T23:45:50+08:00"
