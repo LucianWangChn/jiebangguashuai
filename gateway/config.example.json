@@ -18,6 +18,7 @@
   "runtime": {
     "command_timeout_seconds": 10,
     "shadow_timeout_seconds": 8,
-    "stale_after_seconds": 15
+    "stale_after_seconds": 15,
+    "control_owner": "presence_policy"
   }
 }

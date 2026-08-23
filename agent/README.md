@@ -1,0 +1,51 @@
+# Agent 运行说明
+
+本目录包含仓颉 Agent 的契约模型、Mock 设备、Planner/Tool/Memory 运行链，以及连接本机正式 Gateway 的 `RealGatewayAdapter`。
+
+## 构建与测试
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\agent\build.ps1 -Tests
+```
+
+构建依赖仓颉 1.0.0 和 stdx 1.0.0.1。`build.ps1` 优先读取 `CANGJIE_STDX_PATH`，也会尝试发现工作区旁的 CangjieMagic stdx 包；它会校验并链接 HTTP、TLS、URL、日志和密码学依赖。stdx DLL 只在运行构建产物期间临时加入 `PATH`，不会复制进仓库。
+
+`-Tests` 会启动一个仅绑定随机 localhost 端口的假 Gateway，验证 Bearer Header、GET、碎片 SSE、并发退订、跨进程 request_id、异常 HTTP 状态，以及完整的 Planner → Tool → stdx HTTP → 状态回读链。它不连接正式 Gateway、串口、云端或实体设备。
+
+## 运行入口
+
+无参数保持原有 Mock 自检和三类场景：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\agent\run.ps1
+```
+
+真实 Gateway 入口：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\agent\run.ps1 --real-state [device_id]
+powershell -ExecutionPolicy Bypass -File .\agent\run.ps1 --real-events [device_id]
+powershell -ExecutionPolicy Bypass -File .\agent\run.ps1 --real-command 开灯 [device_id]
+powershell -ExecutionPolicy Bypass -File .\agent\run.ps1 --real-command 关灯 [device_id]
+```
+
+`run.ps1` 会发现外部 stdx，并只在 Agent 子进程运行期间把其目录放到 `PATH` 最前，
+避免系统中其他同名 DLL 抢先加载。不要绕过包装器直接运行 `agent.exe`。
+
+`--real-state` 和 `--real-events` 只执行 localhost GET；事件模式可用 `Ctrl+C` 停止。`--real-command` 不绕过运行时，而是执行既有的 Planner、Tool、FailureRouter 和 Memory 链，最后输出 `FINAL_OUTCOME` 与 `FINAL_STATE`。
+
+`--real-command` 会先保留并输出 Planner 的 `FINAL_OUTCOME`。若随后额外获取最终状态时发生瞬态失败，则输出 `FINAL_STATE=UNKNOWN` 和 `FINAL_WARNING`，并以非零状态退出；不会把已经形成的 Planner 结果覆盖成笼统异常。
+
+使用真实命令前，正式 Gateway 的 `runtime.control_owner` 必须明确配置为 `agent`。`--real-command` 会在 Planner 启动前先读取 `GET /health`，且只有响应同时满足 `ok=true` 和 `gateway.control_owner="agent"` 才继续。字段缺失、类型非法、`presence_policy`、非 200 或网络异常都会保守拒绝，且不会发送 `POST /v1/commands`。正式 Gateway 还会在每个命令 POST 的服务端边界重新检查当前控制权；非 `agent` 模式会在读取请求体、进入 command admission 或调用执行器前返回 HTTP 409 并关闭连接，防止预检后的状态变化或其他客户端绕过。`--real-state` 与 `--real-events` 是只读入口，不受此命令准入检查影响。
+
+## 环境变量与安全边界
+
+- `JBG_GATEWAY_BASE_URL`：默认 `http://127.0.0.1:8787`；只接受 `http://127.0.0.1[:port]` 或 `http://localhost[:port]`。
+- `JBG_DEVICE_ID`：默认 `room_node_01`。Bootstrap 优先读取 `physical_devices[].logical_device_id`，不会把资产编号当作 Gateway 路由 ID。
+- `GATEWAY_API_TOKEN`：仅在内存中作为 Bearer Header 发送，不写文件、不进入命令行参数。
+
+POST 已尝试发送后的传输异常、HTTP 5xx、非法响应或 `request_id` 错配一律返回 `UNKNOWN / RESULT_TIMEOUT`，不得推断命令成功或失败。上层保留原 `request_id`，并通过 `getState()` 回读 `reported` 状态确认；仍无法确认时显式保留不确定性。
+
+SSE 只向上层交付 `DeviceEvent`。每次重连成功后必须先通过 `getState()` 校准；校准失败时丢弃该连接上的事件并继续有界退避重连。
+
+本轮只执行了 Mock、离线测试和 localhost 假 Gateway 命令，未对正式 Gateway、COM3、云端或实体开发板下发命令。

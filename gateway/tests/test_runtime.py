@@ -12,7 +12,8 @@ from typing import Any
 from unittest.mock import patch
 
 from iot_gateway.command import make_command
-from iot_gateway.runtime import EvidenceWriter, GatewayRuntime
+from iot_gateway.contract import ContractMessage, PropertyReport
+from iot_gateway.runtime import EvidenceWriter, GatewayRuntime, GatewayShutdownError
 
 
 class _FakeState:
@@ -44,6 +45,28 @@ class _FakeExecutor:
         }
 
 
+class _ModeResultExecutor(_FakeExecutor):
+    def __init__(self, **mode_statuses: str) -> None:
+        super().__init__()
+        self.mode_statuses = mode_statuses
+
+    def execute(self, command: dict[str, Any]) -> dict[str, Any]:
+        self.commands.append(command)
+        mode = str(command.get("args", {}).get("mode", ""))
+        status = self.mode_statuses.get(mode, "SUCCESS")
+        if status == "SUCCESS":
+            return {
+                "request_id": command["request_id"],
+                "status": "SUCCESS",
+                "result": {"reported": {"control_mode": mode}},
+            }
+        return {
+            "request_id": command["request_id"],
+            "status": status,
+            "error": {"code": "RESULT_TIMEOUT", "message": f"{mode} unconfirmed"},
+        }
+
+
 class _FailingSubscriber:
     def __init__(self, *_args: Any, **_kwargs: Any) -> None:
         self.connected = threading.Event()
@@ -53,6 +76,59 @@ class _FailingSubscriber:
 
     def stop(self) -> None:
         self.connected.clear()
+
+
+class _PassiveSubscriber:
+    def __init__(self, *_args: Any, **_kwargs: Any) -> None:
+        self.connected = threading.Event()
+
+    def start(self) -> None:
+        self.connected.set()
+
+    def stop(self) -> None:
+        self.connected.clear()
+
+
+class _InterruptingSubscriber(_PassiveSubscriber):
+    def start(self) -> None:
+        raise KeyboardInterrupt()
+
+
+class _StopFailingSubscriber(_PassiveSubscriber):
+    def stop(self) -> None:
+        self.connected.clear()
+        raise RuntimeError("subscriber stop failed")
+
+
+class _EventFailingEvidence(EvidenceWriter):
+    def __init__(self, root: Path, failed_event: str) -> None:
+        super().__init__(root)
+        self.failed_event = failed_event
+
+    def write(self, event: str, data: dict[str, Any]) -> None:
+        if event == self.failed_event:
+            raise OSError(f"cannot write {event}")
+        super().write(event, data)
+
+
+class _LatePolicyWorker:
+    def __init__(self, executor: _FakeExecutor) -> None:
+        self.executor = executor
+        self.join_timeouts: list[float | None] = []
+        self.alive = True
+
+    def is_alive(self) -> bool:
+        return self.alive
+
+    def join(self, timeout: float | None = None) -> None:
+        self.join_timeouts.append(timeout)
+        if timeout is None:
+            self.executor.execute(
+                make_command(
+                    "room_node_01", "late-policy", "set_light", {"power": "ON"}
+                )
+            )
+            self.alive = False
 
 
 class GatewayRuntimeFileTests(unittest.TestCase):
@@ -152,6 +228,7 @@ class GatewayRuntimeFileTests(unittest.TestCase):
                 logical_device_id="room_node_01",
                 cloud_device_id="cloud-device",
                 stale_after_seconds=15,
+                control_owner="presence_policy",
                 require_device=lambda: None,
             )
             executor = _FakeExecutor()
@@ -170,6 +247,236 @@ class GatewayRuntimeFileTests(unittest.TestCase):
                 if item["command"] == "set_control_mode"
             ]
             self.assertEqual(modes, ["REMOTE", "AUTO"])
+
+    def test_remote_unknown_is_rolled_back_to_auto(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            executor = _ModeResultExecutor(REMOTE="UNKNOWN")
+            with patch("iot_gateway.runtime.ApplicationSubscriber", _PassiveSubscriber):
+                runtime = GatewayRuntime(
+                    _runtime_config(),  # type: ignore[arg-type]
+                    SimpleNamespace(),  # type: ignore[arg-type]
+                    executor,  # type: ignore[arg-type]
+                    root,
+                )
+                with self.assertRaisesRegex(RuntimeError, "failed to confirm REMOTE"):
+                    runtime.start()
+
+            modes = [item["args"]["mode"] for item in executor.commands]
+            self.assertEqual(modes, ["REMOTE", "AUTO"])
+            status = json.loads((root / "status.json").read_text(encoding="utf-8"))
+            self.assertEqual(status["restore_result"]["status"], "SUCCESS")
+
+    def test_start_status_failure_rolls_back_and_restores_auto(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            executor = _FakeExecutor()
+            with patch("iot_gateway.runtime.ApplicationSubscriber", _PassiveSubscriber):
+                runtime = GatewayRuntime(
+                    _runtime_config(),  # type: ignore[arg-type]
+                    SimpleNamespace(),  # type: ignore[arg-type]
+                    executor,  # type: ignore[arg-type]
+                    root,
+                )
+            original_write_status = runtime._write_status
+            writes = 0
+
+            def fail_first_status_write() -> None:
+                nonlocal writes
+                writes += 1
+                if writes == 1:
+                    raise OSError("status disk unavailable")
+                original_write_status()
+
+            with patch.object(runtime, "_write_status", fail_first_status_write):
+                with self.assertRaisesRegex(RuntimeError, "gateway startup failed"):
+                    runtime.start()
+
+            modes = [item["args"]["mode"] for item in executor.commands]
+            self.assertEqual(modes, ["REMOTE", "AUTO"])
+            status = json.loads((root / "status.json").read_text(encoding="utf-8"))
+            self.assertEqual(status["restore_result"]["status"], "SUCCESS")
+
+    def test_start_evidence_failure_rolls_back_and_restores_auto(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            executor = _FakeExecutor()
+            with patch("iot_gateway.runtime.ApplicationSubscriber", _PassiveSubscriber):
+                runtime = GatewayRuntime(
+                    _runtime_config(),  # type: ignore[arg-type]
+                    SimpleNamespace(),  # type: ignore[arg-type]
+                    executor,  # type: ignore[arg-type]
+                    root,
+                )
+            runtime.evidence = _EventFailingEvidence(
+                root / "evidence", "GATEWAY_STARTED"
+            )
+            with self.assertRaisesRegex(RuntimeError, "gateway startup failed"):
+                runtime.start()
+
+            modes = [item["args"]["mode"] for item in executor.commands]
+            self.assertEqual(modes, ["REMOTE", "AUTO"])
+            status = json.loads((root / "status.json").read_text(encoding="utf-8"))
+            self.assertEqual(status["restore_result"]["status"], "SUCCESS")
+
+    def test_keyboard_interrupt_during_start_restores_auto(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            executor = _FakeExecutor()
+            with patch(
+                "iot_gateway.runtime.ApplicationSubscriber", _InterruptingSubscriber
+            ):
+                runtime = GatewayRuntime(
+                    _runtime_config(),  # type: ignore[arg-type]
+                    SimpleNamespace(),  # type: ignore[arg-type]
+                    executor,  # type: ignore[arg-type]
+                    Path(temporary),
+                )
+                with self.assertRaises(KeyboardInterrupt):
+                    runtime.start()
+
+            modes = [item["args"]["mode"] for item in executor.commands]
+            self.assertEqual(modes, ["REMOTE", "AUTO"])
+
+    def test_subscriber_stop_failure_does_not_block_auto(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            executor = _FakeExecutor()
+            with patch(
+                "iot_gateway.runtime.ApplicationSubscriber", _StopFailingSubscriber
+            ):
+                runtime = GatewayRuntime(
+                    _runtime_config(),  # type: ignore[arg-type]
+                    SimpleNamespace(),  # type: ignore[arg-type]
+                    executor,  # type: ignore[arg-type]
+                    root,
+                )
+                runtime.start()
+                with self.assertRaisesRegex(
+                    GatewayShutdownError, "subscriber.stop"
+                ):
+                    runtime.stop()
+
+            modes = [item["args"]["mode"] for item in executor.commands]
+            self.assertEqual(modes, ["REMOTE", "AUTO"])
+            status = json.loads((root / "status.json").read_text(encoding="utf-8"))
+            self.assertEqual(status["restore_result"]["status"], "SUCCESS")
+            self.assertIn("subscriber.stop", status["cleanup_errors"][0])
+
+    def test_stop_waits_for_policy_worker_before_restoring_auto(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            executor = _FakeExecutor()
+            with patch("iot_gateway.runtime.ApplicationSubscriber", _PassiveSubscriber):
+                runtime = GatewayRuntime(
+                    _runtime_config(),  # type: ignore[arg-type]
+                    SimpleNamespace(),  # type: ignore[arg-type]
+                    executor,  # type: ignore[arg-type]
+                    Path(temporary),
+                )
+            worker = _LatePolicyWorker(executor)
+            runtime._worker = worker  # type: ignore[assignment]
+            runtime.stop()
+
+            self.assertEqual(worker.join_timeouts, [None])
+            self.assertEqual(
+                [(item["command"], item["args"]) for item in executor.commands],
+                [
+                    ("set_light", {"power": "ON"}),
+                    ("set_control_mode", {"mode": "AUTO"}),
+                ],
+            )
+
+    def test_restore_unknown_raises_and_preserves_status_and_evidence(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            executor = _ModeResultExecutor(AUTO="UNKNOWN")
+            with patch("iot_gateway.runtime.ApplicationSubscriber", _PassiveSubscriber):
+                runtime = GatewayRuntime(
+                    _runtime_config(),  # type: ignore[arg-type]
+                    SimpleNamespace(),  # type: ignore[arg-type]
+                    executor,  # type: ignore[arg-type]
+                    root,
+                )
+                runtime.start()
+                with self.assertRaisesRegex(
+                    GatewayShutdownError, "AUTO restoration was not confirmed"
+                ):
+                    runtime.stop()
+                command_count = len(executor.commands)
+                with self.assertRaises(GatewayShutdownError):
+                    runtime.stop()
+
+            self.assertEqual(len(executor.commands), command_count)
+            status = json.loads((root / "status.json").read_text(encoding="utf-8"))
+            self.assertEqual(status["restore_result"]["status"], "UNKNOWN")
+            evidence = (root / "evidence" / "gateway.jsonl").read_text(
+                encoding="utf-8"
+            )
+            self.assertIn('"event":"CONTROL_MODE_AUTO"', evidence)
+
+    def test_agent_control_owner_starts_without_remote_or_presence_worker(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            config = SimpleNamespace(
+                logical_device_id="room_node_01",
+                cloud_device_id="cloud-device",
+                stale_after_seconds=15,
+                control_owner="agent",
+                require_device=lambda: None,
+            )
+            executor = _FakeExecutor()
+            with patch("iot_gateway.runtime.ApplicationSubscriber", _PassiveSubscriber):
+                runtime = GatewayRuntime(
+                    config,  # type: ignore[arg-type]
+                    SimpleNamespace(),  # type: ignore[arg-type]
+                    executor,  # type: ignore[arg-type]
+                    Path(temporary),
+                )
+                runtime.start()
+                runtime._observations.put(
+                    {"presence": True, "power": "OFF", "source": "TEST"}
+                )
+                time.sleep(0.05)
+                self.assertIsNone(runtime._worker)
+                self.assertEqual(executor.commands, [])
+                self.assertEqual(runtime.public_status()["control_owner"], "agent")
+                runtime.stop(restore_auto=False)
+
+            self.assertEqual(len(executor.commands), 1)
+            self.assertEqual(executor.commands[0]["command"], "set_control_mode")
+            self.assertEqual(executor.commands[0]["args"], {"mode": "AUTO"})
+
+    def test_agent_inputs_do_not_enter_presence_policy_queue(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            config = SimpleNamespace(
+                logical_device_id="room_node_01",
+                cloud_device_id="cloud-device",
+                service_id="smarthome",
+                stale_after_seconds=15,
+                control_owner="agent",
+                require_device=lambda: None,
+            )
+            codec = SimpleNamespace(
+                parse_property_report=lambda _raw: PropertyReport(
+                    cloud_device_id="cloud-device",
+                    service_id="smarthome",
+                    properties={"presence": True, "power": "OFF"},
+                ),
+                parse_contract_message=lambda _raw: ContractMessage(
+                    cloud_device_id="cloud-device", payload=_device_state()
+                ),
+            )
+            executor = _FakeExecutor()
+            with patch("iot_gateway.runtime.ApplicationSubscriber", _PassiveSubscriber):
+                runtime = GatewayRuntime(
+                    config,  # type: ignore[arg-type]
+                    codec,  # type: ignore[arg-type]
+                    executor,  # type: ignore[arg-type]
+                    Path(temporary),
+                )
+            runtime._on_property(b"property")
+            runtime._on_contract(b"contract")
+
+            self.assertTrue(runtime._observations.empty())
+            self.assertEqual(executor.commands, [])
 
     def test_mqtt_recovery_clears_transient_error(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -205,8 +512,11 @@ def _runtime(root: Path) -> GatewayRuntime:
     runtime = object.__new__(GatewayRuntime)
     runtime.local_root = root
     runtime.config = SimpleNamespace(
-        logical_device_id="room_node_01", cloud_device_id="cloud-device"
+        logical_device_id="room_node_01",
+        cloud_device_id="cloud-device",
+        control_owner="presence_policy",
     )
+    runtime.control_owner = "presence_policy"
     runtime.state = _FakeState()
     runtime.evidence = EvidenceWriter(root / "evidence")
     runtime._status_lock = threading.Lock()
@@ -217,3 +527,28 @@ def _runtime(root: Path) -> GatewayRuntime:
         "presence_roundtrip_evidence": "",
     }
     return runtime
+
+
+def _device_state() -> dict[str, object]:
+    return {
+        "schema_version": "0.1-rc1",
+        "type": "state",
+        "device_id": "room_node_01",
+        "boot_id": "boot-test",
+        "seq": 1,
+        "uptime_ms": 100,
+        "sensors": {"motion_detected": True, "is_bright": False},
+        "actuators": {"light": {"reported": {"power": "OFF"}}},
+        "control_mode": "AUTO",
+    }
+
+
+def _runtime_config(control_owner: str = "presence_policy") -> SimpleNamespace:
+    return SimpleNamespace(
+        logical_device_id="room_node_01",
+        cloud_device_id="cloud-device",
+        service_id="smarthome",
+        stale_after_seconds=15,
+        control_owner=control_owner,
+        require_device=lambda: None,
+    )

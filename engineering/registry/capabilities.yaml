@@ -1,0 +1,224 @@
+schema_version: "1.1"
+
+capabilities:
+  - capability_id: sensor.motion.read
+    provider: room_node_01
+    kind: SENSING
+    lifecycle: CURRENT
+    inputs: {}
+    outputs:
+      motion_detected: boolean
+    source_manifest: engineering/registry/devices/room_node_01.yaml
+    contract_path: sensors.motion_detected
+    related_command: null
+    related_tool: get_state
+    preconditions:
+      - gateway.availability == ONLINE 才能作为当前事实
+    verification:
+      claim: PRESENCE
+      status: VERIFIED
+      scope: DEVICE
+      evidence_level: E4
+      sources:
+        - hardware/ws63/NOTES.md
+
+  - capability_id: sensor.ambient_brightness_binary.read
+    provider: room_node_01
+    kind: SENSING
+    lifecycle: CURRENT
+    inputs: {}
+    outputs:
+      is_bright: boolean
+    source_manifest: engineering/registry/devices/room_node_01.yaml
+    contract_path: sensors.is_bright
+    related_command: null
+    related_tool: get_state
+    preconditions:
+      - gateway.availability == ONLINE 才能作为当前事实
+    verification:
+      claim: PRESENCE
+      status: VERIFIED
+      scope: DEVICE
+      evidence_level: E4
+      sources:
+        - hardware/ws63/NOTES.md
+
+  - capability_id: actuator.light.power.read
+    provider: room_node_01
+    kind: ACTUATION
+    lifecycle: CURRENT
+    inputs: {}
+    outputs:
+      power: ON|OFF
+    source_manifest: engineering/registry/devices/room_node_01.yaml
+    contract_path: actuators.light.reported.power
+    related_command: null
+    related_tool: get_state
+    preconditions: []
+    verification:
+      claim: PRESENCE
+      status: VERIFIED
+      scope: DEVICE
+      evidence_level: E4
+      sources:
+        - hardware/ws63/NOTES.md
+
+  - capability_id: actuator.light.power.control
+    provider: room_node_01
+    kind: ACTUATION
+    lifecycle: CURRENT
+    inputs:
+      power: ON|OFF
+    outputs:
+      status: SUCCESS|FAILED|UNKNOWN
+    source_manifest: engineering/registry/devices/room_node_01.yaml
+    contract_path: actuators.light.reported.power
+    related_command: set_light
+    related_tool: set_light
+    preconditions:
+      - control_mode == REMOTE
+      - 执行后必须 get_state 回读
+    verification:
+      claim: PRESENCE
+      status: VERIFIED
+      scope: GATEWAY
+      evidence_level: E4
+      sources:
+        - hardware/ws63/NOTES.md
+
+  - capability_id: device.control_mode.read
+    provider: room_node_01
+    kind: RUNTIME
+    lifecycle: CURRENT
+    inputs: {}
+    outputs:
+      mode: AUTO|REMOTE
+    source_manifest: engineering/registry/devices/room_node_01.yaml
+    contract_path: control_mode
+    related_command: null
+    related_tool: get_state
+    preconditions: []
+    verification:
+      claim: PRESENCE
+      status: VERIFIED
+      scope: GATEWAY
+      evidence_level: E4
+      sources:
+        - hardware/ws63/NOTES.md
+
+  - capability_id: device.control_mode.control
+    provider: room_node_01
+    kind: RUNTIME
+    lifecycle: CURRENT
+    inputs:
+      mode: AUTO|REMOTE
+    outputs:
+      status: SUCCESS|FAILED|UNKNOWN
+    source_manifest: engineering/registry/devices/room_node_01.yaml
+    contract_path: control_mode
+    related_command: set_control_mode
+    related_tool: set_control_mode
+    preconditions:
+      - 执行后必须 get_state 回读
+    verification:
+      claim: PRESENCE
+      status: VERIFIED
+      scope: GATEWAY
+      evidence_level: E4
+      sources:
+        - hardware/ws63/NOTES.md
+
+  - capability_id: automation.local.motion_dark_to_light
+    provider: room_node_01
+    kind: RUNTIME
+    lifecycle: CURRENT
+    inputs:
+      motion_detected: boolean
+      is_bright: boolean
+    outputs:
+      light_power: ON|OFF
+    source_manifest: engineering/registry/devices/room_node_01.yaml
+    contract_path: null
+    related_command: null
+    related_tool: null
+    preconditions:
+      - control_mode == AUTO
+    verification:
+      claim: PRESENCE
+      status: VERIFIED
+      scope: DEVICE
+      evidence_level: E4
+      sources:
+        - hardware/ws63/NOTES.md
+
+  - capability_id: agent.gateway.device_state
+    provider: agent
+    kind: AGENT
+    lifecycle: CURRENT
+    inputs:
+      device_id: string
+    outputs:
+      snapshot: DeviceSnapshot
+    source_manifest: null
+    contract_path: DeviceSnapshot
+    related_command: null
+    related_tool: get_state
+    preconditions:
+      - Gateway API 可达
+    verification:
+      claim: PRESENCE
+      status: VERIFIED
+      scope: SOFTWARE
+      evidence_level: E1
+      sources:
+        - agent/tests/test_real_adapter.cj
+
+  - capability_id: agent.gateway.device_events
+    provider: agent
+    kind: AGENT
+    lifecycle: CURRENT
+    inputs:
+      device_id: string
+    outputs:
+      event: DeviceEvent
+    source_manifest: null
+    contract_path: DeviceEvent
+    related_command: null
+    related_tool: null
+    preconditions:
+      - Gateway SSE 端点可达
+    verification:
+      claim: PRESENCE
+      status: VERIFIED
+      scope: SOFTWARE
+      evidence_level: E1
+      sources:
+        - agent/tests/test_real_adapter.cj
+        - agent/tests/fixture_gateway.py
+      note: 已验证 SSE 心跳、分片、重连校准、退订和停止后无尾帧；实体事件链仍待验证
+
+  - capability_id: agent.gateway.light_control
+    provider: agent
+    kind: AGENT
+    lifecycle: CURRENT
+    inputs:
+      intent: 开灯|关灯
+    outputs:
+      outcome: RunOutcome
+    source_manifest: null
+    contract_path: ToolExecutionResult
+    related_command: set_light
+    related_tool: set_light
+    preconditions:
+      - Gateway 使用 agent 控制权模式
+      - 真实控制需显式运行入口
+    verification:
+      claim: PRESENCE
+      status: VERIFIED
+      scope: SOFTWARE
+      evidence_level: E1
+      sources:
+        - agent/tests/test_real_adapter.cj
+        - agent/tests/fixture_gateway.py
+        - agent/build.ps1
+      note: Planner 到 localhost HTTP fixture 的命令、回读和不确定性语义已验证；尚未对实体设备执行 Agent 真实命令链

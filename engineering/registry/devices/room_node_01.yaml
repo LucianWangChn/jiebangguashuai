@@ -1,0 +1,267 @@
+schema_version: "1.1"
+kind: device_manifest
+
+identity:
+  logical_device_id:
+    value: room_node_01
+    status: VERIFIED
+    source: hardware/ws63/config/device.json
+    note: 这是契约与仓库使用的逻辑设备标识，不是 asset_id 或 IoTDA device_id
+  asset_id:
+    value: A01
+    status: VERIFIED
+    source: hardware/ws63/config/device.json
+  binding_status: BOUND
+  device_type: smart_room_light_node
+  board_family:
+    value: WS63
+    status: VERIFIED
+    source: hardware/ws63/firmware
+  board_model:
+    value: 星闪开发套件
+    status: PARTIAL
+    source: hardware/ws63/config/device.json
+    note: 具体板卡版本仍需查看实体贴纸
+  hardware_revision:
+    value: null
+    status: UNKNOWN
+    source: book/project.json
+    note: 尚无实体贴纸证据
+
+hardware:
+  sensors:
+    - id: pir
+      kind: motion_binary
+      interface: GPIO12
+      semantics: 高电平表示 motion_detected=true；不是持续占用状态
+      status: VERIFIED
+      source: hardware/ws63/README.md
+    - id: ambient_light
+      kind: brightness_binary
+      interface: GPIO9
+      semantics: 高电平表示 is_bright=true；不是 lux 数值
+      status: VERIFIED
+      source: hardware/ws63/README.md
+  actuators:
+    - id: rgb_light
+      kind: light_power
+      interface: GPIO7/GPIO11/GPIO10
+      semantics: 当前契约仅抽象 ON/OFF；ON 时三通道同时点亮
+      status: VERIFIED
+      source: hardware/ws63/README.md
+  displays:
+    - id: oled
+      kind: SSD1306_128x64
+      interface: I2C1@0x3C
+      semantics: 显示模式、传感器、灯、网络和 seq；页面仍待人工目视确认
+      status: PARTIAL
+      source: hardware/ws63/NOTES.md
+  buses:
+    - id: oled_i2c
+      value:
+        bus: I2C1
+        baud_rate: 400000
+        address: "0x3C"
+        pin_mode: 2
+      status: VERIFIED
+      source: hardware/ws63/README.md
+  pins:
+    - id: pir
+      value: GPIO12
+      status: VERIFIED
+      source: hardware/ws63/README.md
+    - id: light_sensor
+      value: GPIO9
+      status: VERIFIED
+      source: hardware/ws63/README.md
+    - id: rgb_red
+      value: GPIO7
+      status: VERIFIED
+      source: hardware/ws63/README.md
+    - id: rgb_green
+      value: GPIO11
+      status: VERIFIED
+      source: hardware/ws63/README.md
+    - id: rgb_blue
+      value: GPIO10
+      status: VERIFIED
+      source: hardware/ws63/README.md
+    - id: oled_scl
+      value: GPIO15
+      status: VERIFIED
+      source: hardware/ws63/README.md
+    - id: oled_sda
+      value: GPIO16
+      status: VERIFIED
+      source: hardware/ws63/README.md
+  physical_assumptions:
+    - description: 当前串口配置为 COM3，但每次连接都必须重新执行 PnP 检查
+      status: PARTIAL
+      source: hardware/ws63/config/device.json
+    - description: 板载 DTR/RTS 未连接复位网，烧录前后均需人工 RESET
+      status: VERIFIED
+      source: hardware/ws63/README.md
+
+firmware:
+  source_root:
+    value: hardware/ws63/firmware
+    status: VERIFIED
+    source: hardware/ws63/workflow.ps1
+  entry:
+    value: hardware/ws63/firmware/app/smart_room.c
+    status: VERIFIED
+    source: hardware/ws63/firmware/CMakeLists.txt
+  build_profile:
+    value: SMART_ROOM
+    status: VERIFIED
+    source: hardware/ws63/firmware/Kconfig
+  public_workflow:
+    value: hardware/ws63/workflow.ps1
+    status: VERIFIED
+    source: hardware/ws63/README.md
+  expected_boot_marker:
+    value: SMART_ROOM_BOOT
+    status: VERIFIED
+    source: hardware/ws63/firmware/app/smart_room.c
+  version:
+    value: v0.2.2
+    status: VERIFIED
+    source: hardware/ws63/NOTES.md
+  last_verified_artifact:
+    sha256: 4a2bf8b7c0124bccad49642ad3f1e7d5e6d326aaca21252b1e7b6d49c4e8101b
+    size_bytes: 1615272
+    build_id: 20260821-182450-0c2eae80
+    boot_id: boot-56c8660a81d71904
+    evidence_scope: DEVICE
+
+protocol:
+  contract_version:
+    value: 0.1-rc1
+    status: VERIFIED
+    source: book/contracts/DEVICE_CONTRACT.md
+  state_fields:
+    - sensors.motion_detected
+    - sensors.is_bright
+    - actuators.light.reported.power
+    - control_mode
+  events:
+    - motion_changed
+    - brightness_changed
+    - light_reported_changed
+    - control_mode_changed
+  commands:
+    - set_light
+    - set_control_mode
+
+topology:
+  mode:
+    value: DIRECT_IOTDA
+    status: VERIFIED
+    source: hardware/ws63/firmware/connectivity/iotda_mqtt.c
+  role:
+    value: DIRECT_NODE
+    status: VERIFIED
+    source: hardware/ws63/firmware/connectivity/iotda_mqtt.c
+  links: []
+
+cloud:
+  representation:
+    value: DIRECT_DEVICE
+    status: VERIFIED
+    source: gateway/README.md
+  bridge_logical_device_id:
+    value: null
+    status: NOT_APPLICABLE
+    source: topology.mode=DIRECT_IOTDA
+  provider:
+    value: Huawei IoTDA
+    status: VERIFIED
+    source: gateway/README.md
+  product_ref:
+    value: null
+    status: UNKNOWN
+    source: 云端产品 ID 由外部配置和云端读回提供，仓库尚未登记稳定逻辑别名
+  cloud_device_id:
+    value: null
+    status: UNKNOWN
+    source: .local/gateway/config.json
+    note: 云设备 ID 保持外部注入，不以 logical_device_id 或 asset_id 代替
+  services:
+    - service_id:
+        value: smarthome
+        status: VERIFIED
+        source: gateway/cloud/smarthome-capabilities.json
+      properties:
+        - power
+        - presence
+      commands:
+        - set_light
+        - set_control_mode
+  exact_model:
+    policy:
+      value: REUSE_EXISTING_PRODUCT
+      status: VERIFIED
+      source: gateway/cloud/smarthome-capabilities.json
+    apply_mode:
+      value: EXACT_REPLACE
+      status: VERIFIED
+      source: gateway/iot_gateway/cloud_setup.py
+    manifest_path:
+      value: gateway/cloud/smarthome-capabilities.json
+      status: VERIFIED
+      source: engineering/registry/interfaces.yaml#iotda_gateway
+    affected_devices:
+      - room_node_01
+    compatibility_status: VERIFIED
+    evidence:
+      - hardware/ws63/NOTES.md
+  logical_mapping:
+    cloud_device_name: SmartLight_01
+    cloud_device_id_source: .local/gateway/config.json
+    properties:
+      - power
+      - presence
+    contract_channel: messages/up
+  credential_source: EXTERNAL_INJECTION
+
+agent:
+  exposed_capabilities:
+    - sensor.motion.read
+    - sensor.ambient_brightness_binary.read
+    - actuator.light.power.read
+    - actuator.light.power.control
+    - device.control_mode.read
+    - device.control_mode.control
+    - automation.local.motion_dark_to_light
+  tools_required:
+    - get_state
+    - set_light
+    - set_control_mode
+  adapter: RealGatewayAdapter
+
+verification:
+  stimuli:
+    - PIR 由未触发变为触发并恢复
+    - 光敏在明暗之间切换
+    - REMOTE 模式下执行 ON/OFF
+    - 恢复 AUTO 并观察本地规则
+  observable_results:
+    - 串口出现同 boot_id 下单调 seq 的 state/event/command_result
+    - IoTDA 上报和命令响应可回读
+    - Gateway 快照与命令结果通过冻结 Schema
+    - 实体 RGB 灯与 AUTO/REMOTE 语义一致
+  evidence:
+    - level: E1
+      status: VERIFIED
+      source: agent/tests 与 gateway/tests
+      note: 软件层测试
+    - level: E4
+      status: VERIFIED
+      source: hardware/ws63/NOTES.md
+      note: 设备、云与 Gateway 已验证；Agent 实链仍待运行
+    - level: E5
+      status: PARTIAL
+      source: book/CURRENT_STATE.md
+      note: Agent 和 Harmony 尚未形成完整实体闭环
+
+status: PARTIAL

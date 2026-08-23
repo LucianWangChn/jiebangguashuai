@@ -1,0 +1,17 @@
+---
+name: record-engineering-memory
+description: Capture, verify, supersede, or invalidate a reusable AIoT engineering lesson after a non-obvious problem has been diagnosed. Use for proven failure patterns and workarounds, not raw logs, current device facts, future-device guesses, routine progress, or general policy.
+---
+
+# Record engineering memory
+
+1. Read `engineering/schemas/engineering-memory.schema.json`, `engineering/memory/records.yaml`, the current task baseline, and the smallest source/test set that observes or proves the lesson.
+2. First decide where the information belongs. Current device or interface facts go to Manifest/Registry; task outcomes go to EngineeringResult; universal safety boundaries go to Rule/`AGENTS.md`; raw evidence stays under ignored `.local/`. Engineering Memory is only for non-obvious, reusable problem-solving experience.
+3. Search existing memories by module, layer, keyword, symptom and root cause. Choose `NOOP`, append evidence, narrow applicability, create a `CANDIDATE`, supersede an old record, or invalidate it. Do not create a duplicate wording of the same lesson.
+4. Keep each memory atomic: one symptom pattern, one bounded cause hypothesis or supported root cause, one resolution, explicit `when`/`not_when`, stop conditions and limitations. Remove credentials, account data, local absolute paths, raw logs and irrelevant physical identity.
+5. Record every evidence item independently with `kind`, E0-E5 `level`, repository-relative `source`, an exact `locator`, assertion, result, verification time, repository revision and optional artifact. A committed source uses `GIT_COMMIT`; an uncommitted or untracked source uses `WORKTREE` plus its current SHA-256. E2+ evidence also carries a sanitized evidence ID or firmware SHA-256 that is named by its durable source.
+6. Evidence sources must resolve to UTF-8 files inside this repository. Reject traversal, backslashes, symlink escape, `.local/`, `agent/src/memory/`, `engineering/examples/`, current-state files, raw logs, chats, transcripts and attachments. Keep raw evidence external or ignored; only its sanitized identifier may enter an evidence artifact.
+7. A sanitized observation with a bounded symptom may enter `CANDIDATE` while the root cause or resolution remains uncertain. `CANDIDATE` is quarantine and is never retrieved by project inspection. Promote it to `ACTIVE` only with a supported cause, repeatable checks, and passing or observed E1+ evidence. A single component case stays component-scoped; broaden scope only after independent evidence supports it.
+8. Memory is advisory and ranks below fresh measurements, current source, active Manifests, Registry and current-state documents. It may suggest checks but must never fill an unknown device model, bus, address, pin, port, topology or cloud ID, promote a capability, or grant R3/R4 permission.
+9. Do not silently rewrite history. Mark obsolete evidence `STALE`, disproven records `INVALIDATED`, and replaced records `SUPERSEDED`. Supersession must be reciprocal: the old record names `superseded_by`, while the replacement lists the old ID in `supersedes`; do not supersede an old record until the replacement is itself eligible for use.
+10. Run `python engineering/scripts/validate_engineering.py` after every memory change. It must verify evidence anchors, repository containment, supersession and the `book/project.json` active-record count. Return the memory ID, status, matched applicability, evidence used, and whether future tasks may retrieve it.

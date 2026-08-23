@@ -1,0 +1,643 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "engineering-result.schema.json",
+  "title": "AIoT EngineeringResult",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "task_id",
+    "task_type",
+    "target_device",
+    "requested_capabilities",
+    "classification",
+    "goal",
+    "execution_mode",
+    "repository_baseline",
+    "source_consistency",
+    "topology_decision",
+    "cloud_model_plan",
+    "facts_used",
+    "missing_information",
+    "impact_report",
+    "files_changed",
+    "contract_changes",
+    "build_result",
+    "test_result",
+    "side_effects_performed",
+    "authorization_evidence",
+    "verification",
+    "acceptance_matrix",
+    "capabilities_before",
+    "capabilities_after",
+    "remaining_unknowns",
+    "status"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.1" },
+    "task_id": { "type": "string", "minLength": 1 },
+    "task_type": { "enum": ["CREATE_DEVICE", "EVOLVE_DEVICE"] },
+    "target_device": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "requested_capabilities": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1, "maxLength": 128 }
+    },
+    "classification": { "$ref": "#/$defs/classification" },
+    "goal": { "type": "string", "minLength": 1 },
+    "execution_mode": { "enum": ["PLAN_ONLY", "APPLY"] },
+    "repository_baseline": { "$ref": "#/$defs/repositoryBaseline" },
+    "source_consistency": { "type": "array", "items": { "$ref": "#/$defs/sourceConsistency" } },
+    "topology_decision": { "$ref": "#/$defs/topologyDecision" },
+    "cloud_model_plan": { "$ref": "#/$defs/cloudModelPlan" },
+    "facts_used": { "type": "array", "items": { "type": "string" } },
+    "missing_information": { "type": "array", "items": { "type": "string" } },
+    "impact_report": { "type": "array", "items": { "type": "object" } },
+    "files_changed": { "type": "array", "items": { "type": "string" } },
+    "contract_changes": { "type": "array", "items": { "type": "string" } },
+    "build_result": { "$ref": "#/$defs/checkResult" },
+    "test_result": { "$ref": "#/$defs/checkResult" },
+    "side_effects_performed": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "enum": ["NONE", "REPO_EDIT", "BUILD_TEST", "CLOUD_MUTATION", "FLASH", "PHYSICAL_INTERACTION"] }
+    },
+    "authorization_evidence": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/authorizationEvidence" }
+    },
+    "verification": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["software", "cloud", "physical"],
+      "properties": {
+        "software": { "$ref": "#/$defs/checkResult" },
+        "cloud": { "$ref": "#/$defs/checkResult" },
+        "physical": { "$ref": "#/$defs/checkResult" }
+      }
+    },
+    "acceptance_matrix": { "type": "array", "items": { "$ref": "#/$defs/acceptanceResult" } },
+    "capabilities_before": { "type": "array", "items": { "$ref": "#/$defs/capabilitySnapshot" } },
+    "capabilities_after": { "type": "array", "items": { "$ref": "#/$defs/capabilitySnapshot" } },
+    "remaining_unknowns": { "type": "array", "items": { "type": "string" } },
+    "status": { "enum": ["PLANNED", "PARTIAL", "COMPLETED", "BLOCKED", "FAILED"] }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "task_type": { "const": "CREATE_DEVICE" },
+          "classification": {
+            "properties": { "status": { "const": "RESOLVED" } },
+            "required": ["status"]
+          }
+        },
+        "required": ["task_type", "classification"]
+      },
+      "then": {
+        "properties": {
+          "classification": {
+            "properties": {
+              "registry_manifest_state": { "const": "ABSENT" },
+              "registry_manifest_path": { "type": "null" }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "task_type": { "const": "EVOLVE_DEVICE" },
+          "classification": {
+            "properties": { "status": { "const": "RESOLVED" } },
+            "required": ["status"]
+          }
+        },
+        "required": ["task_type", "classification"]
+      },
+      "then": {
+        "properties": {
+          "classification": {
+            "properties": {
+              "registry_manifest_state": { "const": "PRESENT" },
+              "registry_manifest_path": { "type": "string", "minLength": 1 }
+            }
+          },
+          "capabilities_before": { "minItems": 1 },
+          "capabilities_after": { "minItems": 1 }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "side_effects_performed": { "contains": { "const": "NONE" } }
+        },
+        "required": ["side_effects_performed"]
+      },
+      "then": {
+        "properties": { "side_effects_performed": { "maxItems": 1 } }
+      }
+    },
+    {
+      "if": {
+        "properties": { "execution_mode": { "const": "PLAN_ONLY" } },
+        "required": ["execution_mode"]
+      },
+      "then": {
+        "properties": {
+          "status": { "not": { "const": "COMPLETED" } },
+          "side_effects_performed": {
+            "not": {
+              "contains": {
+                "enum": ["CLOUD_MUTATION", "FLASH", "PHYSICAL_INTERACTION"]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "side_effects_performed": { "contains": { "const": "CLOUD_MUTATION" } }
+        },
+        "required": ["side_effects_performed"]
+      },
+      "then": {
+        "properties": {
+          "authorization_evidence": {
+            "contains": {
+              "type": "object",
+              "properties": { "risk": { "const": "R3_CLOUD_MUTATION" } },
+              "required": ["risk"]
+            }
+          },
+          "verification": {
+            "properties": {
+              "cloud": {
+                "properties": { "status": { "not": { "const": "NOT_RUN" } } }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "side_effects_performed": {
+            "contains": { "enum": ["FLASH", "PHYSICAL_INTERACTION"] }
+          }
+        },
+        "required": ["side_effects_performed"]
+      },
+      "then": {
+        "properties": {
+          "authorization_evidence": {
+            "contains": {
+              "type": "object",
+              "properties": { "risk": { "const": "R4_FLASH_OR_PHYSICAL" } },
+              "required": ["risk"]
+            }
+          },
+          "verification": {
+            "properties": {
+              "physical": {
+                "properties": { "status": { "not": { "const": "NOT_RUN" } } }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "status": { "const": "COMPLETED" } },
+        "required": ["status"]
+      },
+      "then": {
+        "properties": {
+          "classification": {
+            "properties": { "status": { "const": "RESOLVED" } }
+          },
+          "repository_baseline": {
+            "properties": { "status": { "const": "VERIFIED" } }
+          },
+          "source_consistency": {
+            "not": {
+              "contains": {
+                "type": "object",
+                "properties": {
+                  "status": { "enum": ["DRIFT", "UNKNOWN"] },
+                  "severity": { "const": "BLOCKING" }
+                },
+                "required": ["status", "severity"]
+              }
+            }
+          },
+          "topology_decision": {
+            "properties": { "status": { "const": "RESOLVED" } }
+          },
+          "cloud_model_plan": {
+            "properties": { "status": { "enum": ["RESOLVED", "NOT_APPLICABLE"] } }
+          },
+          "missing_information": { "maxItems": 0 },
+          "build_result": {
+            "properties": { "status": { "enum": ["PASS", "NOT_APPLICABLE"] } }
+          },
+          "test_result": {
+            "properties": { "status": { "enum": ["PASS", "NOT_APPLICABLE"] } }
+          },
+          "verification": {
+            "properties": {
+              "software": {
+                "properties": { "status": { "enum": ["PASS", "NOT_APPLICABLE"] } }
+              },
+              "cloud": {
+                "properties": { "status": { "enum": ["PASS", "NOT_APPLICABLE"] } }
+              },
+              "physical": {
+                "properties": { "status": { "enum": ["PASS", "NOT_APPLICABLE"] } }
+              }
+            }
+          },
+          "acceptance_matrix": {
+            "minItems": 1,
+            "items": {
+              "properties": {
+                "status": { "enum": ["PASS", "NOT_APPLICABLE"] }
+              }
+            }
+          },
+          "remaining_unknowns": { "maxItems": 0 }
+        },
+        "anyOf": [
+          {
+            "properties": {
+              "build_result": {
+                "properties": { "status": { "const": "PASS" } },
+                "required": ["status"]
+              }
+            },
+            "required": ["build_result"]
+          },
+          {
+            "properties": {
+              "test_result": {
+                "properties": { "status": { "const": "PASS" } },
+                "required": ["status"]
+              }
+            },
+            "required": ["test_result"]
+          },
+          {
+            "properties": {
+              "verification": {
+                "properties": {
+                  "software": {
+                    "properties": { "status": { "const": "PASS" } },
+                    "required": ["status"]
+                  }
+                },
+                "required": ["software"]
+              }
+            },
+            "required": ["verification"]
+          },
+          {
+            "properties": {
+              "verification": {
+                "properties": {
+                  "cloud": {
+                    "properties": { "status": { "const": "PASS" } },
+                    "required": ["status"]
+                  }
+                },
+                "required": ["cloud"]
+              }
+            },
+            "required": ["verification"]
+          },
+          {
+            "properties": {
+              "verification": {
+                "properties": {
+                  "physical": {
+                    "properties": { "status": { "const": "PASS" } },
+                    "required": ["status"]
+                  }
+                },
+                "required": ["physical"]
+              }
+            },
+            "required": ["verification"]
+          },
+          {
+            "properties": {
+              "acceptance_matrix": {
+                "contains": {
+                  "type": "object",
+                  "properties": { "status": { "const": "PASS" } },
+                  "required": ["status"]
+                }
+              }
+            },
+            "required": ["acceptance_matrix"]
+          }
+        ]
+      }
+    }
+  ],
+  "$defs": {
+    "capabilitySnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["capability_id", "lifecycle", "provider", "definition", "verification"],
+      "properties": {
+        "capability_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "lifecycle": { "enum": ["CURRENT", "TARGET", "ABSENT", "DEPRECATED"] },
+        "provider": { "type": ["string", "null"], "minLength": 1 },
+        "definition": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["inputs", "outputs", "contract_path", "related_command", "related_tool", "semantics"],
+          "properties": {
+            "inputs": { "type": "object" },
+            "outputs": { "type": "object" },
+            "contract_path": { "type": ["string", "null"] },
+            "related_command": { "type": ["string", "null"] },
+            "related_tool": { "type": ["string", "null"] },
+            "semantics": { "type": "string", "minLength": 1 }
+          }
+        },
+        "verification": { "$ref": "#/$defs/capabilityVerification" },
+        "note": { "type": "string" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "lifecycle": { "const": "ABSENT" } }, "required": ["lifecycle"] },
+          "then": {
+            "properties": {
+              "provider": { "type": "null" },
+              "verification": { "properties": { "claim": { "const": "ABSENCE" } } }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "lifecycle": { "const": "CURRENT" } }, "required": ["lifecycle"] },
+          "then": {
+            "properties": {
+              "provider": { "type": "string", "minLength": 1 },
+              "verification": { "properties": { "claim": { "const": "PRESENCE" } } }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "lifecycle": { "const": "TARGET" } }, "required": ["lifecycle"] },
+          "then": {
+            "properties": {
+              "verification": { "properties": { "claim": { "const": "TARGET_DESIGN" } } }
+            }
+          }
+        }
+      ]
+    },
+    "capabilityVerification": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["claim", "status", "scope", "evidence_level", "sources"],
+      "properties": {
+        "claim": { "enum": ["PRESENCE", "ABSENCE", "TARGET_DESIGN"] },
+        "status": { "enum": ["VERIFIED", "PARTIAL", "UNKNOWN"] },
+        "scope": { "enum": ["REPO", "SOFTWARE", "BUILD", "FLASH", "DEVICE", "CLOUD", "GATEWAY", "END_TO_END"] },
+        "evidence_level": { "enum": ["E0", "E1", "E2", "E3", "E4", "E5"] },
+        "sources": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "note": { "type": "string" }
+      }
+    },
+    "classification": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "registry_manifest_state", "registry_manifest_path", "draft_manifest_path", "evidence", "rationale"],
+      "properties": {
+        "status": { "enum": ["PENDING", "RESOLVED"] },
+        "registry_manifest_state": { "enum": ["PRESENT", "ABSENT", "UNKNOWN"] },
+        "registry_manifest_path": { "type": ["string", "null"] },
+        "draft_manifest_path": { "type": ["string", "null"] },
+        "evidence": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "rationale": { "type": "string", "minLength": 1 }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "status": { "const": "RESOLVED" } }, "required": ["status"] },
+          "then": {
+            "properties": {
+              "registry_manifest_state": { "enum": ["PRESENT", "ABSENT"] },
+              "evidence": { "minItems": 1 }
+            }
+          }
+        }
+      ]
+    },
+    "repositoryBaseline": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "branch", "commit", "dirty", "dirty_paths", "scope_overlap", "captured_at", "source"],
+      "properties": {
+        "status": { "enum": ["VERIFIED", "UNKNOWN"] },
+        "branch": { "type": ["string", "null"] },
+        "commit": { "type": ["string", "null"], "pattern": "^[0-9a-fA-F]{40}$" },
+        "dirty": { "type": ["boolean", "null"] },
+        "dirty_paths": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+        "scope_overlap": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+        "captured_at": { "type": ["string", "null"] },
+        "source": { "type": "string", "minLength": 1 }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "status": { "const": "VERIFIED" } }, "required": ["status"] },
+          "then": {
+            "properties": {
+              "commit": { "type": "string", "pattern": "^[0-9a-fA-F]{40}$" },
+              "dirty": { "type": "boolean" },
+              "captured_at": { "type": "string", "minLength": 1 }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "dirty": { "const": true } }, "required": ["dirty"] },
+          "then": { "properties": { "dirty_paths": { "minItems": 1 } } }
+        },
+        {
+          "if": { "properties": { "dirty": { "const": false } }, "required": ["dirty"] },
+          "then": { "properties": { "dirty_paths": { "maxItems": 0 }, "scope_overlap": { "maxItems": 0 } } }
+        }
+      ]
+    },
+    "sourceConsistency": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "claim_sources", "implementation_sources", "status", "severity", "detail"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "claim_sources": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+        "implementation_sources": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+        "status": { "enum": ["MATCH", "DRIFT", "UNKNOWN"] },
+        "severity": { "enum": ["BLOCKING", "NON_BLOCKING"] },
+        "detail": { "type": "string", "minLength": 1 }
+      }
+    },
+    "topologyDecision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "selected", "candidates", "nodes", "links", "source", "note"],
+      "properties": {
+        "status": { "enum": ["RESOLVED", "UNKNOWN"] },
+        "selected": { "enum": ["DIRECT_IOTDA", "SLE_BRIDGE", "LOCAL_ONLY", null] },
+        "candidates": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "enum": ["DIRECT_IOTDA", "SLE_BRIDGE", "LOCAL_ONLY"] }
+        },
+        "nodes": { "type": "array", "items": { "$ref": "#/$defs/topologyNode" } },
+        "links": { "type": "array", "items": { "$ref": "#/$defs/topologyLink" } },
+        "source": { "type": "string", "minLength": 1 },
+        "note": { "type": "string", "minLength": 1 }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "status": { "const": "RESOLVED" } }, "required": ["status"] },
+          "then": {
+            "properties": {
+              "selected": { "enum": ["DIRECT_IOTDA", "SLE_BRIDGE", "LOCAL_ONLY"] },
+              "nodes": { "minItems": 1 }
+            }
+          }
+        }
+      ]
+    },
+    "topologyNode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["logical_device_id", "role", "change_kind", "manifest_path"],
+      "properties": {
+        "logical_device_id": { "type": "string", "minLength": 1 },
+        "role": { "enum": ["DIRECT_NODE", "SLE_T_NODE", "SLE_G_BRIDGE", "EXISTING_PEER", "UNKNOWN"] },
+        "change_kind": { "enum": ["CREATE_DEVICE", "EVOLVE_DEVICE", "UNCHANGED"] },
+        "manifest_path": { "type": ["string", "null"] }
+      }
+    },
+    "topologyLink": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "to", "transport", "status", "source"],
+      "properties": {
+        "from": { "type": "string", "minLength": 1 },
+        "to": { "type": "string", "minLength": 1 },
+        "transport": { "enum": ["SLE", "MQTT", "IOTDA", "LOCAL"] },
+        "status": { "enum": ["VERIFIED", "PARTIAL", "UNKNOWN"] },
+        "source": { "type": "string", "minLength": 1 }
+      }
+    },
+    "cloudModelPlan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "strategy", "products", "exact_apply", "source", "note"],
+      "properties": {
+        "status": { "enum": ["RESOLVED", "UNKNOWN", "NOT_APPLICABLE"] },
+        "strategy": { "enum": ["DEDICATED_PRODUCT", "REUSE_EXISTING_PRODUCT", "BRIDGE_AGGREGATED", "BRIDGE_SUBDEVICE", "NO_CLOUD", null] },
+        "products": { "type": "array", "items": { "$ref": "#/$defs/cloudProduct" } },
+        "exact_apply": { "$ref": "#/$defs/exactApply" },
+        "source": { "type": "string", "minLength": 1 },
+        "note": { "type": "string", "minLength": 1 }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "status": { "const": "RESOLVED" } }, "required": ["status"] },
+          "then": { "properties": { "strategy": { "enum": ["DEDICATED_PRODUCT", "REUSE_EXISTING_PRODUCT", "BRIDGE_AGGREGATED", "BRIDGE_SUBDEVICE", "NO_CLOUD"] } } }
+        }
+      ]
+    },
+    "cloudProduct": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["product_ref", "disposition", "logical_devices", "services", "exact_model_manifest", "apply_mode", "compatibility_status", "evidence"],
+      "properties": {
+        "product_ref": { "type": "string", "minLength": 1 },
+        "disposition": { "enum": ["CREATE_DEDICATED", "REUSE_EXISTING", "UNKNOWN"] },
+        "logical_devices": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+        "services": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+        "exact_model_manifest": { "type": ["string", "null"] },
+        "apply_mode": { "enum": ["EXACT_REPLACE", "NONE", "UNKNOWN"] },
+        "compatibility_status": { "enum": ["VERIFIED", "PARTIAL", "UNKNOWN", "NOT_APPLICABLE"] },
+        "evidence": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+      }
+    },
+    "exactApply": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "affected_devices", "model_manifest", "compatibility_status", "evidence"],
+      "properties": {
+        "mode": { "enum": ["EXACT_REPLACE", "NONE", "UNKNOWN"] },
+        "affected_devices": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+        "model_manifest": { "type": ["string", "null"] },
+        "compatibility_status": { "enum": ["VERIFIED", "PARTIAL", "UNKNOWN", "NOT_APPLICABLE"] },
+        "evidence": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+      }
+    },
+    "authorizationEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["risk", "scope", "granted_at", "source", "note"],
+      "properties": {
+        "risk": { "enum": ["R0_READ_ONLY", "R1_REPO_EDIT", "R2_BUILD_TEST", "R3_CLOUD_MUTATION", "R4_FLASH_OR_PHYSICAL"] },
+        "scope": { "type": "string", "minLength": 1 },
+        "granted_at": { "type": "string", "minLength": 1 },
+        "source": { "type": "string", "minLength": 1 },
+        "note": { "type": "string", "minLength": 1 }
+      }
+    },
+    "checkResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "evidence"],
+      "properties": {
+        "status": { "enum": ["NOT_RUN", "PASS", "FAIL", "PARTIAL", "UNKNOWN", "NOT_APPLICABLE"] },
+        "evidence": { "type": "array", "items": { "type": "string" } },
+        "note": { "type": "string" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "status": { "const": "PASS" } }, "required": ["status"] },
+          "then": { "properties": { "evidence": { "minItems": 1 } } }
+        }
+      ]
+    },
+    "acceptanceResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "dimension", "subject_devices", "unaffected_devices", "status", "evidence"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "dimension": { "enum": ["STATE_ISOLATION", "EVENT_ISOLATION", "COMMAND_ISOLATION", "FAILURE_ISOLATION", "CLOUD_MAPPING_ISOLATION", "BRIDGE_ATTRIBUTION", "SLE_LINK_FAILURE_ISOLATION"] },
+        "subject_devices": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+        "unaffected_devices": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+        "status": { "enum": ["PASS", "FAIL", "PARTIAL", "UNKNOWN", "NOT_RUN", "NOT_APPLICABLE"] },
+        "evidence": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "note": { "type": "string" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "status": { "const": "PASS" } }, "required": ["status"] },
+          "then": { "properties": { "evidence": { "minItems": 1 } } }
+        }
+      ]
+    }
+  }
+}

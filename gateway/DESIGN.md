@@ -3,6 +3,9 @@
 > 状态：**REFERENCE**。本文记录 Node.js 离线模拟参考的设计背景，不是当前实现状态的权威来源。
 > 当前主实现是 `iot_gateway/` + `run.ps1`，已接入真实 Huawei IoTDA 和 WS63；最新事实以
 > `gateway/README.md`、`book/CURRENT_STATE.md` 与 `hardware/ws63/NOTES.md` 为准。
+> 下文出现的“RealGatewayAdapter/真实 IoTDA 属后续任务”、`8080 + WebSocket` 等表述只记录当时的
+> Node.js 方案，已被 Python `8787 + HTTP/SSE` 主实现和 Agent `RealGatewayAdapter` 软件基线取代；
+> Harmony 与正式接口仍存在冲突，不能据本文判断当前可用性。
 > 依据：`book/contracts/DEVICE_CONTRACT.md`（v0.1-rc1，唯一设备语义来源）、
 > `hardware/ws63/NOTES.md`（IoTDA 实测结论）、`harmony/entry/src/main/ets/pages/index.ets`
 > （页面已冻结的 HTTP/WS 接口约定）。
@@ -55,8 +58,9 @@ Presence report -> cloud or Gateway decision -> light command -> state readback
 - **中游**：`Contract Translator` 负责双向映射：
   - 南向消息 → Device Contract 数据模型（`DeviceSnapshot` / `ToolExecutionResult` 等）；
   - 北向命令（`Command` JSON）→ 南向 MQTT 载荷 / IoTDA 命令。
-- **下游（北向）**：`HttpServer` 暴露 Harmony 已冻结的 REST + WebSocket 接口，同时提供
-  Agent 的 `DeviceAdapter` 等价能力（本轮以 HTTP 形态暴露，Agent 的 `RealGatewayAdapter` 为后续任务）。
+- **下游（北向，历史设计）**：`HttpServer` 曾计划暴露 Harmony 的 REST + WebSocket 接口并提供
+  `DeviceAdapter` 等价能力。现行正式边界见 `gateway/README.md`：Python Gateway 使用 `8787 + HTTP/SSE`，
+  Agent `RealGatewayAdapter` 已完成 E1 软件验证，Harmony 尚未迁移。
 
 ### 2.1 决策归属（最小闭环的决策点）
 
@@ -65,11 +69,11 @@ Presence report -> cloud or Gateway decision -> light command -> state readback
 1. **Agent 决策**（目标态）：Harmony 或外部调用方把用户意图发给 Agent，Agent 经 Tool 层调用 Gateway HTTP API。
 2. **Gateway 本地规则**（最小闭环兜底）：模拟/真实设备上报 `motion_changed` 且 `is_bright=false` 时，
    Gateway 按契约 AUTO 语义等价物产生 `set_light(ON)` 提议，经 `/autonomy/confirm` 授权后执行。
-   —— 本阶段实现此路径即可满足 `next_gate`；Agent 接入属后续任务。
+   —— 这是 Node.js 参考阶段的历史目标；现行 Python 主实现和 Agent 软件接入状态见当前状态文档。
 3. **设备本地 AUTO**（`hardware/ws63` 已实现）：设备自身在 AUTO 模式控制灯，Gateway 不干预。
 
 > 注意：Gateway 本地规则**只作为最小闭环的临时决策者**，不得伪装成 Agent 自治。
-> 页面显示来源标注为 `gateway_local_rule`，证据等级不超过 E2（模拟）直至实板验证。
+> 页面显示来源标注为 `gateway_local_rule`；模拟阶段证据只能到 E1，直至指定实板烧录、启动和实体链分别取得更高等级证据。
 
 ---
 

@@ -35,6 +35,9 @@ class GatewayApiServer:
         self.sse_heartbeat_seconds = sse_heartbeat_seconds
         self.sse_queue_size = sse_queue_size
         self._stopping = threading.Event()
+        self._command_admission = _CommandAdmissionGate()
+        self._stop_lock = threading.Lock()
+        self._closed = False
         handler = self._handler_class()
         self._server = ThreadingHTTPServer((host, port), handler)
         # An SSE request owns a long-lived request thread. It must not prevent
@@ -49,6 +52,10 @@ class GatewayApiServer:
         return str(host), int(port)
 
     def start(self) -> None:
+        if self._closed:
+            raise RuntimeError("gateway API server is already closed")
+        if self._started:
+            return
         self._thread = threading.Thread(
             target=self._server.serve_forever, name="gateway-http", daemon=True
         )
@@ -56,19 +63,59 @@ class GatewayApiServer:
         self._started = True
 
     def stop(self) -> None:
+        # Fence commands before touching the listening socket. A request that
+        # is still uploading its body can finish parsing, but it cannot enter
+        # the executor after this point. Commands admitted before the fence are
+        # drained before stop returns, so runtime shutdown cannot race them.
+        self._command_admission.close()
         self._stopping.set()
-        if self._started:
-            self._server.shutdown()
-        self._server.server_close()
-        if self._thread is not None:
-            self._thread.join(timeout=3)
-        self._started = False
+        cleanup_errors: list[str] = []
+        try:
+            with self._stop_lock:
+                if not self._closed:
+                    if self._started:
+                        try:
+                            self._server.shutdown()
+                        except BaseException as exc:
+                            cleanup_errors.append(
+                                f"server shutdown failed: {type(exc).__name__}: {exc}"
+                            )
+                    try:
+                        self._server.server_close()
+                    except BaseException as exc:
+                        cleanup_errors.append(
+                            f"server close failed: {type(exc).__name__}: {exc}"
+                        )
+                    if self._thread is not None:
+                        try:
+                            self._thread.join(timeout=3)
+                            if self._thread.is_alive():
+                                cleanup_errors.append(
+                                    "HTTP server thread did not stop within 3 seconds"
+                                )
+                        except BaseException as exc:
+                            cleanup_errors.append(
+                                f"server thread join failed: {type(exc).__name__}: {exc}"
+                            )
+                    self._started = False
+                    self._closed = True
+        finally:
+            # Socket cleanup errors must never let runtime shutdown overtake a
+            # command that already crossed the admission fence.
+            self._command_admission.drain()
+        if cleanup_errors:
+            raise RuntimeError("gateway API stop incomplete: " + "; ".join(cleanup_errors))
+
+    @property
+    def accepting_commands(self) -> bool:
+        return self._command_admission.accepting
 
     def _handler_class(self) -> type[BaseHTTPRequestHandler]:
         runtime = self.runtime
         executor = self.executor
         token = self.bearer_token
         stopping = self._stopping
+        command_admission = self._command_admission
         heartbeat_seconds = self.sse_heartbeat_seconds
         client_queue_size = self.sse_queue_size
 
@@ -127,12 +174,39 @@ class GatewayApiServer:
                 if urlparse(self.path).path != "/v1/commands":
                     self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
                     return
+                # Client-side /health admission is only an early diagnostic.
+                # Enforce ownership again at the mutation boundary so a stale
+                # preflight or another localhost client cannot bypass it. Reject
+                # before reading the body or incrementing the admission gate.
+                if runtime.control_owner != "agent":
+                    self._json(
+                        HTTPStatus.CONFLICT,
+                        {
+                            "error": (
+                                f"gateway command control is owned by "
+                                f"{runtime.control_owner}; command was not executed"
+                            ),
+                            "control_owner": runtime.control_owner,
+                        },
+                        close_connection=True,
+                    )
+                    return
                 try:
                     length = int(self.headers.get("Content-Length", "0"))
                     body = json.loads(self.rfile.read(length).decode("utf-8"))
                     if not isinstance(body, dict):
                         raise ValueError("request body must be an object")
                     command = runtime.codec.validate_command(body)
+                except (ValueError, json.JSONDecodeError, ContractError) as exc:
+                    self._json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                    return
+                if not command_admission.try_enter():
+                    self._json(
+                        HTTPStatus.SERVICE_UNAVAILABLE,
+                        {"error": "gateway is stopping; command was not executed"},
+                    )
+                    return
+                try:
                     snapshot = runtime.state.snapshot()
                     availability = (
                         str(snapshot["gateway"]["availability"])
@@ -140,17 +214,16 @@ class GatewayApiServer:
                         else "OFFLINE"
                     )
                     result = executor.execute(command, availability=availability)
-                except (ValueError, json.JSONDecodeError, ContractError) as exc:
-                    self._json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
-                    return
-                try:
-                    result = runtime.codec.validate_tool_execution_result(result)
-                except ContractError:
-                    self._json(
-                        HTTPStatus.INTERNAL_SERVER_ERROR,
-                        {"error": "command result violates Device Contract"},
-                    )
-                    return
+                    try:
+                        result = runtime.codec.validate_tool_execution_result(result)
+                    except ContractError:
+                        self._json(
+                            HTTPStatus.INTERNAL_SERVER_ERROR,
+                            {"error": "command result violates Device Contract"},
+                        )
+                        return
+                finally:
+                    command_admission.leave()
                 self._json(HTTPStatus.OK, result)
 
             def log_message(self, _format: str, *_args: Any) -> None:
@@ -243,17 +316,64 @@ class GatewayApiServer:
                     unsubscribe()
                     self.close_connection = True
 
-            def _json(self, status: HTTPStatus, body: dict[str, Any]) -> None:
+            def _json(
+                self,
+                status: HTTPStatus,
+                body: dict[str, Any],
+                close_connection: bool = False,
+            ) -> None:
                 payload = json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode(
                     "utf-8"
                 )
+                if close_connection:
+                    self.close_connection = True
                 self.send_response(int(status))
                 self.send_header("Content-Type", "application/json; charset=utf-8")
                 self.send_header("Content-Length", str(len(payload)))
+                if close_connection:
+                    self.send_header("Connection", "close")
                 self.end_headers()
                 self.wfile.write(payload)
 
         return Handler
+
+
+class _CommandAdmissionGate:
+    """Atomic command fence with an unbounded drain for admitted work."""
+
+    def __init__(self) -> None:
+        self._condition = threading.Condition()
+        self._accepting = True
+        self._active = 0
+
+    @property
+    def accepting(self) -> bool:
+        with self._condition:
+            return self._accepting
+
+    def try_enter(self) -> bool:
+        with self._condition:
+            if not self._accepting:
+                return False
+            self._active += 1
+            return True
+
+    def leave(self) -> None:
+        with self._condition:
+            if self._active <= 0:
+                raise RuntimeError("command admission counter underflow")
+            self._active -= 1
+            if self._active == 0:
+                self._condition.notify_all()
+
+    def close(self) -> None:
+        with self._condition:
+            self._accepting = False
+
+    def drain(self) -> None:
+        with self._condition:
+            while self._active:
+                self._condition.wait()
 
 
 def _sse_field(value: str) -> str:

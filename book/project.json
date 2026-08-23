@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated_at": "2026-08-21",
+  "updated_at": "2026-08-23",
   "status": "PARTIAL",
   "goal": "Build a real-device, end-cloud collaborative Agent with verified control, autonomy, recovery and capability evolution.",
   "principles": [
@@ -29,14 +29,33 @@
     "agent": {
       "path": "agent",
       "public_entry": "agent/build.ps1",
-      "status": "MOCK_VERIFIED",
-      "note": "Contract models, MockDeviceAdapter, planner, tools, failure routing, memory and scenario tests are present; real Gateway adapter is pending."
+      "runtime_entry": "agent/run.ps1",
+      "status": "REAL_GATEWAY_ADAPTER_SOFTWARE_VERIFIED",
+      "note": "Mock scenarios and the RealGatewayAdapter stdx HTTP/SSE chain are verified against a localhost fixture at E1. Proxy bypass, conservative UNKNOWN mapping, callback self-unsubscribe, /health control-owner admission and Planner-to-HTTP readback are covered; the formal Python Gateway and physical WS63 E2E remain pending."
     },
     "gateway": {
       "path": "gateway",
       "public_entry": "gateway/run.ps1",
       "status": "REAL_DEVICE_VERIFIED",
-      "note": "Exact IoTDA model, dual application topics, Device Contract validation, presence policy, command ACK plus shadow readback, idempotency and localhost Agent API are implemented. A Node.js simulated roundtrip reference (gateway/gateway.js + internal/*.js) is retained for offline software-layer verification."
+      "note": "Exact IoTDA model, dual application topics, Device Contract validation, presence policy, command ACK plus shadow readback, idempotency and localhost Agent API are implemented. control_owner isolates Agent and presence-policy ownership; /health client admission plus a server-side POST ownership fence, transactional start/stop, command admission drain and AUTO restoration failure propagation are verified in software. A Node.js simulated roundtrip reference is retained for offline verification."
+    },
+    "engineering_harness": {
+      "path": "engineering",
+      "public_entry": "engineering/scripts/validate_engineering.py",
+      "status": "PARTIAL",
+      "project_assets_status": "SOFTWARE_VERIFIED",
+      "external_codearts_runtime_status": "UNKNOWN",
+      "engineering_memory": {
+        "path": "engineering/memory/records.yaml",
+        "schema": "engineering/schemas/engineering-memory.schema.json",
+        "status": "SOFTWARE_VERIFIED",
+        "active_records": 6,
+        "retrievable_status": "ACTIVE_ONLY",
+        "evidence_model": "PER_ITEM_SOURCE_LOCATOR_REVISION_AND_E2_PLUS_ARTIFACT",
+        "validation": "REPOSITORY_CONTAINMENT_LOCATOR_REVISION_SUPERSESSION_AND_ACTIVE_COUNT",
+        "precedence": "CURRENT_EVIDENCE_AND_FACTS_OVER_MEMORY"
+      },
+      "note": "Machine-readable manifests and registries, generic CREATE_DEVICE/EVOLVE_DEVICE templates, EngineeringTask/Result/Memory schemas, six CodeArts project skills, project rules, validator and doctor are software-verified. Engineering Memory quarantines CANDIDATE records, retrieves ACTIVE only, anchors every evidence item to a repository file/locator/revision and requires an artifact for E2+. No future device identity or capability is pre-seeded; the external CodeArts Doer client version and actual skill loading remain unverified."
     },
     "harmony": {
       "path": "harmony",
@@ -66,11 +85,13 @@
       "target": "E5"
     },
     "exact_agent_device_control": {
-      "status": "TARGET",
+      "status": "PARTIAL",
+      "note": "Planner-to-HTTP command and readback are verified against a localhost fixture; the formal Gateway and physical device are not yet exercised by Agent.",
       "target": "E5"
     },
     "authorized_home_autonomy": {
-      "status": "TARGET",
+      "status": "PARTIAL",
+      "note": "Authorization, event planning and recovery semantics are verified in Mock/fixture software tests only.",
       "target": "E5"
     },
     "physical_fault_recovery": {
@@ -80,19 +101,24 @@
   },
   "physical_devices": [
     {
-      "id": "A01",
+      "asset_id": "A01",
+      "logical_device_id": "room_node_01",
+      "device_id": "room_node_01",
       "port": "COM3",
+      "port_status": "VERIFIED_2026-08-23_PROTECTED_ROOM_NODE_01_RECHECK_BEFORE_USE",
       "firmware_version": "v0.2.2",
       "firmware_sha256": "4a2bf8b7c0124bccad49642ad3f1e7d5e6d326aaca21252b1e7b6d49c4e8101b",
       "boot_id": "boot-56c8660a81d71904",
-      "cloud_device_id": "SmartLight_01",
+      "cloud_device_name": "SmartLight_01",
+      "cloud_device_id_source": ".local/gateway/config.json",
       "board_revision": "UNKNOWN"
     }
   ],
-  "active_task": {
-    "id": "AGENT_REAL_GATEWAY_ADAPTER",
-    "owner": "CODEX",
-    "constraint": "NEW_FLASH_REQUIRES_NEW_CONFIRMATION",
-    "next_gate": "Agent tools -> localhost Gateway API -> real WS63 -> verified result"
+  "active_task": null,
+  "next_engineering_gate": {
+    "status": "WAITING_FOR_USER_DEVICE_REQUEST",
+    "classification": "RUNTIME_CREATE_OR_EVOLVE",
+    "constraint": "COM3_PROTECTED_FOR_ROOM_NODE_01; CLOUD_R3_AND_EACH_PHYSICAL_R4_REQUIRE_FRESH_AUTHORIZATION",
+    "next_gate": "After the user supplies a concrete device goal, CodeArts must inspect current facts, discover missing information and create a task-specific draft without relying on pre-seeded future-device assumptions."
   }
 }

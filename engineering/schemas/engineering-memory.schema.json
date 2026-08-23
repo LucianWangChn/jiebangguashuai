@@ -1,0 +1,305 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "engineering-memory.schema.json",
+  "title": "AIoT Engineering Memory",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "memories"],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "memories": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/memory" }
+    }
+  },
+  "$defs": {
+    "memoryId": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(?:[._-][a-z0-9]+)*$",
+      "minLength": 3,
+      "maxLength": 128
+    },
+    "repositoryRevision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "commit", "content_sha256"],
+      "properties": {
+        "kind": { "enum": ["GIT_COMMIT", "WORKTREE"] },
+        "commit": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+        "content_sha256": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "kind": { "const": "GIT_COMMIT" } },
+            "required": ["kind"]
+          },
+          "then": { "properties": { "content_sha256": { "type": "null" } } }
+        },
+        {
+          "if": {
+            "properties": { "kind": { "const": "WORKTREE" } },
+            "required": ["kind"]
+          },
+          "then": {
+            "properties": {
+              "content_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+            }
+          }
+        }
+      ]
+    },
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["evidence_id", "firmware_sha256"],
+      "properties": {
+        "evidence_id": { "type": ["string", "null"], "minLength": 1, "maxLength": 256 },
+        "firmware_sha256": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "anyOf": [
+        { "properties": { "evidence_id": { "type": "string", "minLength": 1 } } },
+        {
+          "properties": {
+            "firmware_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+          }
+        }
+      ]
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "level",
+        "source",
+        "locator",
+        "assertion",
+        "result",
+        "verified_at",
+        "repository_revision",
+        "artifact"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "TEST",
+            "BUILD_OBSERVATION",
+            "SOURCE_REVIEW",
+            "DEVICE_OBSERVATION",
+            "CLOUD_OBSERVATION",
+            "INCIDENT_REPORT"
+          ]
+        },
+        "level": { "enum": ["E0", "E1", "E2", "E3", "E4", "E5"] },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "pattern": "^[^\\\\]+$"
+        },
+        "locator": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "assertion": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "result": { "enum": ["PASS", "OBSERVED", "PARTIAL", "FAIL"] },
+        "verified_at": { "type": "string", "format": "date-time" },
+        "repository_revision": { "$ref": "#/$defs/repositoryRevision" },
+        "artifact": {
+          "oneOf": [
+            { "type": "null" },
+            { "$ref": "#/$defs/artifact" }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "level": { "enum": ["E2", "E3", "E4", "E5"] } },
+            "required": ["level"]
+          },
+          "then": { "properties": { "artifact": { "$ref": "#/$defs/artifact" } } }
+        }
+      ]
+    },
+    "memory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "memory_id",
+        "title",
+        "status",
+        "status_reason",
+        "category",
+        "scope",
+        "problem",
+        "root_cause",
+        "resolution",
+        "applicability",
+        "evidence",
+        "limitations",
+        "supersedes",
+        "superseded_by",
+        "created_at",
+        "updated_at"
+      ],
+      "properties": {
+        "memory_id": { "$ref": "#/$defs/memoryId" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "status": { "enum": ["CANDIDATE", "ACTIVE", "STALE", "SUPERSEDED", "INVALIDATED"] },
+        "status_reason": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "category": {
+          "enum": [
+            "FAILURE_PATTERN",
+            "WORKFLOW_LESSON",
+            "COMPATIBILITY",
+            "SAFETY",
+            "INTERFACE",
+            "TOOLCHAIN",
+            "RECOVERY"
+          ]
+        },
+        "scope": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["layers", "modules", "environments", "keywords"],
+          "properties": {
+            "layers": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "enum": [
+                  "DEVICE_MANIFEST",
+                  "DEVICE_CONTRACT",
+                  "FIRMWARE",
+                  "CLOUD_MODEL",
+                  "GATEWAY",
+                  "AGENT",
+                  "HARMONY",
+                  "TEST",
+                  "DOCUMENTATION"
+                ]
+              }
+            },
+            "modules": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "type": "string", "minLength": 1 }
+            },
+            "environments": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": { "type": "string", "minLength": 1 }
+            },
+            "keywords": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "type": "string", "minLength": 1 }
+            }
+          }
+        },
+        "problem": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["symptoms", "context"],
+          "properties": {
+            "symptoms": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "type": "string", "minLength": 1 }
+            },
+            "context": { "type": "string", "minLength": 1 }
+          }
+        },
+        "root_cause": { "type": ["string", "null"], "minLength": 1 },
+        "resolution": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["actions", "stop_conditions"],
+          "properties": {
+            "actions": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "type": "string", "minLength": 1 }
+            },
+            "stop_conditions": {
+              "type": "array",
+              "items": { "type": "string", "minLength": 1 }
+            }
+          }
+        },
+        "applicability": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["when", "not_when"],
+          "properties": {
+            "when": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "type": "string", "minLength": 1 }
+            },
+            "not_when": {
+              "type": "array",
+              "items": { "type": "string", "minLength": 1 }
+            }
+          }
+        },
+        "evidence": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/evidence" }
+        },
+        "limitations": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "supersedes": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/memoryId" }
+        },
+        "superseded_by": {
+          "oneOf": [
+            { "type": "null" },
+            { "$ref": "#/$defs/memoryId" }
+          ]
+        },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "status": { "const": "ACTIVE" } }, "required": ["status"] },
+          "then": {
+            "properties": {
+              "root_cause": { "type": "string", "minLength": 1 },
+              "evidence": {
+                "contains": {
+                  "properties": {
+                    "level": { "enum": ["E1", "E2", "E3", "E4", "E5"] },
+                    "result": { "enum": ["PASS", "OBSERVED"] }
+                  },
+                  "required": ["level", "result"]
+                },
+                "minContains": 1
+              },
+              "superseded_by": { "type": "null" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "status": { "const": "SUPERSEDED" } }, "required": ["status"] },
+          "then": { "properties": { "superseded_by": { "$ref": "#/$defs/memoryId" } } },
+          "else": { "properties": { "superseded_by": { "type": "null" } } }
+        }
+      ]
+    }
+  }
+}

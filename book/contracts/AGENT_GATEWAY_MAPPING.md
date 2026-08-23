@@ -48,6 +48,14 @@ MQTT Topic、Authorization Header 或 JSON。上述传输细节全部封装在
 
 特别说明：
 
+- `--real-command` 在进入 Planner 前必须先调用 `GET /health`；只有
+  `ok=true` 且 `gateway.control_owner="agent"` 时才允许发送任何命令 POST；
+  字段缺失、非法值、`presence_policy`、非 200 或传输异常都必须拒绝且不发送 POST；
+- 客户端预检不构成最终授权。正式 Gateway 必须在每个 `POST /v1/commands`
+  的变更边界重新读取运行时 `control_owner`；非 `agent` 时在读取请求体、进入
+  command admission 或调用 executor 前返回 HTTP 409，并以 `Connection: close`
+  结束该连接；
+- 该准入门只限制命令路径，`getState()` 与 `subscribeEvents()` 的只读使用不受影响；
 - `getState()` 是 Agent 侧包装名，Gateway 的现有正式 URL
   `/v1/devices/{device_id}/state` **不会改名**；
 - Tool 层的 `request_id?` 只是调用语义上的可选参数；进入 Adapter 前必须生成具体、
@@ -152,6 +160,29 @@ adapter.unsubscribeEvents(deviceId)
 - SSE 不承诺事件永久保存或断线补发，Agent 不应依赖 `Last-Event-ID` 恢复事实。
 
 ## 5. HTTP 请求示例
+
+### 5.0 命令控制权准入
+
+```http
+GET /health HTTP/1.1
+Host: 127.0.0.1:8787
+Authorization: Bearer <token>
+```
+
+命令路径只接受以下必要字段成立的响应；Gateway 可以同时返回其他运行状态：
+
+```json
+{
+  "ok": true,
+  "gateway": {
+    "control_owner": "agent"
+  }
+}
+```
+
+此检查必须发生在 Planner/Tool 可能发送第一条命令之前。它不是设备状态读取，不能用
+`DeviceSnapshot.gateway.availability` 代替。Gateway 随后仍会对每条命令 POST 执行同一
+控制权判定，以消除预检与执行之间的竞态和旁路客户端风险。
 
 ### 5.1 获取状态
 
@@ -292,7 +323,8 @@ Tool.set_light(device_id, power, request_id?)
 2. 关闭旧响应流并清除 Agent 本地订阅句柄；
 3. 使用有上限的退避重新调用 `subscribeEvents`；
 4. 连接恢复后立即调用 `getState(deviceId)`；
-5. 只有新快照为 `ONLINE` 时，才恢复依赖传感器事实的规划。
+5. `getState` 校准失败时不交付该连接上的事件，继续有界退避重连；
+6. 只有新快照为 `ONLINE` 时，才恢复依赖传感器事实的规划。
 
 不要假定断线期间的事件会补发。事件丢失不影响恢复原则，因为当前事实来自
 `getState()`，而不是事件历史。
@@ -315,6 +347,10 @@ Tool.set_light(device_id, power, request_id?)
 ### 8.4 UNKNOWN
 
 - `UNKNOWN / RESULT_TIMEOUT` 表示结果无法确认，不等于 SUCCESS，也不等于 FAILED；
+- POST 已尝试发送后的传输异常、HTTP 5xx、非法响应或响应 `request_id` 错配，
+  均按 `UNKNOWN / RESULT_TIMEOUT` 保守映射；
+- `POST /v1/commands` 返回 HTTP 409 且声明非 `agent` 控制权时，表示服务端已在
+  executor 前明确拒绝；按路由失败处理，不得重解释为设备命令已执行；
 - 保留原 `requestId`，不要盲目用新 ID 重复动作；
 - 调用 `getState()` 检查 `reported` 当前事实，并等待后续真实事件/状态；
 - 若仍无法确认，把不确定性显式返回给上层，不得编造执行结果。
@@ -324,6 +360,8 @@ Tool.set_light(device_id, power, request_id?)
 `RealGatewayAdapter` 负责：
 
 - base URL、URL 编码、Bearer Header、HTTP 状态码与 JSON 解析；
+- 命令执行前通过 `/health` 强制确认 `gateway.control_owner=agent`；
+- 依赖正式 Gateway 在命令 POST 边界再次执行控制权栅栏；
 - 冻结模型的序列化/反序列化；
 - request/response 与 `ToolExecutionResult` 的对应；
 - SSE 读取、心跳过滤、断线重连和主动关闭；

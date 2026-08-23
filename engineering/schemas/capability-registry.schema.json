@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "capability-registry.schema.json",
+  "title": "Capability Registry",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "capabilities"],
+  "properties": {
+    "schema_version": { "const": "1.1" },
+    "capabilities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["capability_id", "provider", "kind", "lifecycle", "inputs", "outputs", "source_manifest", "verification"],
+        "properties": {
+          "capability_id": { "type": "string", "minLength": 1 },
+          "provider": { "type": ["string", "null"], "minLength": 1 },
+          "kind": { "enum": ["SENSING", "ACTUATION", "RUNTIME", "TELEMETRY", "AGENT", "UI", "RECOVERY"] },
+          "lifecycle": { "enum": ["CURRENT", "TARGET", "ABSENT", "DEPRECATED"] },
+          "inputs": { "type": "object" },
+          "outputs": { "type": "object" },
+          "source_manifest": { "type": ["string", "null"] },
+          "contract_path": { "type": ["string", "null"] },
+          "related_command": { "type": ["string", "null"] },
+          "related_tool": { "type": ["string", "null"] },
+          "preconditions": { "type": "array", "items": { "type": "string" } },
+          "verification": { "$ref": "#/$defs/verification" }
+        },
+        "allOf": [
+          {
+            "if": { "properties": { "lifecycle": { "const": "ABSENT" } }, "required": ["lifecycle"] },
+            "then": {
+              "properties": {
+                "provider": { "type": "null" },
+                "source_manifest": { "type": "null" },
+                "verification": { "properties": { "claim": { "const": "ABSENCE" } } }
+              }
+            }
+          },
+          {
+            "if": { "properties": { "lifecycle": { "const": "CURRENT" } }, "required": ["lifecycle"] },
+            "then": {
+              "properties": {
+                "provider": { "type": "string", "minLength": 1 },
+                "verification": { "properties": { "claim": { "const": "PRESENCE" } } }
+              }
+            }
+          },
+          {
+            "if": { "properties": { "lifecycle": { "const": "TARGET" } }, "required": ["lifecycle"] },
+            "then": {
+              "properties": {
+                "verification": { "properties": { "claim": { "const": "TARGET_DESIGN" } } }
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "verification": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["claim", "status", "scope", "evidence_level", "sources"],
+      "properties": {
+        "claim": { "enum": ["PRESENCE", "ABSENCE", "TARGET_DESIGN"] },
+        "status": { "enum": ["VERIFIED", "PARTIAL", "UNKNOWN"] },
+        "scope": { "enum": ["REPO", "SOFTWARE", "BUILD", "FLASH", "DEVICE", "CLOUD", "GATEWAY", "END_TO_END"] },
+        "evidence_level": { "enum": ["E0", "E1", "E2", "E3", "E4", "E5"] },
+        "sources": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "note": { "type": "string" }
+      }
+    }
+  }
+}

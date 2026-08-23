@@ -2,7 +2,7 @@
 //
 // 职责：设备上报 motion_changed（且 is_bright=false）时，提议 set_light(ON)；
 // 经 /autonomy/confirm 授权后执行。这是**最小闭环的临时决策者**，不是 Agent 自治
-// （DESIGN.md §2.1）：页面来源标注 gateway_local_rule，证据等级不超过 E2（模拟）。
+// （DESIGN.md §2.1）：页面来源标注 gateway_local_rule；模拟证据等级仅为 E1。
 //
 // 语义：
 //   - 仅在设备 REMOTE 模式下提议（AUTO 模式设备本地规则权威，Gateway 不越权）；

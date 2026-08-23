@@ -10,7 +10,7 @@
 //   → GatewayHttpServer（北向 REST + WS）
 //
 // 真实 IoTDA 源（internal/iotda_source.js）为后续任务；当前默认模拟源，
-// 保证无硬件/无云端环境下最小闭环可复现（证据等级 E1/E2，非实体闭环）。
+// 保证无硬件/无云端环境下最小闭环可复现（证据等级仅 E1，非实体闭环）。
 
 'use strict'
 

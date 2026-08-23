@@ -9,7 +9,7 @@
 //      → 页面 POST /autonomy/confirm 授权 → 命令执行 → 回读确认；
 //   5. 与 harmony/index.ets 冻结的字段逐项比对（parseToolResult / parsePush / applySnapshot 语义）。
 //
-// 证据边界：模拟源软件层验证（E1/E2），非实体闭环（AGENTS.md 规则 2）。
+// 证据边界：模拟源软件层验证（仅 E1），非实体闭环（AGENTS.md 规则 2）。
 // 运行：node gateway/tests/integration.test.js （独立脚本，非 node --test，避免 spawn EPERM）
 
 'use strict'
@@ -24,9 +24,12 @@ const { GatewayHttpServer } = require('../internal/http_server')
 const DEVICE_ID = 'room_node_01'
 const PORT = 18081
 const BASE = `http://127.0.0.1:${PORT}`
+const EXPECTED_CHECKS = 21
 let failures = 0
+let checks = 0
 
 function check(ok, name, detail) {
+  checks += 1
   if (ok) {
     console.log(`[PASS] ${name}`)
   } else {
@@ -86,6 +89,30 @@ function openWs(path) {
   })
 }
 
+async function stopIntegrationServer(server, ws) {
+  const clientClosed = new Promise((resolve) => {
+    if (ws.readyState === WebSocket.CLOSED) {
+      resolve()
+      return
+    }
+    ws.addEventListener('close', resolve, { once: true })
+  })
+
+  try { ws.close() } catch (e) { /* cleanup continues below */ }
+
+  // The reference server implements only outbound WS text frames; it does not
+  // complete the RFC6455 close handshake. Destroy the test-owned upgraded
+  // sockets so server.close() can deterministically invoke its callback.
+  for (const socket of server.wsClients) {
+    try { socket.destroy() } catch (e) { /* cleanup continues below */ }
+  }
+
+  await Promise.race([
+    Promise.all([server.stop(), clientClosed]),
+    sleep(2000).then(() => { throw new Error('integration server did not stop within 2 seconds') })
+  ])
+}
+
 async function main() {
   // ------------------------------------------------------------------
   // 组装 Gateway（与 gateway.js 相同的组装逻辑，进程内）
@@ -142,7 +169,7 @@ async function main() {
 
   const addr = await server.start(PORT)
   source.start()
-  console.log(`[integration] gateway up at ${BASE}:${addr.port} (simulated source)`)
+  console.log(`[integration] gateway up at ${BASE} (simulated source, port=${addr.port})`)
 
   // ------------------------------------------------------------------
   // 1. 页面初始轮询：GET /snapshot
@@ -265,13 +292,18 @@ async function main() {
   // ------------------------------------------------------------------
   // 清理
   // ------------------------------------------------------------------
-  ws.close()
   source.stop()
-  await server.stop()
+  await stopIntegrationServer(server, ws)
 
   console.log('----')
+  if (checks !== EXPECTED_CHECKS) {
+    failures += 1
+    console.log(`[FAIL] terminal check count: expected ${EXPECTED_CHECKS}, got ${checks}`)
+  } else {
+    console.log(`[INFO] terminal check count=${checks}`)
+  }
   if (failures === 0) {
-    console.log('ALL INTEGRATION CHECKS PASSED (0 failures)')
+    console.log(`ALL INTEGRATION CHECKS PASSED (${checks}/${EXPECTED_CHECKS}, 0 failures)`)
     process.exit(0)
   }
   console.log(`${failures} INTEGRATION CHECK(S) FAILED`)

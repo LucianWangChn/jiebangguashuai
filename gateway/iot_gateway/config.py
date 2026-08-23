@@ -9,6 +9,17 @@ from typing import Any
 from urllib.parse import urlparse
 
 
+CONTROL_OWNERS = ("presence_policy", "agent")
+
+
+def validate_control_owner(value: str) -> str:
+    control_owner = str(value).strip()
+    if control_owner not in CONTROL_OWNERS:
+        allowed = ", ".join(CONTROL_OWNERS)
+        raise ValueError(f"invalid control_owner: {control_owner!r}; expected one of: {allowed}")
+    return control_owner
+
+
 def _env(*names: str, default: str = "") -> str:
     for name in names:
         value = os.getenv(name, "").strip()
@@ -43,6 +54,10 @@ class GatewayConfig:
     command_timeout_seconds: float = 10.0
     shadow_timeout_seconds: float = 8.0
     stale_after_seconds: float = 15.0
+    control_owner: str = "presence_policy"
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "control_owner", validate_control_owner(self.control_owner))
 
     @classmethod
     def from_sources(cls, path: str | Path | None = None) -> "GatewayConfig":
@@ -104,6 +119,10 @@ class GatewayConfig:
             command_timeout_seconds=float(runtime.get("command_timeout_seconds", 10)),
             shadow_timeout_seconds=float(runtime.get("shadow_timeout_seconds", 8)),
             stale_after_seconds=float(runtime.get("stale_after_seconds", 15)),
+            control_owner=_env(
+                "GATEWAY_CONTROL_OWNER",
+                default=str(runtime.get("control_owner", "presence_policy")),
+            ),
         )
 
     def require_cloud_api(self) -> None:

@@ -58,7 +58,13 @@ enum CmdPlan {
     /// 设备明确离线：Tool 层快速失败（请求方 request_id）。
     | Offline(String)
     /// 设备响应：结果 + 响应应经过的网络延迟(ms) + 待投递消息。
-    | Respond(ToolExecutionResult, Int64, ArrayList<AdapterMessage>)
+    | Respond(ToolExecutionResult, Int64, ArrayList<MockPush>)
+}
+
+/// Mock 固件内部推送。DeviceState 仅刷新可用性模拟，不暴露给 Agent。
+enum MockPush {
+    | State(DeviceState)
+    | Event(DeviceEvent)
 }
 
 /// 单台模拟设备：WS63 固件 + PIR + 光敏 + RGB 灯。
@@ -81,7 +87,7 @@ public class MockDevice {
     private var bootInstant: MonoTime
     private var lastStateAt: MonoTime
     private var subscribed: Bool = false
-    private var callback: Option<(AdapterMessage) -> Unit> = None
+    private var callback: Option<(DeviceEvent) -> Unit> = None
     private var running: Bool = true
     private let mutex: Mutex
     private var ledger: ArrayList<LedgerEntry> = ArrayList<LedgerEntry>()
@@ -153,14 +159,14 @@ public class MockDevice {
     // 订阅
     // ------------------------------------------------------------------
 
-    /// 订阅推送；订阅成功立即推送一次当前状态（使 lastStateAt 变新）。
-    public func subscribeEvents(callback: (AdapterMessage) -> Unit): Unit {
-        var msgs = ArrayList<AdapterMessage>()
+    /// 订阅事件；订阅成功时仍在内部刷新一次状态时间，但不向 Agent 暴露状态心跳。
+    public func subscribeEvents(callback: (DeviceEvent) -> Unit): Unit {
+        var msgs = ArrayList<MockPush>()
         mutex.lock()
         try {
             this.callback = Some(callback)
             subscribed = true
-            msgs.add(AdapterMessage.State(pushState()))
+            msgs.add(MockPush.State(pushState()))
         } finally {
             mutex.unlock()
         }
@@ -183,7 +189,7 @@ public class MockDevice {
 
     /// 模拟 PIR 触发变化；AUTO 模式下立即按规则重算灯。
     public func simulateMotionDetected(v: Bool): Unit {
-        var msgs = ArrayList<AdapterMessage>()
+        var msgs = ArrayList<MockPush>()
         mutex.lock()
         try {
             if (v == motion) {
@@ -191,12 +197,12 @@ public class MockDevice {
             }
             let from = motion
             motion = v
-            msgs.add(AdapterMessage.Event(DeviceEvent.MotionChanged(MotionChangedEvent(
+            msgs.add(MockPush.Event(DeviceEvent.MotionChanged(MotionChangedEvent(
                 device_id, boot_id, nextSeq(), uptimeMs(), BoolChange(from, v)))))
             if (mode == ControlMode.AUTO) {
                 applyAutoRule(msgs)
             }
-            msgs.add(AdapterMessage.State(pushState()))
+            msgs.add(MockPush.State(pushState()))
         } finally {
             mutex.unlock()
         }
@@ -205,7 +211,7 @@ public class MockDevice {
 
     /// 模拟光敏明暗变化；AUTO 模式下立即按规则重算灯。
     public func simulateBrightness(v: Bool): Unit {
-        var msgs = ArrayList<AdapterMessage>()
+        var msgs = ArrayList<MockPush>()
         mutex.lock()
         try {
             if (v == bright) {
@@ -213,12 +219,12 @@ public class MockDevice {
             }
             let from = bright
             bright = v
-            msgs.add(AdapterMessage.Event(DeviceEvent.BrightnessChanged(BrightnessChangedEvent(
+            msgs.add(MockPush.Event(DeviceEvent.BrightnessChanged(BrightnessChangedEvent(
                 device_id, boot_id, nextSeq(), uptimeMs(), BoolChange(from, v)))))
             if (mode == ControlMode.AUTO) {
                 applyAutoRule(msgs)
             }
-            msgs.add(AdapterMessage.State(pushState()))
+            msgs.add(MockPush.State(pushState()))
         } finally {
             mutex.unlock()
         }
@@ -228,7 +234,7 @@ public class MockDevice {
     /// 模拟设备重启：boot_id 变化、seq 归零、模式回 AUTO、灯按 AUTO 规则初始化、
     /// 幂等台账清空、网络延迟复位；传感器保持当前模拟的物理输入。
     public func simulateDeviceReboot(): Unit {
-        var msgs = ArrayList<AdapterMessage>()
+        var msgs = ArrayList<MockPush>()
         mutex.lock()
         try {
             bootCount += 1
@@ -240,7 +246,7 @@ public class MockDevice {
             ledger = ArrayList<LedgerEntry>()
             networkDelayMs = 0
             lastStateAt = MonoTime.now()
-            msgs.add(AdapterMessage.State(pushState()))
+            msgs.add(MockPush.State(pushState()))
         } finally {
             mutex.unlock()
         }
@@ -269,11 +275,11 @@ public class MockDevice {
 
     /// 模拟设备恢复连接：立即推送一次新鲜状态。
     public func simulateOnline(): Unit {
-        var msgs = ArrayList<AdapterMessage>()
+        var msgs = ArrayList<MockPush>()
         mutex.lock()
         try {
             online = true
-            msgs.add(AdapterMessage.State(pushState()))
+            msgs.add(MockPush.State(pushState()))
         } finally {
             mutex.unlock()
         }
@@ -289,7 +295,7 @@ public class MockDevice {
     private func autoLoopRun(): Unit {
         while (running) {
             sleep(AUTO_PERIOD_MS * Duration.millisecond)
-            var msgs = ArrayList<AdapterMessage>()
+            var msgs = ArrayList<MockPush>()
             mutex.lock()
             try {
                 if (mode == ControlMode.AUTO) {
@@ -306,11 +312,11 @@ public class MockDevice {
     private func heartbeatRun(): Unit {
         while (running) {
             sleep(HEARTBEAT_PERIOD_MS * Duration.millisecond)
-            var msgs = ArrayList<AdapterMessage>()
+            var msgs = ArrayList<MockPush>()
             mutex.lock()
             try {
                 if (online) {
-                    msgs.add(AdapterMessage.State(pushState()))
+                    msgs.add(MockPush.State(pushState()))
                 }
             } finally {
                 mutex.unlock()
@@ -338,7 +344,7 @@ public class MockDevice {
             return CmdPlan.Offline(requestId)
         }
 
-        var msgs = ArrayList<AdapterMessage>()
+        var msgs = ArrayList<MockPush>()
         var actual: ToolExecutionResult
         if (mode == ControlMode.AUTO) {
             // 行为 2：AUTO 模式下 set_light → FAILED / MODE_CONFLICT（不执行、无事件）
@@ -349,10 +355,10 @@ public class MockDevice {
             if (!(power == this.power)) {
                 let from = this.power
                 this.power = power
-                msgs.add(AdapterMessage.Event(DeviceEvent.LightReportedChanged(LightReportedChangedEvent(
+                msgs.add(MockPush.Event(DeviceEvent.LightReportedChanged(LightReportedChangedEvent(
                     device_id, boot_id, nextSeq(), uptimeMs(),
                     Some(CausedBy.Request(requestId)), PowerChange(from, power)))))
-                msgs.add(AdapterMessage.State(pushState()))
+                msgs.add(MockPush.State(pushState()))
             }
             actual = MockDevice.successLightResult(requestId, power)
         }
@@ -383,7 +389,7 @@ public class MockDevice {
             return CmdPlan.Offline(requestId)
         }
 
-        var msgs = ArrayList<AdapterMessage>()
+        var msgs = ArrayList<MockPush>()
         var actual: ToolExecutionResult
         if (mode == this.mode) {
             // 目标模式与当前一致：成功但无变化、无事件
@@ -391,7 +397,7 @@ public class MockDevice {
         } else {
             let from = this.mode
             this.mode = mode
-            msgs.add(AdapterMessage.Event(DeviceEvent.ControlModeChanged(ControlModeChangedEvent(
+            msgs.add(MockPush.Event(DeviceEvent.ControlModeChanged(ControlModeChangedEvent(
                 device_id, boot_id, nextSeq(), uptimeMs(),
                 Some(CausedBy.Request(requestId)), ControlModeChange(from, mode)))))
             if (mode == ControlMode.AUTO) {
@@ -399,7 +405,7 @@ public class MockDevice {
                 applyAutoRule(msgs)
             }
             // AUTO→REMOTE：保留当时的 reported.power（不重算）
-            msgs.add(AdapterMessage.State(pushState()))
+            msgs.add(MockPush.State(pushState()))
             actual = MockDevice.successModeResult(requestId, mode)
         }
 
@@ -437,15 +443,15 @@ public class MockDevice {
     // ------------------------------------------------------------------
 
     /// 锁内调用：按 AUTO 规则重算灯；若变化则生成事件并推送状态。
-    private func applyAutoRule(msgs: ArrayList<AdapterMessage>) {
+    private func applyAutoRule(msgs: ArrayList<MockPush>) {
         let target = if (motion && !bright) { Power.ON } else { Power.OFF }
         if (!(target == power)) {
             let from = power
             power = target
-            msgs.add(AdapterMessage.Event(DeviceEvent.LightReportedChanged(LightReportedChangedEvent(
+            msgs.add(MockPush.Event(DeviceEvent.LightReportedChanged(LightReportedChangedEvent(
                 device_id, boot_id, nextSeq(), uptimeMs(),
                 Some(CausedBy.LocalAuto), PowerChange(from, target)))))
-            msgs.add(AdapterMessage.State(pushState()))
+            msgs.add(MockPush.State(pushState()))
         }
     }
 
@@ -490,14 +496,17 @@ public class MockDevice {
     }
 
     /// 锁外调用：按订阅与在线状态投递消息。回调绝不在锁内执行（防止重入死锁）。
-    private func deliverAll(msgs: ArrayList<AdapterMessage>) {
+    private func deliverAll(msgs: ArrayList<MockPush>) {
         if (msgs.size == 0 || !subscribed || !online) {
             return
         }
         match (callback) {
             case Some(cb) =>
                 for (m in msgs) {
-                    cb(m)
+                    match (m) {
+                        case MockPush.Event(event) => cb(event)
+                        case MockPush.State(_) => ()
+                    }
                 }
             case None => ()
         }
@@ -582,7 +591,7 @@ public class MockDeviceAdapter <: DeviceAdapter {
             "unknown device '${deviceId}'")
     }
 
-    public func subscribeEvents(deviceId: String, callback: (AdapterMessage) -> Unit): Unit {
+    public func subscribeEvents(deviceId: String, callback: (DeviceEvent) -> Unit): Unit {
         ensureKnown(deviceId)
         device.subscribeEvents(callback)
     }

@@ -1,0 +1,91 @@
+schema_version: "1.1"
+task_id: create-device-template
+type: CREATE_DEVICE
+classification:
+  status: PENDING
+  registry_manifest_state: UNKNOWN
+  registry_manifest_path: null
+  draft_manifest_path: null
+  evidence: []
+  rationale: 实例化任务时必须先检查 engineering/registry/devices，Capability ABSENT 或示例草案不能代表活动设备存在
+goal: 描述要加入系统的新物理设备及目标能力
+target_device: new_device_id
+requested_capabilities:
+  - capability.placeholder
+execution_mode: PLAN_ONLY
+repository_baseline:
+  status: UNKNOWN
+  branch: null
+  commit: null
+  dirty: null
+  dirty_paths: []
+  scope_overlap: []
+  captured_at: null
+  source: 实例化任务前运行 git branch --show-current、git rev-parse HEAD 与 git status --short
+source_consistency: []
+constraints:
+  - 未经审批不得执行云端写操作或烧录
+  - 不能猜测任何硬件组件、接口或总线、地址、引脚、云设备 ID 或凭据
+known_facts: []
+missing_information: []
+topology_decision:
+  status: UNKNOWN
+  selected: null
+  candidates:
+    - DIRECT_IOTDA
+    - SLE_BRIDGE
+    - LOCAL_ONLY
+  nodes:
+    - logical_device_id: new_device_id
+      role: UNKNOWN
+      change_kind: CREATE_DEVICE
+      manifest_path: null
+  links: []
+  source: 实例化任务时根据实体、现行源码和架构约束判断
+  note: 拓扑未决前不得把候选 SDK 示例当作实体实现
+cloud_model_plan:
+  status: UNKNOWN
+  strategy: null
+  products: []
+  exact_apply:
+    mode: UNKNOWN
+    affected_devices: []
+    model_manifest: null
+    compatibility_status: UNKNOWN
+    evidence: []
+  source: 实例化任务时读取现有产品、服务和 exact-model Manifest
+  note: 复用已有产品前必须证明对该产品全部设备兼容
+impact:
+  - layer: DEVICE_MANIFEST
+    level: CHANGE
+    reason: 新设备必须创建 Manifest
+  - layer: DEVICE_CONTRACT
+    level: UNKNOWN
+    reason: 需判断现有契约能否表达目标能力
+  - layer: FIRMWARE
+    level: CHANGE
+    reason: 新设备需要固件实现或配置
+  - layer: CLOUD_MODEL
+    level: UNKNOWN
+    reason: 需判断是否创建或扩展 IoTDA 模型
+  - layer: GATEWAY
+    level: UNKNOWN
+    reason: 需审计路由和多设备假设
+  - layer: AGENT
+    level: UNKNOWN
+    reason: 需判断是否增加 Capability 与 Tool
+  - layer: HARMONY
+    level: REVIEW
+    reason: 需判断是否展示新能力
+  - layer: TEST
+    level: CHANGE
+    reason: 必须增加分层验证
+  - layer: DOCUMENTATION
+    level: CHANGE
+    reason: 必须更新 Registry 和当前事实
+plan: []
+approval_required:
+  - R0_READ_ONLY
+verification_plan: []
+acceptance_matrix: []
+status: DRAFT

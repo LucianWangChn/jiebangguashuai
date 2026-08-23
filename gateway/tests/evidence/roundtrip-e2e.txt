@@ -33,4 +33,4 @@ ALL GATEWAY TESTS PASSED (0 failures)
 [ws] connect -> command -> received light_reported_changed   (契约 §7.3 推送)
 === 3) WS push probe ===
 WS_OPEN + WS_MSG light_reported_changed + CMD_RESP SUCCESS
-证据边界：全部为模拟源软件层验证（E1/E2），非实体闭环（AGENTS.md 规则 2）。
+证据边界：全部为模拟源软件层验证（仅 E1），非实体闭环（AGENTS.md 规则 2）。

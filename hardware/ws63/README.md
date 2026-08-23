@@ -127,7 +127,7 @@ pwsh -File .\hardware\ws63\workflow.ps1 -Action VerifyCloud `
 
 `presence` 不得在 Agent 层解释为持续占用；Agent/Gateway 应读取 messages/up 中的 `motion_detected`。Gateway 和 Agent 不属于本模块。
 
-现有 IoTDA 产品模型把 `smarthome.set_light` 定义为 `brightness:int`，而冻结的 Device Contract 使用 `power:ON/OFF`。当前实板闭环使用不带 `service_id` 的 custom command；后续 Gateway 必须显式完成字段映射，Agent 仍以 Device Contract 为准。
+现行 IoTDA `smarthome` 服务已与 Device Contract 对齐：`set_light { power: "ON" | "OFF" }`、`set_control_mode { mode: "AUTO" | "REMOTE" }`，Gateway 使用 v5 标准命令并通过设备 ACK 与影子回读确认结果。设备影子偶尔仍会返回历史缓存的 `brightness`，该键已不属于现行物模型，也不参与控制。
 
 ## 网络传输与凭据边界
 

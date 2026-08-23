@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "interface-catalog.schema.json",
+  "title": "Interface Catalog",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "interfaces", "constraints", "fact_conflicts"],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "interfaces": { "type": "array", "items": { "$ref": "#/$defs/entry" } },
+    "constraints": { "type": "array", "items": { "$ref": "#/$defs/constraint" } },
+    "fact_conflicts": { "type": "array", "items": { "$ref": "#/$defs/conflict" } }
+  },
+  "$defs": {
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "owner", "status", "facts", "sources"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "owner": { "type": "string", "minLength": 1 },
+        "status": { "enum": ["VERIFIED", "PARTIAL", "UNKNOWN", "CONFLICT"] },
+        "facts": { "type": "object" },
+        "sources": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "note": { "type": "string" }
+      }
+    },
+    "constraint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "layer", "status", "detail", "evidence"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "layer": { "type": "string", "minLength": 1 },
+        "status": { "enum": ["VERIFIED", "PARTIAL", "UNKNOWN"] },
+        "detail": { "type": "string", "minLength": 1 },
+        "evidence": { "type": "string", "minLength": 1 }
+      }
+    },
+    "conflict": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "severity", "detail", "resolution"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "severity": { "enum": ["BLOCKING", "HIGH", "MEDIUM", "LOW"] },
+        "detail": { "type": "string", "minLength": 1 },
+        "resolution": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

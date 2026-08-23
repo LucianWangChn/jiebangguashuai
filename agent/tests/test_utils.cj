@@ -200,13 +200,10 @@ public class TestEventCapture {
 
     public init() {}
 
-    public func record(msg: AdapterMessage): Unit {
+    public func record(event: DeviceEvent): Unit {
         mutex.lock()
         try {
-            match (msg) {
-                case AdapterMessage.Event(ev) => events.add(ev)
-                case AdapterMessage.State(_) => ()
-            }
+            events.add(event)
         } finally {
             mutex.unlock()
         }
@@ -261,7 +258,7 @@ public class StaleSnapshotAdapter <: DeviceAdapter {
         return inner.setControlMode(deviceId, mode, requestId)
     }
 
-    public func subscribeEvents(deviceId: String, callback: (AdapterMessage) -> Unit): Unit {
+    public func subscribeEvents(deviceId: String, callback: (DeviceEvent) -> Unit): Unit {
         inner.subscribeEvents(deviceId, callback)
     }
 

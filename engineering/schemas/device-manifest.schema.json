@@ -1,0 +1,248 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "device-manifest.schema.json",
+  "title": "Physical Device Manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "kind", "identity", "hardware", "firmware", "protocol", "topology", "cloud", "agent", "verification", "status"],
+  "properties": {
+    "schema_version": { "const": "1.1" },
+    "kind": { "const": "device_manifest" },
+    "identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["logical_device_id", "asset_id", "binding_status", "device_type", "board_family", "board_model", "hardware_revision"],
+      "properties": {
+        "logical_device_id": { "$ref": "#/$defs/knownString" },
+        "asset_id": { "$ref": "#/$defs/knownString" },
+        "binding_status": { "enum": ["BOUND", "UNBOUND", "UNKNOWN"] },
+        "device_type": { "type": "string", "minLength": 1 },
+        "board_family": { "$ref": "#/$defs/knownString" },
+        "board_model": { "$ref": "#/$defs/knownString" },
+        "hardware_revision": { "$ref": "#/$defs/knownString" }
+      }
+    },
+    "hardware": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sensors", "actuators", "displays", "buses", "pins", "physical_assumptions"],
+      "properties": {
+        "sensors": { "type": "array", "items": { "$ref": "#/$defs/component" } },
+        "actuators": { "type": "array", "items": { "$ref": "#/$defs/component" } },
+        "displays": { "type": "array", "items": { "$ref": "#/$defs/component" } },
+        "buses": { "type": "array", "items": { "$ref": "#/$defs/interfaceFact" } },
+        "pins": { "type": "array", "items": { "$ref": "#/$defs/interfaceFact" } },
+        "physical_assumptions": { "type": "array", "items": { "$ref": "#/$defs/assumption" } }
+      }
+    },
+    "firmware": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_root", "entry", "build_profile", "public_workflow", "expected_boot_marker", "version", "last_verified_artifact"],
+      "properties": {
+        "source_root": { "$ref": "#/$defs/knownString" },
+        "entry": { "$ref": "#/$defs/knownString" },
+        "build_profile": { "$ref": "#/$defs/knownString" },
+        "public_workflow": { "$ref": "#/$defs/knownString" },
+        "expected_boot_marker": { "$ref": "#/$defs/knownString" },
+        "version": { "$ref": "#/$defs/knownString" },
+        "last_verified_artifact": { "type": ["object", "null"] }
+      }
+    },
+    "protocol": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract_version", "state_fields", "events", "commands"],
+      "properties": {
+        "contract_version": { "$ref": "#/$defs/knownString" },
+        "state_fields": { "type": "array", "uniqueItems": true, "items": { "type": "string" } },
+        "events": { "type": "array", "uniqueItems": true, "items": { "type": "string" } },
+        "commands": { "type": "array", "uniqueItems": true, "items": { "type": "string" } }
+      }
+    },
+    "topology": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "role", "links"],
+      "properties": {
+        "mode": { "$ref": "#/$defs/knownTopologyMode" },
+        "role": { "$ref": "#/$defs/knownTopologyRole" },
+        "links": { "type": "array", "items": { "$ref": "#/$defs/topologyLink" } }
+      }
+    },
+    "cloud": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["representation", "bridge_logical_device_id", "provider", "product_ref", "cloud_device_id", "services", "exact_model", "logical_mapping", "credential_source"],
+      "properties": {
+        "representation": { "$ref": "#/$defs/knownCloudRepresentation" },
+        "bridge_logical_device_id": { "$ref": "#/$defs/knownString" },
+        "provider": { "$ref": "#/$defs/knownString" },
+        "product_ref": { "$ref": "#/$defs/knownString" },
+        "cloud_device_id": { "$ref": "#/$defs/knownString" },
+        "services": { "type": "array", "items": { "$ref": "#/$defs/cloudService" } },
+        "exact_model": { "$ref": "#/$defs/exactModel" },
+        "logical_mapping": { "type": "object" },
+        "credential_source": { "enum": ["EXTERNAL_INJECTION", "NOT_REQUIRED"] }
+      }
+    },
+    "agent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["exposed_capabilities", "tools_required", "adapter"],
+      "properties": {
+        "exposed_capabilities": { "type": "array", "uniqueItems": true, "items": { "type": "string" } },
+        "tools_required": { "type": "array", "uniqueItems": true, "items": { "type": "string" } },
+        "adapter": { "type": "string", "minLength": 1 }
+      }
+    },
+    "verification": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["stimuli", "observable_results", "evidence"],
+      "properties": {
+        "stimuli": { "type": "array", "items": { "type": "string" } },
+        "observable_results": { "type": "array", "items": { "type": "string" } },
+        "evidence": { "type": "array", "items": { "$ref": "#/$defs/evidence" } }
+      }
+    },
+    "status": { "enum": ["VERIFIED", "PARTIAL", "UNKNOWN"] }
+  },
+  "$defs": {
+    "knownValue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "status", "source"],
+      "properties": {
+        "value": { "type": ["string", "number", "boolean", "null"] },
+        "status": { "enum": ["VERIFIED", "PARTIAL", "UNKNOWN", "NOT_APPLICABLE"] },
+        "source": { "type": "string", "minLength": 1 },
+        "note": { "type": "string" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "status": { "enum": ["UNKNOWN", "NOT_APPLICABLE"] } }, "required": ["status"] },
+          "then": { "properties": { "value": { "type": "null" } } }
+        },
+        {
+          "if": { "properties": { "status": { "enum": ["VERIFIED", "PARTIAL"] } }, "required": ["status"] },
+          "then": { "properties": { "value": { "not": { "type": "null" } } } }
+        }
+      ]
+    },
+    "knownString": {
+      "allOf": [
+        { "$ref": "#/$defs/knownValue" },
+        { "properties": { "value": { "type": ["string", "null"] } } }
+      ]
+    },
+    "knownTopologyMode": {
+      "allOf": [
+        { "$ref": "#/$defs/knownString" },
+        { "properties": { "value": { "enum": ["DIRECT_IOTDA", "SLE_BRIDGE", "LOCAL_ONLY", null] } } }
+      ]
+    },
+    "knownTopologyRole": {
+      "allOf": [
+        { "$ref": "#/$defs/knownString" },
+          { "properties": { "value": { "enum": ["DIRECT_NODE", "SLE_T_NODE", "SLE_G_BRIDGE", null] } } }
+      ]
+    },
+    "knownCloudRepresentation": {
+      "allOf": [
+        { "$ref": "#/$defs/knownString" },
+        { "properties": { "value": { "enum": ["DIRECT_DEVICE", "BRIDGE_AGGREGATED", "BRIDGE_SUBDEVICE", "NONE", null] } } }
+      ]
+    },
+    "component": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "interface", "semantics", "status", "source"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "kind": { "type": "string", "minLength": 1 },
+        "interface": { "type": "string", "minLength": 1 },
+        "semantics": { "type": "string", "minLength": 1 },
+        "status": { "enum": ["VERIFIED", "PARTIAL", "UNKNOWN"] },
+        "source": { "type": "string", "minLength": 1 }
+      }
+    },
+    "interfaceFact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "value", "status", "source"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "value": {},
+        "status": { "enum": ["VERIFIED", "PARTIAL", "UNKNOWN", "NOT_APPLICABLE"] },
+        "source": { "type": "string", "minLength": 1 }
+      }
+    },
+    "assumption": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["description", "status", "source"],
+      "properties": {
+        "description": { "type": "string", "minLength": 1 },
+        "status": { "enum": ["VERIFIED", "PARTIAL", "UNKNOWN", "NOT_APPLICABLE"] },
+        "source": { "type": "string", "minLength": 1 }
+      }
+    },
+    "topologyLink": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["peer_logical_device_id", "relation", "transport", "status", "source"],
+      "properties": {
+        "peer_logical_device_id": { "type": "string", "minLength": 1 },
+        "relation": { "enum": ["SLE_UPLINK_TO", "BRIDGES_FOR", "CLOUD_UPLINK", "LOCAL_PEER"] },
+        "transport": { "enum": ["SLE", "MQTT", "IOTDA", "LOCAL"] },
+        "status": { "enum": ["VERIFIED", "PARTIAL", "UNKNOWN"] },
+        "source": { "type": "string", "minLength": 1 }
+      }
+    },
+    "cloudService": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["service_id", "properties", "commands"],
+      "properties": {
+        "service_id": { "$ref": "#/$defs/knownString" },
+        "properties": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+        "commands": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } }
+      }
+    },
+    "exactModel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["policy", "apply_mode", "manifest_path", "affected_devices", "compatibility_status", "evidence"],
+      "properties": {
+        "policy": {
+          "allOf": [
+            { "$ref": "#/$defs/knownString" },
+            { "properties": { "value": { "enum": ["DEDICATED_PRODUCT", "REUSE_EXISTING_PRODUCT", "BRIDGE_AGGREGATED", "BRIDGE_SUBDEVICE", "NO_CLOUD", null] } } }
+          ]
+        },
+        "apply_mode": {
+          "allOf": [
+            { "$ref": "#/$defs/knownString" },
+            { "properties": { "value": { "enum": ["EXACT_REPLACE", "NONE", null] } } }
+          ]
+        },
+        "manifest_path": { "$ref": "#/$defs/knownString" },
+        "affected_devices": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+        "compatibility_status": { "enum": ["VERIFIED", "PARTIAL", "UNKNOWN", "NOT_APPLICABLE"] },
+        "evidence": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["level", "status", "source"],
+      "properties": {
+        "level": { "enum": ["E0", "E1", "E2", "E3", "E4", "E5"] },
+        "status": { "enum": ["VERIFIED", "PARTIAL", "UNKNOWN"] },
+        "source": { "type": "string", "minLength": 1 },
+        "note": { "type": "string" }
+      }
+    }
+  }
+}

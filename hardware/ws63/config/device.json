@@ -1,7 +1,9 @@
 {
   "schema_version": "1.0",
-  "profile_status": "GATEWAY_PREREQUISITES_MQTT1883_PENDING_BUILD_AND_HIL",
+  "profile_status": "VERIFIED_V0_2_2_GATEWAY_INTEGRATED_ON_DEVICE",
   "device_id": "A01",
+  "asset_id": "A01",
+  "logical_device_id": "room_node_01",
   "board_vendor": "润和",
   "board_model": "星闪开发套件（具体版本待板卡贴纸复核）",
   "chip": "ws63",
@@ -21,7 +23,9 @@
   },
   "firmware": {
     "relative_to_sdk": "output\\ws63\\fwpkg\\ws63-liteos-app\\ws63-liteos-app_all.fwpkg",
-    "source_status": "SMART_ROOM_RUNTIME_REQUIRES_FRESH_BUILD_AND_CONFIRMATION"
+    "source_status": "SMART_ROOM_RUNTIME_V0_2_2_VERIFIED_ON_DEVICE",
+    "version": "v0.2.2",
+    "last_verified_sha256": "4a2bf8b7c0124bccad49642ad3f1e7d5e6d326aaca21252b1e7b6d49c4e8101b"
   },
   "build_validation": {
     "map_relative_to_sdk": "output\\ws63\\acore\\ws63-liteos-app\\ws63-liteos-app.map",
@@ -41,8 +45,8 @@
     ]
   },
   "provenance": {
-    "source_type": "user_report_local_pnp_scan_and_course_guide",
+    "source_type": "user_report_local_pnp_scan_course_guide_build_flash_and_hil",
     "reported_at": "2026-08-21",
-    "note": "COM3 身份已实测；PIR/光敏/RGB 与 OLED 引脚来自课程实验；统一运行时、Wi-Fi 和 IoTDA MQTT 1883 仍需新固件构建、烧录及实板云端验收。"
+    "note": "device_id 是烧录脚本保留的 asset_id 兼容别名；逻辑设备为 room_node_01。COM3、PIR/光敏/RGB、Wi-Fi、IoTDA MQTT 1883 与 Gateway 闭环已实测；COM 绑定每次连接仍需重新检查，OLED 页面仍需目视确认。"
   }
 }

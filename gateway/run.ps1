@@ -6,6 +6,8 @@ param(
     [string]$Config = "",
     [int]$Port = 8787,
     [int]$Duration = 0,
+    [ValidateSet("presence_policy", "agent")]
+    [string]$ControlOwner,
     [switch]$Background
 )
 
@@ -21,6 +23,10 @@ if ([string]::IsNullOrWhiteSpace($Config)) {
     $Config = Join-Path $localRoot "config.json"
 }
 $env:PYTHONPATH = $gatewayRoot
+
+if (-not [string]::IsNullOrWhiteSpace($ControlOwner) -and $Action -ne "Serve") {
+    throw "-ControlOwner is only valid with -Action Serve."
+}
 
 function Get-GatewayProcess {
     if (-not (Test-Path -LiteralPath $pidPath -PathType Leaf)) { return $null }
@@ -58,13 +64,16 @@ if ($Action -eq "Stop") {
         exit 0
     }
     [IO.File]::WriteAllText($stopPath, "stop", [Text.UTF8Encoding]::new($false))
-    $deadline = [DateTimeOffset]::Now.AddSeconds(20)
+    # Command execution can legitimately occupy the Gateway for the command
+    # timeout plus shadow confirmation. Give API admission drain and AUTO
+    # restoration a full safety window; never force-kill the process here.
+    $deadline = [DateTimeOffset]::Now.AddSeconds(90)
     while (-not $process.HasExited -and [DateTimeOffset]::Now -lt $deadline) {
         Start-Sleep -Milliseconds 250
         $process.Refresh()
     }
     if (-not $process.HasExited) {
-        throw "Gateway did not stop within 20 seconds; inspect $statusPath and gateway.stderr.log."
+        throw "Gateway did not stop within 90 seconds. It was not killed; inspect $statusPath and gateway.stderr.log."
     }
     $status = if (Test-Path -LiteralPath $statusPath -PathType Leaf) {
         Get-Content -LiteralPath $statusPath -Raw | ConvertFrom-Json
@@ -85,7 +94,12 @@ switch ($Action) {
     "ApplyCloud" { $cliArgs += @("sync-cloud", "--apply") }
     "Listen" { $cliArgs += @("listen", "--seconds", [string]$Duration) }
     "Verify" { $cliArgs += "verify" }
-    "Serve" { $cliArgs += @("serve", "--port", [string]$Port, "--duration", [string]$Duration) }
+    "Serve" {
+        $cliArgs += @("serve", "--port", [string]$Port, "--duration", [string]$Duration)
+        if (-not [string]::IsNullOrWhiteSpace($ControlOwner)) {
+            $cliArgs += @("--control-owner", $ControlOwner)
+        }
+    }
 }
 
 $python = (Get-Command python -ErrorAction Stop).Source

@@ -1,0 +1,260 @@
+schema_version: "1.0"
+
+interfaces:
+  - id: hardware_firmware
+    owner: hardware/ws63
+    status: VERIFIED
+    facts:
+      source_root: hardware/ws63/firmware
+      public_workflow: hardware/ws63/workflow.ps1
+      build_action: Build
+      flash_action: Flash
+      doctor_action: Doctor
+      module_boundaries:
+        drivers: hardware/ws63/firmware/drivers
+        runtime: hardware/ws63/firmware/runtime
+        connectivity: hardware/ws63/firmware/connectivity
+        app: hardware/ws63/firmware/app
+      build_configuration:
+        - hardware/ws63/firmware/CMakeLists.txt
+        - hardware/ws63/firmware/Kconfig
+    sources:
+      - hardware/ws63/README.md
+      - hardware/ws63/workflow.ps1
+
+  - id: device_contract
+    owner: book/contracts
+    status: VERIFIED
+    facts:
+      version: 0.1-rc1
+      canonical_path: book/contracts/DEVICE_CONTRACT.md
+      schema_path: book/contracts/device-contract.schema.json
+      evolution_rule: 兼容性分析和跨层传播完成前不得直接破坏冻结 RC
+      current_scope: PIR、二值光敏、ON/OFF 灯、AUTO/REMOTE
+      heterogeneous_sensor_nodes_supported: false
+    sources:
+      - book/contracts/DEVICE_CONTRACT.md
+      - book/contracts/device-contract.schema.json
+
+  - id: firmware_iotda
+    owner: hardware/ws63/firmware/connectivity
+    status: VERIFIED
+    facts:
+      device_transport: MQTT tcp/1883
+      properties_report:
+        service_id: smarthome
+        fields:
+          - power
+          - presence
+      contract_uplink: messages/up content 中的完整 Device Contract JSON
+      standard_commands:
+        - set_light
+        - set_control_mode
+      command_result:
+        contract_uplink_type: command_result
+        standard_response_topic: commands/response
+        correlation_field: request_id
+      contract_downlink: messages/down
+      credentials: .local/ws63/runtime.json 外部注入
+    sources:
+      - hardware/ws63/README.md
+      - hardware/ws63/firmware/connectivity/iotda_mqtt.c
+
+  - id: iotda_gateway
+    owner: gateway
+    status: VERIFIED
+    facts:
+      application_transport: MQTTS/8883
+      application_topics:
+        properties: sensor_data
+        contract: device_contract
+      management_api_uses:
+        - device inventory
+        - product model
+        - routing rules
+        - commands
+        - shadow readback
+      exact_model_manifest: gateway/cloud/smarthome-capabilities.json
+      cloud_mutation_risk: R3_CLOUD_MUTATION
+    sources:
+      - gateway/README.md
+      - gateway/iot_gateway
+
+  - id: gateway_agent
+    owner: gateway/iot_gateway/api.py
+    status: PARTIAL
+    facts:
+      bind: 127.0.0.1:8787
+      authentication_env: GATEWAY_API_TOKEN
+      endpoints:
+        health: GET /health
+        state: GET /v1/devices/{logical_device_id}/state
+        events: GET /v1/devices/{logical_device_id}/events SSE
+        commands: POST /v1/commands
+      agent_adapter: agent/src/adapter/real_gateway_adapter.cj
+      current_device_count: 1
+      software_verification:
+        status: VERIFIED
+        scope: SOFTWARE
+        evidence_level: E1
+        detail: RealGatewayAdapter 已通过 localhost HTTP/SSE fixture、代理隔离、重连校准、并发与回调自退订、request_id、命令控制权准入和最终回读不确定性测试
+      live_agent_device_verification: pending
+      control_owner:
+        allowed:
+          - presence_policy
+          - agent
+        default: presence_policy
+        configuration: runtime.control_owner、GATEWAY_CONTROL_OWNER 或 Serve -ControlOwner
+        presence_policy: 启动时切换 REMOTE 并运行 presence -> light worker
+        agent: Serve 不自动切换 REMOTE、不运行 presence worker，也不自行发灯控命令
+        command_admission: Agent --real-command 在 Planner 前读取 GET /health；仅 ok=true 且 gateway.control_owner=agent 时放行。正式 Gateway 在每个 POST /v1/commands 边界再次检查运行时 control_owner；非 agent 时在读取 body、进入 admission gate 或 executor 前返回 HTTP 409、关闭连接且执行器调用数为 0
+        shutdown_intent: 两种模式停止时都尝试恢复 AUTO；agent 模式禁止关闭该安全恢复
+        shutdown_guarantee: VERIFIED_SOFTWARE_E1；先关闭接纳并拒绝 partial-body，再排空已接纳命令，等待 presence worker 确定退出后恢复 AUTO；socket 清理异常仍 drain，启动事务回滚及 AUTO 恢复失败均传播为非零退出
+    sources:
+      - gateway/README.md
+      - book/contracts/AGENT_GATEWAY_MAPPING.md
+      - gateway/iot_gateway/api.py
+      - gateway/iot_gateway/cli.py
+      - gateway/iot_gateway/runtime.py
+      - agent/src/adapter/real_gateway_adapter.cj
+      - agent/tests/test_real_adapter.cj
+      - agent/tests/fixture_gateway.py
+      - gateway/tests/test_api.py
+      - gateway/tests/test_runtime.py
+
+  - id: agent_runtime
+    owner: agent
+    status: PARTIAL
+    facts:
+      public_build: agent/build.ps1
+      adapter_interface: agent/src/adapter/device_adapter.cj
+      tools:
+        - get_state
+        - set_light
+        - set_control_mode
+      planner: agent/src/planner/task_planner.cj
+      real_transport_dependency: Cangjie stdx 1.0.0.1
+      real_gateway_adapter:
+        implementation: agent/src/adapter/real_gateway_adapter.cj
+        status: VERIFIED
+        scope: SOFTWARE
+        evidence_level: E1
+        entrypoint: agent/run.ps1
+        subscription_callback: DeviceEvent
+        command_control_preflight: GET /health -> ok=true and gateway.control_owner=agent
+      physical_verification: pending
+    sources:
+      - agent/src
+      - agent/tests
+      - agent/build.ps1
+      - agent/run.ps1
+
+  - id: harmony_gateway
+    owner: harmony
+    status: CONFLICT
+    facts:
+      current_source_base: 127.0.0.1:8080
+      current_source_state: /api/v1/devices/{id}/snapshot
+      current_source_command: /api/v1/devices/{id}/commands
+      current_source_events: WebSocket
+      canonical_gateway_base: 127.0.0.1:8787
+      canonical_gateway_state: /v1/devices/{id}/state
+      canonical_gateway_command: /v1/commands
+      canonical_gateway_events: SSE
+      device_loopback_note: Harmony 真机的 127.0.0.1 不指向电脑 Gateway
+    sources:
+      - harmony/entry/src/main/ets/pages/index.ets
+      - gateway/README.md
+
+  - id: development_toolchain
+    owner: engineering/registry/environments.yaml
+    status: PARTIAL
+    facts:
+      ws63_sdk: EXTERNAL
+      burn_tool: EXTERNAL
+      cangjie_sdk: EXTERNAL
+      cangjie_stdx: EXTERNAL
+      python: EXTERNAL
+      cloud_credentials: SECRET_EXTERNAL
+    sources:
+      - engineering/registry/environments.yaml
+
+  - id: codearts_engineering_harness
+    owner: .codeartsdoer、engineering
+    status: PARTIAL
+    facts:
+      project_rule: .codeartsdoer/rule/aiot-engineering.mdc
+      skills:
+        - create-device
+        - evolve-device
+        - inspect-aiot-project
+        - propagate-interface-change
+        - record-engineering-memory
+        - verify-engineering-change
+      deterministic_validation: engineering/scripts/validate_engineering.py
+      environment_doctor: engineering/scripts/project_doctor.py
+      engineering_memory:
+        records: engineering/memory/records.yaml
+        schema: engineering/schemas/engineering-memory.schema.json
+        retrieval: 仅在用户给出具体任务且当前事实已知后，按 scope/applicability 选择 ACTIVE 记录并报告 memory_id
+        precedence: 新鲜实测与现行源码 > 活动 Manifest/Registry/当前状态 > Engineering Memory
+        status: VERIFIED
+      project_assets_status: VERIFIED
+      external_client_version: UNKNOWN
+      external_client_detection: 当前 CodeArts Doer UI、CLI 或运行环境
+    sources:
+      - AGENTS.md
+      - .codeartsdoer/rule/aiot-engineering.mdc
+      - .codeartsdoer/skills
+      - engineering/registry/environments.yaml
+      - engineering/memory/records.yaml
+      - engineering/schemas/engineering-memory.schema.json
+      - engineering/scripts/validate_engineering.py
+
+constraints:
+  - id: strict_lighting_contract
+    layer: DEVICE_CONTRACT
+    status: VERIFIED
+    detail: 每个 DeviceState 都必须包含 PIR、二值光敏和灯，当前冻结契约不能表达异构或非灯光节点
+    evidence: book/contracts/device-contract.schema.json
+  - id: scalar_gateway_mapping
+    layer: GATEWAY
+    status: VERIFIED
+    detail: GatewayConfig 只有一组 cloud/logical device 映射
+    evidence: gateway/iot_gateway/config.py
+  - id: singleton_state_store
+    layer: GATEWAY
+    status: VERIFIED
+    detail: StateStore 尚未按 device_id 分区
+    evidence: gateway/iot_gateway/state.py
+  - id: api_exact_device_match
+    layer: GATEWAY
+    status: VERIFIED
+    detail: API 路径虽然包含 device_id，但只接受当前 runtime 配置的唯一逻辑设备
+    evidence: gateway/iot_gateway/api.py
+  - id: fixed_agent_tools
+    layer: AGENT
+    status: VERIFIED
+    detail: Agent ToolRegistry 当前固定为灯光场景的三个工具
+    evidence: agent/src/tool/tool_registry.cj
+  - id: fixed_harmony_device
+    layer: HARMONY
+    status: VERIFIED
+    detail: 页面固定 room_node_01 和 PIR/明暗/灯数据模型
+    evidence: harmony/entry/src/main/ets/pages/index.ets
+  - id: one_firmware_artifact_slot
+    layer: FIRMWARE
+    status: PARTIAL
+    detail: 默认 workflow 使用一套 device config、SDK overlay 和输出槽；多节点构建矩阵尚未进入主仓库
+    evidence: hardware/ws63/workflow.ps1
+  - id: explicit_gateway_control_owner
+    layer: GATEWAY
+    status: VERIFIED
+    detail: presence_policy 与 agent 的运行分流、Agent /health 预检、Gateway POST 服务端控制权栅栏、停机命令接纳门、在途排空、worker 确定退出、最终 AUTO 恢复及失败非零传播已完成 SOFTWARE/E1 验证；Agent 实链仍必须以 control_owner=agent 启动
+    evidence: gateway/iot_gateway/runtime.py、gateway/iot_gateway/api.py、gateway/iot_gateway/cli.py、agent/src/adapter/real_gateway_adapter.cj、agent/tests/test_real_adapter.cj、gateway/tests/test_api.py、gateway/tests/test_runtime.py
+
+fact_conflicts:
+  - id: harmony_transport_mismatch
+    severity: BLOCKING
+    detail: Harmony 页面接口与正式 Gateway 的路径、端口及事件协议不一致
+    resolution: Harmony 工程阶段统一改为正式 Gateway 接口并解决真机网络地址

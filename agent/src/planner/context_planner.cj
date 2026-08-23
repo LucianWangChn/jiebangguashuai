@@ -306,10 +306,15 @@ public class BootstrapContext {
         }
     }
 
-    /// physical_devices 非空时的首个设备 id：优先 "device_id"，其次 "id"，否则 UNKNOWN_DEVICE。
+    /// physical_devices 非空时的首个逻辑设备 id：优先 logical_device_id，
+    /// 兼容旧文件的 device_id，最后才回退资产字段 id。
     private static func firstDeviceId(items: Array<JsonValue>): String {
         match (items[0]) {
             case JObject(fields) =>
+                let viaLogicalId = stringField(fields, "logical_device_id")
+                if (viaLogicalId.size > 0) {
+                    return viaLogicalId
+                }
                 let viaDeviceId = stringField(fields, "device_id")
                 if (viaDeviceId.size > 0) {
                     return viaDeviceId

@@ -1,0 +1,8 @@
+*
+!.gitignore
+!rule/
+!rule/**
+!skills/
+skills/*
+!skills/*/
+!skills/*/**

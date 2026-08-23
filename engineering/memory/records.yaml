@@ -1,0 +1,386 @@
+schema_version: "1.0"
+memories:
+  - memory_id: ws63.stale-static-archive
+    title: Kconfig 变化后旧样例对象仍可能留在静态归档
+    status: ACTIVE
+    status_reason: 已通过链接 map 守卫和指定固件启动身份验证，可用于当前 WS63 增量构建污染排查
+    category: FAILURE_PATTERN
+    scope:
+      layers: [FIRMWARE, TEST]
+      modules: [hardware/ws63]
+      environments: [WS63_SDK, CMake]
+      keywords: [libsamples.a, Kconfig, link-map, stale-object]
+    problem:
+      symptoms:
+        - Kconfig 已关闭旧样例，但构建产物仍链接旧对象
+        - 构建成功却不能证明产物只包含目标实现
+      context: WS63 SDK 增量构建复用可再生静态归档时
+    root_cause: 旧的 libsamples.a 没有随配置切换可靠重建，历史对象继续进入链接
+    resolution:
+      actions:
+        - 只通过硬件模块公共 workflow 清理可再生归档并重新构建
+        - 用链接 map 同时断言目标对象存在、禁止对象不存在
+        - 将 map 守卫失败视为构建失败，不让产物进入烧录门
+      stop_conditions:
+        - 无法证明禁止对象已从 map 消失时停止
+    applicability:
+      when:
+        - SDK profile、Kconfig、样例入口或源文件集合发生切换
+        - 构建行为与当前源码不一致
+      not_when:
+        - 已执行完全隔离的干净构建且 map 守卫明确通过
+    evidence:
+      - kind: TEST
+        level: E1
+        source: hardware/ws63/tests/link-map.ps1
+        locator: LINK_MAP_GUARD_TEST PASS
+        assertion: 回归测试同时接受必要对象齐全的 map，并拒绝包含旧样例对象的污染 map
+        result: PASS
+        verified_at: "2026-08-23T20:33:58+08:00"
+        repository_revision:
+          kind: GIT_COMMIT
+          commit: 3f328ba5d3823a62ed0ec103bed1389bfa3e7e10
+          content_sha256: null
+        artifact: null
+      - kind: DEVICE_OBSERVATION
+        level: E2
+        source: hardware/ws63/NOTES.md
+        locator: 链接隔离：必要运行时对象存在
+        assertion: 指定 v0.2.2 固件的 map 不含旧样例对象，且该固件在目标板出现了新启动标志
+        result: OBSERVED
+        verified_at: "2026-08-21T21:12:28+08:00"
+        repository_revision:
+          kind: GIT_COMMIT
+          commit: 3f328ba5d3823a62ed0ec103bed1389bfa3e7e10
+          content_sha256: null
+        artifact:
+          evidence_id: hil/20260821-211228-2390af84
+          firmware_sha256: 4a2bf8b7c0124bccad49642ad3f1e7d5e6d326aaca21252b1e7b6d49c4e8101b
+    limitations:
+      - 该经验针对当前 WS63 SDK 构建形态，不应自动泛化到其他厂商工具链
+    supersedes: []
+    superseded_by: null
+    created_at: "2026-08-23T21:00:00+08:00"
+    updated_at: "2026-08-23T21:00:00+08:00"
+
+  - memory_id: ws63.burntool-output-buffering
+    title: BurnTool 终端暂时无输出不代表烧录未运行
+    status: ACTIVE
+    status_reason: 已由流程源码和指定固件的真实烧录、第二次 RESET、启动标志证据共同验证
+    category: WORKFLOW_LESSON
+    scope:
+      layers: [FIRMWARE, TEST]
+      modules: [hardware/ws63]
+      environments: [Windows, BurnTool]
+      keywords: [flash, BurnTool, state.json, flash.log, RESET]
+    problem:
+      symptoms:
+        - 命令通道长时间没有 BurnTool 输出
+        - 仅观察终端时无法判断下载是否仍在进行
+      context: Windows 下通过外部 BurnTool 执行 WS63 烧录
+    root_cause: BurnTool 输出可能被命令通道缓冲，终端可见性与实际下载阶段不同步
+    resolution:
+      actions:
+        - 读取本轮 state.json、flash.log 或使用 workflow 的 Watch 动作
+        - 保留下载前和下载后的两次人工 RESET 门
+        - 在第二次 RESET 前启动串口监听，再用启动标志确认新应用
+      stop_conditions:
+        - 没有本轮固件身份、阶段文件或人工确认时不得继续烧录
+        - 只有 Burned successfully 而没有新启动标志时不得声明启动成功
+    applicability:
+      when:
+        - 通过当前公共 workflow 调用 BurnTool
+      not_when:
+        - 其他烧录器已提供可靠、同步且独立验证过的状态 API
+    evidence:
+      - kind: SOURCE_REVIEW
+        level: E1
+        source: hardware/ws63/internal/flash.ps1
+        locator: BurnTool is running; inspect flash.log for download progress.
+        assertion: 公共烧录实现将终端输出之外的阶段状态和 flash.log 作为独立进度来源
+        result: PASS
+        verified_at: "2026-08-23T20:33:58+08:00"
+        repository_revision:
+          kind: GIT_COMMIT
+          commit: 3f328ba5d3823a62ed0ec103bed1389bfa3e7e10
+          content_sha256: null
+        artifact: null
+      - kind: DEVICE_OBSERVATION
+        level: E2
+        source: hardware/ws63/NOTES.md
+        locator: "### 烧录监督与复位"
+        assertion: 下载完成后的第二次 RESET、串口监听和新启动标志在指定固件流程中分别留证
+        result: OBSERVED
+        verified_at: "2026-08-21T21:12:28+08:00"
+        repository_revision:
+          kind: GIT_COMMIT
+          commit: 3f328ba5d3823a62ed0ec103bed1389bfa3e7e10
+          content_sha256: null
+        artifact:
+          evidence_id: hil/20260821-211228-2390af84
+          firmware_sha256: 4a2bf8b7c0124bccad49642ad3f1e7d5e6d326aaca21252b1e7b6d49c4e8101b
+    limitations:
+      - 本记忆不授予烧录或 RESET 权限，R4 仍需每轮单独确认
+    supersedes: []
+    superseded_by: null
+    created_at: "2026-08-23T21:00:00+08:00"
+    updated_at: "2026-08-23T21:00:00+08:00"
+
+  - memory_id: iotda.shadow-retains-removed-properties
+    title: IoTDA 影子可能保留已从现行物模型删除的历史字段
+    status: ACTIVE
+    status_reason: 已由现行 exact model 清单和真实 IoTDA 影子回读共同验证
+    category: INTERFACE
+    scope:
+      layers: [CLOUD_MODEL, GATEWAY, TEST]
+      modules: [gateway, hardware/ws63]
+      environments: [Huawei_IoTDA]
+      keywords: [device-shadow, stale-field, exact-model, compatibility]
+    problem:
+      symptoms:
+        - 影子响应仍出现现行产品模型和 Device Contract 已删除的字段
+      context: 产品模型精确收敛后读取既有设备影子
+    root_cause: 设备影子会保留历史上报缓存，模型删除不保证旧键立即从影子响应消失
+    resolution:
+      actions:
+        - 以现行 exact model、Device Contract 和当前上报字段判断接口有效性
+        - 将未声明的历史影子键标为陈旧兼容数据，不重新引入控制逻辑
+        - 需要迁移时显式设计清理或兼容策略
+      stop_conditions:
+        - 无法区分现行字段与历史缓存时停止自动映射
+    applicability:
+      when:
+        - 修改 IoTDA 产品模型或清理旧服务字段后
+      not_when:
+        - 字段仍在现行模型和契约中并由当前 boot 持续上报
+    evidence:
+      - kind: SOURCE_REVIEW
+        level: E1
+        source: gateway/cloud/smarthome-capabilities.json
+        locator: '"property_name": "presence"'
+        assertion: 现行 exact model 清单只声明当前服务属性和命令，不声明历史 brightness 字段
+        result: PASS
+        verified_at: "2026-08-23T20:33:58+08:00"
+        repository_revision:
+          kind: GIT_COMMIT
+          commit: 3f328ba5d3823a62ed0ec103bed1389bfa3e7e10
+          content_sha256: null
+        artifact: null
+      - kind: CLOUD_OBSERVATION
+        level: E3
+        source: hardware/ws63/NOTES.md
+        locator: 设备影子 API 仍可能返回历史
+        assertion: 真实设备影子在模型删除后仍返回历史 brightness 缓存，但该字段不参与现行控制
+        result: OBSERVED
+        verified_at: "2026-08-21T17:12:07+08:00"
+        repository_revision:
+          kind: GIT_COMMIT
+          commit: 3f328ba5d3823a62ed0ec103bed1389bfa3e7e10
+          content_sha256: null
+        artifact:
+          evidence_id: cloud/20260821-171207-69ba0c7b
+          firmware_sha256: 4a2bf8b7c0124bccad49642ad3f1e7d5e6d326aaca21252b1e7b6d49c4e8101b
+    limitations:
+      - 影子缓存行为可能随云服务版本变化，使用前仍需新鲜回读
+    supersedes: []
+    superseded_by: null
+    created_at: "2026-08-23T21:00:00+08:00"
+    updated_at: "2026-08-23T21:00:00+08:00"
+
+  - memory_id: iotda.device-and-application-mqtt-roles
+    title: 设备侧 MQTT 与应用侧数据转发 MQTTS 不能互换
+    status: ACTIVE
+    status_reason: 已由当前设备上报和 Gateway 应用侧订阅的真实双角色链路验证
+    category: COMPATIBILITY
+    scope:
+      layers: [FIRMWARE, GATEWAY]
+      modules: [hardware/ws63, gateway]
+      environments: [Huawei_IoTDA, Paho_MQTT]
+      keywords: ["1883", "8883", device-secret, access-code, MQTTS]
+    problem:
+      symptoms:
+        - 使用看似更安全的端口替换后鉴权或连接失败
+        - 设备凭据被错误用于应用侧数据转发通道
+      context: 设计或排查 IoTDA MQTT 连接参数
+    root_cause: 设备侧连接和应用侧数据转发是不同角色，端点、端口、用户名和凭据所有权不同
+    resolution:
+      actions:
+        - 先确定连接角色，再从 Interface Catalog 选择对应端点、端口和外部凭据来源
+        - 不把应用侧 MQTTS 示例参数直接套到板端
+        - 生产安全升级作为独立兼容任务处理，不静默替换已验证通道
+      stop_conditions:
+        - 连接角色或凭据所有权不明确时停止配置
+    applicability:
+      when:
+        - 接入、迁移或诊断 IoTDA MQTT/MQTTS 链路
+      not_when:
+        - 使用其他云厂商或已验证的不同 IoTDA 接入方案
+    evidence:
+      - kind: DEVICE_OBSERVATION
+        level: E3
+        source: hardware/ws63/NOTES.md
+        locator: "### 课程 MQTT 通道"
+        assertion: WS63 设备侧课程兼容路径通过设备角色凭据建立并持续上报
+        result: OBSERVED
+        verified_at: "2026-08-21T16:48:21+08:00"
+        repository_revision:
+          kind: GIT_COMMIT
+          commit: 3f328ba5d3823a62ed0ec103bed1389bfa3e7e10
+          content_sha256: null
+        artifact:
+          evidence_id: serial/20260821-164821-041f1a6f
+          firmware_sha256: 4a2bf8b7c0124bccad49642ad3f1e7d5e6d326aaca21252b1e7b6d49c4e8101b
+      - kind: CLOUD_OBSERVATION
+        level: E3
+        source: hardware/ws63/NOTES.md
+        locator: Gateway 双向 PIR
+        assertion: Python Gateway 的应用侧订阅和命令链以独立应用角色建立真实 IoTDA 链路
+        result: OBSERVED
+        verified_at: "2026-08-21T21:12:28+08:00"
+        repository_revision:
+          kind: GIT_COMMIT
+          commit: 3f328ba5d3823a62ed0ec103bed1389bfa3e7e10
+          content_sha256: null
+        artifact:
+          evidence_id: presence-roundtrip.json
+          firmware_sha256: 4a2bf8b7c0124bccad49642ad3f1e7d5e6d326aaca21252b1e7b6d49c4e8101b
+    limitations:
+      - 当前板端 1883 是课程兼容路径，不代表生产安全推荐
+    supersedes: []
+    superseded_by: null
+    created_at: "2026-08-23T21:00:00+08:00"
+    updated_at: "2026-08-23T21:00:00+08:00"
+
+  - memory_id: agent.localhost-proxy-and-redirect-boundary
+    title: localhost HTTP 仍需显式隔离系统代理与跨端口重定向
+    status: ACTIVE
+    status_reason: 已通过 Cangjie stdx localhost fixture 的代理和重定向负例验证
+    category: SAFETY
+    scope:
+      layers: [AGENT, GATEWAY, TEST]
+      modules: [agent]
+      environments: [Cangjie_stdx, Windows]
+      keywords: [localhost, proxy, no-proxy, redirect, bearer]
+    problem:
+      symptoms:
+        - localhost 请求可能受系统代理环境影响
+        - HTTP 重定向可能把 Bearer 请求带到另一个本机端口
+      context: Agent 通过 stdx HTTP 连接本机 Gateway
+    root_cause: HTTP 客户端的默认代理和重定向行为不等同于项目的 localhost 信任边界
+    resolution:
+      actions:
+        - 将 localhost 合并进子进程 no-proxy 环境
+        - 只接受严格的 localhost HTTP 基础 URL
+        - 拒绝重定向到不同目标端口或其他主机
+      stop_conditions:
+        - URL、代理行为或重定向目标无法验证时拒绝连接
+    applicability:
+      when:
+        - 新增或修改 Agent 到本机服务的 HTTP Adapter
+      not_when:
+        - 非 HTTP 传输或已由同等严格的连接器策略覆盖
+    evidence:
+      - kind: TEST
+        level: E1
+        source: agent/tests/test_real_adapter.cj
+        locator: "stdx fixture: localhost merged into process no-proxy environment"
+        assertion: localhost 被合并到 stdx Agent 子进程的 no-proxy 环境
+        result: PASS
+        verified_at: "2026-08-23T20:33:58+08:00"
+        repository_revision:
+          kind: WORKTREE
+          commit: 3f328ba5d3823a62ed0ec103bed1389bfa3e7e10
+          content_sha256: 2c6aad277b392595fb664b6c43f29f1b3fbf8041aa2aeeb17bdd8d18c953b7f7
+        artifact: null
+      - kind: TEST
+        level: E1
+        source: agent/tests/test_real_adapter.cj
+        locator: "stdx fixture: connector rejects redirect to another localhost port"
+        assertion: 连接器拒绝把携带认证上下文的请求重定向到另一本机端口
+        result: PASS
+        verified_at: "2026-08-23T20:33:58+08:00"
+        repository_revision:
+          kind: WORKTREE
+          commit: 3f328ba5d3823a62ed0ec103bed1389bfa3e7e10
+          content_sha256: 2c6aad277b392595fb664b6c43f29f1b3fbf8041aa2aeeb17bdd8d18c953b7f7
+        artifact: null
+    limitations:
+      - 软件 fixture 证据不代表正式 Gateway 或实体设备链路
+    supersedes: []
+    superseded_by: null
+    created_at: "2026-08-23T21:00:00+08:00"
+    updated_at: "2026-08-23T21:00:00+08:00"
+
+  - memory_id: gateway.command-acceptance-needs-device-confirmation
+    title: 命令被 API 接受不能替代设备 ACK 与状态回读
+    status: ACTIVE
+    status_reason: 已由软件不确定性回归测试和真实 IoTDA/WS63 命令闭环共同验证
+    category: INTERFACE
+    scope:
+      layers: [DEVICE_CONTRACT, GATEWAY, AGENT, TEST]
+      modules: [gateway, agent, hardware/ws63]
+      environments: [Huawei_IoTDA]
+      keywords: [command, ACK, shadow, readback, UNKNOWN, request_id]
+    problem:
+      symptoms:
+        - 云 API 返回 accepted 或 HTTP 成功，但无法确认设备是否应用命令
+        - 传输超时后重试可能造成重复实体动作
+      context: Agent、Gateway 或云 API 执行设备命令
+    root_cause: 请求接纳、设备执行、契约 ACK 和最终 reported state 是相互独立的证据门
+    resolution:
+      actions:
+        - 保留调用方 request_id 和幂等账本
+        - 只有设备 ACK 且新鲜状态或影子回读一致时返回 SUCCESS
+        - 传输异常、5xx、非法响应或 request_id 错配返回 UNKNOWN，不盲目重发
+      stop_conditions:
+        - 无法取得设备确认或新鲜回读时保留 UNKNOWN
+    applicability:
+      when:
+        - 任何可能改变实体状态的命令链
+      not_when:
+        - 纯只读查询且结果新鲜度已单独验证
+    evidence:
+      - kind: TEST
+        level: E1
+        source: gateway/tests/test_command.py
+        locator: def test_ack_without_shadow_readback_is_unknown
+        assertion: 设备 ACK 后缺少一致影子回读时 Gateway 返回 UNKNOWN 而不是 SUCCESS
+        result: PASS
+        verified_at: "2026-08-23T20:33:58+08:00"
+        repository_revision:
+          kind: GIT_COMMIT
+          commit: 3f328ba5d3823a62ed0ec103bed1389bfa3e7e10
+          content_sha256: null
+        artifact: null
+      - kind: TEST
+        level: E1
+        source: agent/tests/test_real_adapter.cj
+        locator: "real adapter: HTTP 5xx becomes UNKNOWN"
+        assertion: Agent 将 POST 后 5xx、非法响应和 request_id 错配保守映射为 UNKNOWN
+        result: PASS
+        verified_at: "2026-08-23T20:33:58+08:00"
+        repository_revision:
+          kind: WORKTREE
+          commit: 3f328ba5d3823a62ed0ec103bed1389bfa3e7e10
+          content_sha256: 2c6aad277b392595fb664b6c43f29f1b3fbf8041aa2aeeb17bdd8d18c953b7f7
+        artifact: null
+      - kind: CLOUD_OBSERVATION
+        level: E3
+        source: hardware/ws63/NOTES.md
+        locator: 每条命令均捕获到
+        assertion: 真实六步命令序列分别捕获 IoTDA 接收、command_result 和后续状态或影子回读
+        result: OBSERVED
+        verified_at: "2026-08-21T17:12:07+08:00"
+        repository_revision:
+          kind: GIT_COMMIT
+          commit: 3f328ba5d3823a62ed0ec103bed1389bfa3e7e10
+          content_sha256: null
+        artifact:
+          evidence_id: cloud/20260821-171207-69ba0c7b
+          firmware_sha256: 4a2bf8b7c0124bccad49642ad3f1e7d5e6d326aaca21252b1e7b6d49c4e8101b
+    limitations:
+      - E3 只证明真实链路，具体实体行为仍按能力要求取得 E4/E5 证据
+    supersedes: []
+    superseded_by: null
+    created_at: "2026-08-23T21:00:00+08:00"
+    updated_at: "2026-08-23T21:00:00+08:00"

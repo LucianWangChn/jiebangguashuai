@@ -1,0 +1,125 @@
+schema_version: "1.1"
+task_id: evolve-device-template
+type: EVOLVE_DEVICE
+classification:
+  status: PENDING
+  registry_manifest_state: UNKNOWN
+  registry_manifest_path: null
+  draft_manifest_path: null
+  evidence: []
+  rationale: 实例化任务时必须先确认目标在 engineering/registry/devices 中有活动 Manifest
+goal: 描述已有设备的能力变化
+target_device: existing_device_id
+requested_capabilities:
+  - capability.placeholder
+capabilities_before:
+  - capability_id: capability.placeholder
+    lifecycle: CURRENT
+    provider: existing_device_id
+    definition:
+      inputs: {}
+      outputs: {}
+      contract_path: null
+      related_command: null
+      related_tool: null
+      semantics: 实例化任务时从活动 Manifest、Capability Registry 和现行实现记录原始能力定义
+    verification:
+      claim: PRESENCE
+      status: UNKNOWN
+      scope: REPO
+      evidence_level: E0
+      sources: []
+capabilities_after:
+  - capability_id: capability.placeholder
+    lifecycle: TARGET
+    provider: null
+    definition:
+      inputs: {}
+      outputs: {}
+      contract_path: null
+      related_command: null
+      related_tool: null
+      semantics: 实例化任务时记录目标定义；没有实现证据前不得声明 CURRENT 或填写新 provider
+    verification:
+      claim: TARGET_DESIGN
+      status: UNKNOWN
+      scope: REPO
+      evidence_level: E0
+      sources: []
+execution_mode: PLAN_ONLY
+repository_baseline:
+  status: UNKNOWN
+  branch: null
+  commit: null
+  dirty: null
+  dirty_paths: []
+  scope_overlap: []
+  captured_at: null
+  source: 实例化任务前运行 git branch --show-current、git rev-parse HEAD 与 git status --short
+source_consistency: []
+constraints:
+  - 先读取目标 Device Manifest 并生成 before/after capability diff
+  - 未经审批不得执行云端写操作或烧录
+known_facts: []
+missing_information: []
+topology_decision:
+  status: UNKNOWN
+  selected: null
+  candidates:
+    - DIRECT_IOTDA
+    - SLE_BRIDGE
+    - LOCAL_ONLY
+  nodes:
+    - logical_device_id: existing_device_id
+      role: UNKNOWN
+      change_kind: EVOLVE_DEVICE
+      manifest_path: null
+  links: []
+  source: 实例化任务时从目标 Manifest 和现行源码核验
+  note: 拓扑不变也必须显式确认，避免把设备局部修改误判为跨节点变化
+cloud_model_plan:
+  status: UNKNOWN
+  strategy: null
+  products: []
+  exact_apply:
+    mode: UNKNOWN
+    affected_devices: []
+    model_manifest: null
+    compatibility_status: UNKNOWN
+    evidence: []
+  source: 实例化任务时读取目标云映射、产品服务和 exact-model Manifest
+  note: 产品级 exact replace 的影响范围不能从单一设备推断
+impact:
+  - layer: DEVICE_MANIFEST
+    level: CHANGE
+    reason: 已有设备事实和能力将变化
+  - layer: DEVICE_CONTRACT
+    level: UNKNOWN
+    reason: 需判断契约兼容性
+  - layer: FIRMWARE
+    level: CHANGE
+    reason: 设备能力变化通常需要固件修改
+  - layer: CLOUD_MODEL
+    level: UNKNOWN
+    reason: 需判断云模型是否受影响
+  - layer: GATEWAY
+    level: UNKNOWN
+    reason: 需判断路由和状态模型是否受影响
+  - layer: AGENT
+    level: UNKNOWN
+    reason: 需判断 Tool/Planner 是否受影响
+  - layer: HARMONY
+    level: REVIEW
+    reason: 需判断 UI 是否展示或控制新能力
+  - layer: TEST
+    level: CHANGE
+    reason: 必须验证能力差异和回归
+  - layer: DOCUMENTATION
+    level: CHANGE
+    reason: 必须更新 Manifest 与 Capability Registry
+plan: []
+approval_required:
+  - R0_READ_ONLY
+verification_plan: []
+acceptance_matrix: []
+status: DRAFT

@@ -6,13 +6,14 @@ import os
 import sys
 import time
 import uuid
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 from .api import GatewayApiServer
 from .cloud import ensure_cloud_configuration, load_capability_patch
 from .command import CommandExecutor, CommandLedger, make_command
-from .config import GatewayConfig
+from .config import CONTROL_OWNERS, GatewayConfig
 from .contract import ContractCodec
 from .iotda import IoTDAClient, reported_properties
 from .mqtt import ApplicationSubscriber
@@ -43,10 +44,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     subparsers.add_parser("verify", help="verify REMOTE, ON, OFF and restore AUTO")
 
-    serve = subparsers.add_parser("serve", help="run presence policy and Agent HTTP API")
+    serve = subparsers.add_parser("serve", help="run Agent HTTP API with selected control owner")
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8787)
     serve.add_argument("--duration", type=float, default=0)
+    serve.add_argument("--control-owner", choices=CONTROL_OWNERS, default=None)
     serve.add_argument("--no-restore-auto", action="store_true")
     return parser
 
@@ -55,6 +57,14 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         config = GatewayConfig.from_sources(args.config)
+        if args.action == "serve" and args.control_owner is not None:
+            config = replace(config, control_owner=args.control_owner)
+        if (
+            args.action == "serve"
+            and config.control_owner == "agent"
+            and args.no_restore_auto
+        ):
+            raise ValueError("--no-restore-auto is not allowed when control_owner=agent")
         if args.action == "doctor":
             return _doctor(config)
         if args.action == "sync-cloud":
@@ -236,22 +246,51 @@ def _serve(
     if stop_file.exists():
         stop_file.unlink()
     runtime_started = False
+    interrupted = False
+    serve_error: BaseException | None = None
     try:
         runtime.start()
         runtime_started = True
         api.start()
-        _emit({"ok": True, "gateway": f"http://{api.address[0]}:{api.address[1]}"})
+        _emit(
+            {
+                "ok": True,
+                "gateway": f"http://{api.address[0]}:{api.address[1]}",
+                "control_owner": config.control_owner,
+            }
+        )
         deadline = time.monotonic() + duration if duration > 0 else None
         while not runtime.stop_event.wait(0.5):
             runtime.refresh_connection_status()
             if stop_file.exists() or (deadline is not None and time.monotonic() >= deadline):
                 break
     except KeyboardInterrupt:
-        pass
+        interrupted = True
+    except BaseException as exc:
+        serve_error = exc
     finally:
-        api.stop()
+        cleanup_errors: list[str] = []
+        try:
+            api.stop()
+        except BaseException as exc:
+            cleanup_errors.append(f"API stop failed: {type(exc).__name__}: {exc}")
+        # Runtime cleanup is independent of API cleanup. In particular, an
+        # HTTP shutdown exception must never skip the final AUTO restoration.
         if runtime_started:
-            runtime.stop(restore_auto=restore_auto)
+            try:
+                runtime.stop(restore_auto=restore_auto)
+            except BaseException as exc:
+                cleanup_errors.append(f"runtime stop failed: {type(exc).__name__}: {exc}")
+        if cleanup_errors:
+            if serve_error is not None:
+                cleanup_errors.insert(
+                    0, f"serve failed: {type(serve_error).__name__}: {serve_error}"
+                )
+            raise RuntimeError("; ".join(cleanup_errors)) from serve_error
+    if serve_error is not None:
+        raise serve_error
+    if interrupted:
+        _emit({"ok": True, "stopped": "keyboard_interrupt"})
     return 0
 
 

@@ -7,7 +7,7 @@
 //       延迟>5s→UNKNOWN 但命令已执行（回读确认）/ 离线 DEVICE_OFFLINE /
 //       Gateway 本地决策（REMOTE 提议→授权→执行→回读；AUTO 不越权）。
 //
-// 证据边界：全部运行在模拟源，断言只到 E1/E2（软件层），不构成实体闭环（AGENTS.md 规则 2）。
+// 证据边界：全部运行在模拟源，断言只到 E1（软件层），不构成实体闭环（AGENTS.md 规则 2）。
 // 本文件被 tests/run.js 加载（单进程 runner，见 harness.js）。
 
 'use strict'

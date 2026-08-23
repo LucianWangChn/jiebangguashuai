@@ -1,8 +1,17 @@
 # 本机路径、原始证据和工具缓存不进入版本库。
 .local/
-.codeartsdoer/
 .codegraph/
 .cache/
+
+# CodeArts 只提交项目 Rule 与 Skill；索引、MCP、Agent Team 和运行缓存继续忽略。
+.codeartsdoer/*
+!.codeartsdoer/.gitignore
+!.codeartsdoer/rule/
+!.codeartsdoer/rule/**
+!.codeartsdoer/skills/
+.codeartsdoer/skills/*
+!.codeartsdoer/skills/*/
+!.codeartsdoer/skills/*/**
 
 # 仓颉构建产物（流水线配置 codearts.yml 除外）。
 agent/build/*

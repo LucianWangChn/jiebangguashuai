@@ -1,41 +1,43 @@
 # 当前状态
 
-> 更新日期：2026-08-21。状态只描述当前证据支持的范围。
+> 更新日期：2026-08-23。状态只描述当前证据支持的范围。
 
 ## 已完成
 
 - Device Contract v0.1-rc1 与 JSON Schema 已固定在 `book/contracts/`。
 - WS63 `v0.2.2` 已完成 PIR、光敏、RGB、OLED 驱动、本地 AUTO/REMOTE、Wi-Fi 和 IoTDA MQTT 集成。
-- 实板已连续验证启动、NTP、MQTT、属性上报、命令响应、设备影子以及 PIR x 明暗四状态。
-- 构建、Memory 检查、烧录确认、双 RESET、实时串口监督和云端验收流程已固化。
-- Agent 的契约模型、MockDeviceAdapter、Planner、Tool、FailureRouter、Memory 与三场景测试已迁入 `agent/`。
-- Gateway 已实现 IoTDA 双 Topic、RC1 Schema 校验、状态新鲜度、持久幂等、标准命令 ACK/影子回读、本机 HTTP/SSE Agent API 和停止时恢复 AUTO；SSE 只推送真实 `DeviceEvent`，支持鉴权、独立有界队列、心跳与断开清理。
+- 实板已连续验证启动、NTP、MQTT、属性上报、命令响应、设备影子、PIR x 明暗四状态，以及 Gateway 的 `REMOTE -> ON -> OFF -> AUTO` 和 presence 双向策略闭环。
+- 构建、Memory 检查、烧录确认、双 RESET、实时串口监督和云端验收流程已固化；COM3 于 2026-08-23 只读复核为现有 `room_node_01`，属于受保护基线，不能分配给任何尚未完成实体绑定的新设备。
+- Agent 的契约模型、MockDeviceAdapter、Planner、Tool、FailureRouter、Memory 与三类场景测试已迁入 `agent/`。
+- Agent `RealGatewayAdapter` 已使用 Cangjie stdx HTTP/SSE 实现正式 Gateway 映射；支持 Bearer Header、严格 localhost URL、代理绕过与目标端口校验、错误状态保守映射、SSE 心跳/分片/重连校准、并发与回调自退订及随机会话 `request_id`。`--real-command` 会在 Planner 前通过 `/health` 强制确认 `control_owner=agent`，否则不发送命令 POST；正式 Gateway 也会在 POST 边界重新检查控制权，非 Agent 模式在 executor 前返回 409 并关闭连接。
+- Agent 提供 `--real-state`、`--real-events`、`--real-command` 显式入口和 `agent/run.ps1` stdx 运行包装器；Planner → Tool → stdx HTTP → localhost 假 Gateway → 回读的软件闭环已完成，未连接正式 Gateway 或实体设备。
+- Gateway 已实现 IoTDA 双 Topic、RC1 Schema 校验、状态新鲜度、持久幂等、标准命令 ACK/影子回读和 localhost HTTP/SSE Agent API。
+- Gateway 已实现 `control_owner=presence_policy|agent`：Agent 模式不切 REMOTE、不运行 presence 策略，也不自行发灯控命令。
+- Gateway 停机软件安全链已覆盖：先关闭命令接纳、拒绝 partial-body、排空已接纳命令；HTTP 清理异常仍排空；等待 presence worker 确定退出后再恢复 AUTO；启动异常事务回滚；AUTO 未确认或关键清理失败时非零退出并保留 status/evidence。
 - IoTDA `smarthome` 已精确对齐为 `power/presence` 与 `set_light/set_control_mode`；课程遗留模型字段已清理，路由规则 `jbg_device_contract_v1` 已激活。
-- 真实设备已通过 `REMOTE -> ON -> OFF -> AUTO` 和 Agent API 命令重放闭环，设备保持 ONLINE。
-- presence 策略已完成实板纠偏闭环：真实状态上报 `presence=false,power=ON` 后，Gateway 下发 OFF，设备 ACK、完整 state 与影子回读均为 OFF，并自动生成验收证据。
-- 修复版固件已烧录并捕获新 `boot_id=boot-56c8660a81d71904`；新启动周期的 `set_control_mode SUCCESS` 正确回报 `reported.control_mode`，Gateway 契约违规数为 0。
-- 真实 PIR 已完成 `presence=true -> ON` 与 `presence=false -> OFF` 双向策略闭环，并最终恢复 AUTO。
+- Engineering Harness 已建立 Device Manifest、Capability/Interface/Environment Registry、EngineeringTask/Result/Memory Schema、项目 Rule、6 个项目 Skill、结构化 Engineering Memory、Validator 与 Doctor；仓库内项目资产已通过软件校验，外部 CodeArts Doer 客户端版本与实际加载状态仍为 `UNKNOWN`。
+- Harness 已提供通用 `CREATE_DEVICE` 与 `EVOLVE_DEVICE` 模板及纯内存语义自测。仓库不预置下一台设备的名称、能力、硬件、接口、拓扑或云映射；这些信息只在用户向 CodeArts 提交具体任务后由 Gap Analysis 发现并生成草案。
 
 ## 部分完成
 
-- Node.js 模拟参考已完成 Device Contract、REST/WS、request_id 台账、UNKNOWN 和本地决策的离线闭环；Python 主实现已接入真实 IoTDA 与实板。尚未完成的是 Agent `RealGatewayAdapter`。
-- Agent 当前只连接 MockDeviceAdapter，尚未连接真实 Gateway。
-- Harmony 当前只有 ArkTS 主页面源码，缺少完整工程元数据、构建验证与真机证据；页面已修正契约偏差（set_control_mode 返回格式、UNKNOWN 回读确认、demo 事件订阅），未经 DevEco 构建验证。
+- Agent RealGatewayAdapter 目前证据为 localhost fixture 的 E1 软件验证；尚未执行 Agent → 正式 Python Gateway → IoTDA → WS63 的真实命令与事件 E2E。
+- Gateway 新增的停机异常路径只有确定性软件测试；尚未在实体设备上执行断网、超时、进程中断和恢复失败注入。
+- Harmony 当前只有 ArkTS 主页面源码，缺少完整工程元数据、构建验证与真机证据；页面接口与正式 Gateway 的端口、路径、SSE 及真机网络地址仍需统一。
 - OLED 驱动返回 `oled=ready`，但页面仍需人工目视确认。
 - 30 分钟稳定性与实体影像证据尚待补充。
 
 ## 未完成
 
-- Agent `RealGatewayAdapter` 接入真实 Gateway（localhost:8787 Device Contract API，Planner/Tool/Memory 零改动）；
-- Agent、Gateway、Harmony 的跨层联调；
-- 实板故障降级与恢复；
-- Harmony 工程补齐与真机展示（见下）。
+- Agent、正式 Python Gateway、IoTDA 和现有 WS63 的实体 E2E；
+- Harmony 工程补齐、正式接口迁移与真机展示；
+- 实板故障降级与恢复注入；
+- 下一项设备工程任务尚未指定；其身份、能力、硬件接口、拓扑、固件 profile、云映射及验收范围必须在收到用户任务后再发现和建模。
 
-## 当前任务
+## 当前工程门
 
-1. 将 Agent 的真实 Adapter 接到 `localhost:8787` Device Contract API。
-2. 补齐 Harmony 工程与真机展示。
-3. 补充 30 分钟稳定性、OLED 目视和实体影像证据。
-4. 后续任何再次烧录仍需重新展示固件身份并取得新的明确确认。
+1. 保持 `room_node_01 / COM3 / v0.2.2` 黄金基线不变，不复位、不烧录、不下发正式命令。
+2. 当前没有预置的新设备任务。用户向 CodeArts 提交具体设备目标后，Harness 才分类为 `CREATE_DEVICE` 或 `EVOLVE_DEVICE`，随后建立 Context、Gap、Impact、Plan 和草案；不从历史聊天或示例推断目标设备。
+3. Agent 实体链验证必须以 Gateway `control_owner=agent` 启动，并在单独授权后执行；结束时确认 AUTO 恢复。
+4. 后续任何云端写操作需要新的 R3 授权；每次烧录、复位或实体刺激需要绑定确切资产与固件身份的新 R4 授权。
 
 固件身份、端云证据和复盘见 [`../hardware/ws63/NOTES.md`](../hardware/ws63/NOTES.md)。

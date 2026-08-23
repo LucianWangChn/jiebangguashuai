@@ -22,6 +22,7 @@ import agent.failure.*
 import agent.memory.*
 import agent.tool.*
 import std.collection.*
+import std.random.*
 import std.sync.*
 import std.time.*
 
@@ -141,22 +142,52 @@ public enum RunOutcome <: ToString {
     }
 }
 
-/// 请求号生成：进程级唯一计数器（同一设备幂等台账要求 request_id 全局不碰撞）。
+/// 请求号生成：随机进程/会话片段 + 实例序号 + 实例内计数。
+/// 随机片段降低跨进程碰撞风险，实例序号保证同一进程内不同生成器首个 ID 不重复。
 /// Retry 复用由调用方保存的 ctx.request_id 保证（绝对规则），与生成器无关。
 public class RequestIds {
-    private static let mutex: Mutex = Mutex()
-    private static var counter: Int64 = 0
+    private static let instanceMutex: Mutex = Mutex()
+    private static var instanceCounter: Int64 = 0
+    private let mutex: Mutex = Mutex()
+    private let session: String
+    private var counter: Int64 = 0
 
-    public init() {}
+    public init() {
+        var instance: Int64 = 0
+        RequestIds.instanceMutex.lock()
+        try {
+            RequestIds.instanceCounter += 1
+            instance = RequestIds.instanceCounter
+        } finally {
+            RequestIds.instanceMutex.unlock()
+        }
+        session = randomToken(12) + "-" + instance.toString()
+    }
 
     public func next(prefix: String): String {
-        RequestIds.mutex.lock()
+        mutex.lock()
         try {
-            RequestIds.counter += 1
-            return prefix + "-" + RequestIds.counter.toString()
+            counter += 1
+            return prefix + "-" + session + "-" + counter.toString()
         } finally {
-            RequestIds.mutex.unlock()
+            mutex.unlock()
         }
+    }
+
+    private static func randomToken(size: Int64): String {
+        let chars: Array<Rune> = [
+            r'A', r'B', r'C', r'D', r'E', r'F', r'G', r'H', r'I', r'J', r'K', r'L', r'M',
+            r'N', r'P', r'Q', r'R', r'S', r'T', r'U', r'V', r'W', r'X', r'Y', r'Z',
+            r'a', r'b', r'c', r'd', r'e', r'f', r'g', r'h', r'i', r'j', r'k', r'm', r'n',
+            r'p', r'q', r'r', r's', r't', r'u', r'v', r'w', r'x', r'y', r'z',
+            r'2', r'3', r'4', r'5', r'6', r'7', r'8', r'9'
+        ]
+        let random = Random()
+        let output = StringBuilder()
+        for (_ in 0..size) {
+            output.append(chars[random.nextInt64(chars.size)])
+        }
+        return output.toString()
     }
 }
 

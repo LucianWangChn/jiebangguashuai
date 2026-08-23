@@ -1,0 +1,138 @@
+schema_version: "1.0"
+
+dependencies:
+  - id: ws63_sdk
+    required: true
+    repository_policy: EXTERNAL
+    required_for:
+      - FIRMWARE_BUILD
+      - FLASH
+    detection: 读取 .local/ws63/environment.json 的 sdk_root；禁止猜测绝对路径
+    validation_command: pwsh -File ./hardware/ws63/workflow.ps1 -Action Doctor
+    expected_version: 当前已验证 SDK Git 基线由 Doctor/环境证据记录，仓库不硬编码本机路径
+    missing_behavior: MISSING_DEPENDENCY
+    status: PARTIAL
+    note: 当前外部 SDK 工作树可能包含本地改动，引用示例时必须记录 provenance
+
+  - id: ws63_burn_tool
+    required: false
+    repository_policy: EXTERNAL
+    required_for:
+      - FLASH
+    detection: 环境变量 WS63_BURN_TOOL
+    validation_command: pwsh -File ./hardware/ws63/workflow.ps1 -Action Doctor
+    expected_version: null
+    missing_behavior: MISSING_DEPENDENCY
+    status: PARTIAL
+    note: 可执行文件存在，但产品版本当前 UNKNOWN；Flash 另需 R4 人工确认
+
+  - id: cangjie_sdk
+    required: true
+    repository_policy: EXTERNAL
+    required_for:
+      - AGENT_BUILD
+      - AGENT_TEST
+    detection: PATH 中的 cjc 或环境变量 CANGJIE_HOME
+    validation_command: cjc --version
+    expected_version: 1.0.0
+    missing_behavior: MISSING_DEPENDENCY
+    status: VERIFIED
+
+  - id: cangjie_stdx
+    required: true
+    repository_policy: EXTERNAL
+    required_for:
+      - REAL_GATEWAY_ADAPTER
+    detection: 优先读取 CANGJIE_STDX_PATH；未设置或无效时，在工作区同级 tools/CangjieMagic/libs 下递归发现同时包含 stdx.net.http.cjo 与 libstdx.net.http.dll 的目录
+    validation_command: powershell -ExecutionPolicy Bypass -File ./agent/build.ps1 -SkipRun
+    expected_version: 1.0.0.1
+    missing_behavior: MISSING_DEPENDENCY
+    status: VERIFIED
+
+  - id: codearts_project_assets
+    required: true
+    repository_policy: IN_REPOSITORY
+    required_for:
+      - DEVICE_ENGINEERING_PLANNING
+      - DEVICE_ENGINEERING_VERIFICATION
+    detection: 检查 .codeartsdoer/rule、六个项目 Skill、AGENTS.md、Engineering Memory 与 engineering Registry/Schema/Validator
+    validation_command: python engineering/scripts/validate_engineering.py
+    expected_version: Harness 1.1
+    missing_behavior: MISSING_DEPENDENCY
+    status: VERIFIED
+    note: 仓库资产可独立校验，不等于外部 CodeArts Doer 客户端版本已核验
+
+  - id: codearts_doer_runtime
+    required: false
+    repository_policy: EXTERNAL
+    required_for:
+      - CODEARTS_SKILL_EXECUTION
+    detection: 从当前 CodeArts Doer 客户端 UI、CLI 或运行环境读取版本；仓库不猜测或硬编码宿主版本
+    validation_command: null
+    expected_version: null
+    missing_behavior: MISSING_INFORMATION
+    status: UNKNOWN
+    note: 当前仅验证项目 Rule/Skill 资产；宿主客户端版本和实际加载状态需在 CodeArts 环境中确认
+
+  - id: python_gateway_runtime
+    required: true
+    repository_policy: EXTERNAL
+    required_for:
+      - GATEWAY_TEST
+      - GATEWAY_SERVE
+      - ENGINEERING_VALIDATION
+    detection: PATH 中的 python
+    validation_command: python --version
+    expected_version: ">=3.10"
+    missing_behavior: MISSING_DEPENDENCY
+    status: VERIFIED
+
+  - id: curl
+    required: false
+    repository_policy: EXTERNAL
+    required_for:
+      - MANUAL_API_DIAGNOSIS
+    detection: PATH 中的 curl
+    validation_command: curl --version
+    expected_version: null
+    missing_behavior: SKIP_OPTIONAL
+    status: VERIFIED
+
+  - id: iotda_credentials
+    required: false
+    repository_policy: SECRET_EXTERNAL
+    required_for:
+      - CLOUD_READBACK
+      - CLOUD_MUTATION
+      - GATEWAY_SERVE
+    detection: 由 CredentialDir 或环境变量外部注入；只检查是否设置，不输出值
+    validation_command: null
+    expected_version: null
+    missing_behavior: MISSING_INFORMATION
+    status: UNKNOWN
+
+  - id: wifi_and_device_credentials
+    required: false
+    repository_policy: SECRET_EXTERNAL
+    required_for:
+      - FIRMWARE_RUNTIME_CONFIG
+      - DEVICE_CLOUD_CONNECTION
+    detection: .local/ws63/runtime.json；只检查必填键，不读取到 Registry
+    validation_command: pwsh -File ./hardware/ws63/workflow.ps1 -Action Doctor
+    expected_version: null
+    missing_behavior: MISSING_INFORMATION
+    status: PARTIAL
+
+  - id: harmony_toolchain
+    required: false
+    repository_policy: EXTERNAL
+    required_for:
+      - HARMONY_BUILD
+      - HARMONY_DEVICE_TEST
+    detection: DevEco Studio/Hvigor/HDC 的显式配置路径
+    validation_command: null
+    expected_version: null
+    missing_behavior: MISSING_INFORMATION
+    status: UNKNOWN
+
+reference_assets: []

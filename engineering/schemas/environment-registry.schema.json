@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "environment-registry.schema.json",
+  "title": "External Environment Registry",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "dependencies", "reference_assets"],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "dependencies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "required", "repository_policy", "required_for", "detection", "validation_command", "missing_behavior", "status"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "required": { "type": "boolean" },
+          "repository_policy": { "enum": ["IN_REPOSITORY", "EXTERNAL", "SECRET_EXTERNAL"] },
+          "required_for": { "type": "array", "items": { "type": "string" } },
+          "detection": { "type": "string", "minLength": 1 },
+          "validation_command": { "type": ["string", "null"] },
+          "expected_version": { "type": ["string", "null"] },
+          "missing_behavior": { "enum": ["MISSING_DEPENDENCY", "MISSING_INFORMATION", "SKIP_OPTIONAL"] },
+          "status": { "enum": ["VERIFIED", "PARTIAL", "UNKNOWN"] },
+          "note": { "type": "string" }
+        }
+      }
+    },
+    "reference_assets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "repository_policy", "locator", "status", "facts", "provenance_note"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "repository_policy": { "enum": ["IN_REPOSITORY", "EXTERNAL"] },
+          "locator": { "type": "string", "minLength": 1 },
+          "status": { "enum": ["VERIFIED", "PARTIAL", "UNKNOWN"] },
+          "facts": { "type": "object" },
+          "provenance_note": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  }
+}

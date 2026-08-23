@@ -30,7 +30,9 @@ import agent.planner.*
 import agent.failure.*
 import agent.memory.*
 import std.collection.*
+import std.env.*
 import std.sync.*
+import std.time.*
 
 /// 断言辅助（保留原有自检输出格式）。
 public class Demo {
@@ -102,13 +104,10 @@ public class EventRecorder {
 
     public init() {}
 
-    public func record(msg: AdapterMessage) {
+    public func record(event: DeviceEvent) {
         mutex.lock()
         try {
-            match (msg) {
-                case AdapterMessage.Event(ev) => names.add(ev.name())
-                case AdapterMessage.State(_) => ()
-            }
+            names.add(event.name())
         } finally {
             mutex.unlock()
         }
@@ -427,13 +426,10 @@ public class EventCapture {
 
     public init() {}
 
-    public func record(msg: AdapterMessage): Unit {
+    public func record(event: DeviceEvent): Unit {
         mutex.lock()
         try {
-            match (msg) {
-                case AdapterMessage.Event(ev) => events.add(ev)
-                case AdapterMessage.State(_) => ()
-            }
+            events.add(event)
         } finally {
             mutex.unlock()
         }
@@ -671,6 +667,18 @@ public class RuntimeCheck {
         failures += Demo.check(boot.facts.default_device_id == "room_node_01", "bootstrap: 默认设备 id")
         failures += Demo.check(boot.facts.state_summary.contains("已完成"), "bootstrap: CURRENT_STATE 摘要")
 
+        let logicalBoot = BootstrapContext(
+            "{\"physical_devices\":[{\"id\":\"A01\",\"logical_device_id\":\"room_node_01\"}]}",
+            ""
+        )
+        failures += Demo.check(logicalBoot.facts.default_device_id == "room_node_01",
+            "bootstrap: logical_device_id 优先于资产 id")
+
+        let idA = RequestIds()
+        let idB = RequestIds()
+        failures += Demo.check(idA.next("light") != idB.next("light"),
+            "request_id: 不同生成器首个 ID 不碰撞")
+
         // 从文件加载（尽力而为：路径与 cwd 相关，不硬断言）
         let fromFile = BootstrapContext.fromFiles("book/project.json", "book/CURRENT_STATE.md")
         match (fromFile) {
@@ -899,7 +907,142 @@ public class Scenarios {
     }
 }
 
-main(): Int64 {
+/// 真实 Gateway 的显式 CLI。无参数路径仍只运行原 Mock 自检。
+public class RealCli {
+    private static let DEFAULT_BASE_URL: String = "http://127.0.0.1:8787"
+    private static let DEFAULT_DEVICE_ID: String = "room_node_01"
+
+    public static func run(args: Array<String>): Int64 {
+        if (args.size == 0) {
+            return usage()
+        }
+        match (args[0]) {
+            case "--real-state" => return runState(args)
+            case "--real-events" => return runEvents(args)
+            case "--real-command" => return runCommand(args)
+            case "--diagnostic-request-id" => return runRequestIdSample(args)
+            case _ => return usage()
+        }
+    }
+
+    private static func runState(args: Array<String>): Int64 {
+        if (args.size > 2) {
+            return usage()
+        }
+        let deviceId = if (args.size == 2) { args[1] } else { defaultDeviceId() }
+        let snapshot = buildAdapter().getState(deviceId)
+        println(snapshot.toJson())
+        return 0
+    }
+
+    private static func runEvents(args: Array<String>): Int64 {
+        if (args.size > 2) {
+            return usage()
+        }
+        let deviceId = if (args.size == 2) { args[1] } else { defaultDeviceId() }
+        let adapter = buildAdapter()
+        println(adapter.getState(deviceId).toJson())
+        adapter.subscribeEvents(deviceId, { event: DeviceEvent => println(event.toJson()) })
+        println("event subscription active; press Ctrl+C to stop")
+        while (true) {
+            sleep(Duration.second)
+        }
+        return 0
+    }
+
+    private static func runCommand(args: Array<String>): Int64 {
+        if (args.size < 2 || args.size > 3) {
+            return usage()
+        }
+        let input = args[1]
+        var text: String = ""
+        if (input == "开灯" || input == "open-light") {
+            text = "开灯"
+        } else if (input == "关灯" || input == "close-light") {
+            text = "关灯"
+        } else {
+            println("real command must be 开灯/关灯 or open-light/close-light")
+            return 2
+        }
+        let deviceId = if (args.size == 3) { args[2] } else { defaultDeviceId() }
+        let adapter = buildAdapter()
+        adapter.requireAgentControlOwner()
+        let policy = AutonomyPolicy()
+        policy.allow(deviceId)
+        let memory = MemoryPipeline()
+        let outcome = AgentRuntime.handle(
+            adapter,
+            InputClass.ExplicitCommand,
+            text,
+            deviceId,
+            policy,
+            memory,
+            "REAL"
+        )
+        println("FINAL_OUTCOME=" + outcome.describe())
+        var finalStateAvailable = false
+        try {
+            let finalState = adapter.getState(deviceId)
+            println("FINAL_STATE=" + finalState.toJson())
+            finalStateAvailable = true
+        } catch (e: Exception) {
+            println("FINAL_STATE=UNKNOWN")
+            println("FINAL_WARNING=planner outcome preserved; final state readback failed: ${e.message}")
+        }
+        if (!finalStateAvailable) {
+            // Planner may already have completed its own verification. Preserve that
+            // outcome for diagnosis, but use a non-zero exit for the later uncertainty.
+            return 2
+        }
+        match (outcome) {
+            case RunOutcome.Completed => return 0
+            case RunOutcome.CompletedWithWarning(_) => return 0
+            case RunOutcome.NoOp(_) => return 0
+            case _ => return 2
+        }
+    }
+
+    private static func runRequestIdSample(args: Array<String>): Int64 {
+        if (args.size != 1) {
+            return usage()
+        }
+        println(RequestIds().next("process"))
+        return 0
+    }
+
+    private static func buildAdapter(): RealGatewayAdapter {
+        return RealGatewayAdapter(
+            baseUrl: envOr("JBG_GATEWAY_BASE_URL", DEFAULT_BASE_URL),
+            bearerToken: envOr("GATEWAY_API_TOKEN", "")
+        )
+    }
+
+    private static func defaultDeviceId(): String {
+        return envOr("JBG_DEVICE_ID", DEFAULT_DEVICE_ID)
+    }
+
+    private static func envOr(name: String, fallback: String): String {
+        match (getVariable(name)) {
+            case Some(value) =>
+                if (!value.trimAscii().isEmpty()) {
+                    return value.trimAscii()
+                }
+                return fallback
+            case None => return fallback
+        }
+    }
+
+    private static func usage(): Int64 {
+        println("usage:")
+        println("  agent.exe --real-state [device_id]")
+        println("  agent.exe --real-events [device_id]")
+        println("  agent.exe --real-command <开灯|关灯|open-light|close-light> [device_id]")
+        println("env: JBG_GATEWAY_BASE_URL, JBG_DEVICE_ID, GATEWAY_API_TOKEN")
+        return 2
+    }
+}
+
+private func runMockChecks(): Int64 {
     var failures: Int64 = 0
     failures += SelfCheck.run()
     failures += RuntimeCheck.run()
@@ -911,4 +1054,16 @@ main(): Int64 {
     }
     println("${failures} CHECK(S) FAILED")
     return failures
+}
+
+main(args: Array<String>): Int64 {
+    if (args.size == 0) {
+        return runMockChecks()
+    }
+    try {
+        return RealCli.run(args)
+    } catch (e: Exception) {
+        println("real gateway operation failed: ${e.message}")
+        return 2
+    }
 }

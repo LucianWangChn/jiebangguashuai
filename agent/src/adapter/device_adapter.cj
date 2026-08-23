@@ -7,24 +7,17 @@
 // 上层（Agent Tool / Gateway 模拟）只依赖该接口，不关心底层链路
 // （MQTT / IoTDA / 串口 / NearLink / 进程内 Mock）。
 //
-// 推送通道说明（契约第 5/6/7 节）：
-//   - 状态变化立即上报 + 每 5 秒心跳 → DeviceState 消息（Gateway 据此计算可用性）；
-//   - 变化语义 → DeviceEvent 消息（motion_changed / brightness_changed /
-//     light_reported_changed / control_mode_changed）。
-//   因此订阅回调收到 AdapterMessage（State | Event）联合。
+// 推送通道说明（冻结映射）：
+//   - Gateway 内部使用 DeviceState 心跳计算可用性；
+//   - Agent 的 subscribe_events 只接收规范化 DeviceEvent；
+//   - 当前事实始终由 getState() 返回的 DeviceSnapshot 提供。
 
 package agent.adapter
 
 import agent.contract.*
 
-/// 设备推送消息：DeviceState（状态上报 / 心跳）或 DeviceEvent（规范化事件）。
-public enum AdapterMessage {
-    | State(DeviceState)
-    | Event(DeviceEvent)
-}
-
 /// DeviceAdapter：对上层隐藏具体设备链路的适配器接口。
-/// 订阅回调类型为 (AdapterMessage) -> Unit。
+/// 订阅回调类型为 (DeviceEvent) -> Unit。
 public interface DeviceAdapter {
     /// 获取设备快照（设备状态 + Gateway 可用性）。设备不存在时抛异常。
     func getState(deviceId: String): DeviceSnapshot
@@ -36,8 +29,9 @@ public interface DeviceAdapter {
     /// 切换控制模式；requestId 为幂等键。
     func setControlMode(deviceId: String, mode: ControlMode, requestId: String): ToolExecutionResult
 
-    /// 订阅设备推送（状态 + 事件）。重复订阅会替换回调。
-    func subscribeEvents(deviceId: String, callback: (AdapterMessage) -> Unit): Unit
+    /// 订阅设备事件。事件只负责唤醒 Agent；处理时应重新调用 getState() 校准事实。
+    /// 重复订阅会替换回调。
+    func subscribeEvents(deviceId: String, callback: (DeviceEvent) -> Unit): Unit
 
     /// 取消订阅。
     func unsubscribeEvents(deviceId: String): Unit
