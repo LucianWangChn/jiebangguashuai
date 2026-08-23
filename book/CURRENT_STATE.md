@@ -15,21 +15,22 @@
 - Gateway 已实现 `control_owner=presence_policy|agent`：Agent 模式不切 REMOTE、不运行 presence 策略，也不自行发灯控命令。
 - Gateway 停机软件安全链已覆盖：先关闭命令接纳、拒绝 partial-body、排空已接纳命令；HTTP 清理异常仍排空；等待 presence worker 确定退出后再恢复 AUTO；启动异常事务回滚；AUTO 未确认或关键清理失败时非零退出并保留 status/evidence。
 - IoTDA `smarthome` 已精确对齐为 `power/presence` 与 `set_light/set_control_mode`；课程遗留模型字段已清理，路由规则 `jbg_device_contract_v1` 已激活。
-- Engineering Harness 已建立 Device Manifest、Capability/Interface/Environment Registry、EngineeringTask/Result/Memory Schema、项目 Rule、6 个项目 Skill、结构化 Engineering Memory、Validator 与 Doctor；仓库内项目资产已通过软件校验，外部 CodeArts Doer 客户端版本与实际加载状态仍为 `UNKNOWN`。
+- Engineering Harness 已建立 Device Manifest、Capability/Interface/Environment Registry、EngineeringTask/Result/Memory Schema、项目 Rule、6 个项目 Skill、结构化 Engineering Memory、Validator 与 Doctor；仓库内项目资产已通过软件校验。CodeArts CLI `26.8.8` 已实际加载项目 Rule/Skill，并完成不含具体未来设备目标的只读 Harness/Memory 验收；认证仅在本机受控进程中临时注入，当前进程没有持久认证状态。
 - Harness 已提供通用 `CREATE_DEVICE` 与 `EVOLVE_DEVICE` 模板及纯内存语义自测。仓库不预置下一台设备的名称、能力、硬件、接口、拓扑或云映射；这些信息只在用户向 CodeArts 提交具体任务后由 Gap Analysis 发现并生成草案。
 
 ## 部分完成
 
 - Agent RealGatewayAdapter 目前证据为 localhost fixture 的 E1 软件验证；尚未执行 Agent → 正式 Python Gateway → IoTDA → WS63 的真实命令与事件 E2E。
+- 正式运行时拓扑已固定为 `OpenHarmony ↔ Agent ↔ Gateway ↔ IoTDA/设备`；但 Agent 当前只有命令行入口，尚未实现供 OpenHarmony 使用的请求、授权、任务状态和事件服务边界。
 - Gateway 新增的停机异常路径只有确定性软件测试；尚未在实体设备上执行断网、超时、进程中断和恢复失败注入。
-- Harmony 当前只有 ArkTS 主页面源码，缺少完整工程元数据、构建验证与真机证据；页面接口与正式 Gateway 的端口、路径、SSE 及真机网络地址仍需统一。
+- Harmony 当前只有 ArkTS 主页面源码，缺少完整工程元数据、构建验证与真机证据；页面仍需迁移到尚未冻结的 OpenHarmony—Agent 服务契约，正式产品路径不得直接依赖 Gateway URL、SSE 或凭据。
 - OLED 驱动返回 `oled=ready`，但页面仍需人工目视确认。
 - 30 分钟稳定性与实体影像证据尚待补充。
 
 ## 未完成
 
-- Agent、正式 Python Gateway、IoTDA 和现有 WS63 的实体 E2E；
-- Harmony 工程补齐、正式接口迁移与真机展示；
+- OpenHarmony → Agent → 正式 Python Gateway → IoTDA → 现有 WS63 → 回读 → Agent → OpenHarmony 的实体 E2E；
+- OpenHarmony—Agent 服务契约、Agent 服务入口、Harmony 工程补齐、正式接口迁移与真机展示；
 - 实板故障降级与恢复注入；
 - 下一项设备工程任务尚未指定；其身份、能力、硬件接口、拓扑、固件 profile、云映射及验收范围必须在收到用户任务后再发现和建模。
 
@@ -39,5 +40,6 @@
 2. 当前没有预置的新设备任务。用户向 CodeArts 提交具体设备目标后，Harness 才分类为 `CREATE_DEVICE` 或 `EVOLVE_DEVICE`，随后建立 Context、Gap、Impact、Plan 和草案；不从历史聊天或示例推断目标设备。
 3. Agent 实体链验证必须以 Gateway `control_owner=agent` 启动，并在单独授权后执行；结束时确认 AUTO 恢复。
 4. 后续任何云端写操作需要新的 R3 授权；每次烧录、复位或实体刺激需要绑定确切资产与固件身份的新 R4 授权。
+5. 正式产品主链路只能是 `OpenHarmony ↔ Agent ↔ Gateway ↔ IoTDA/设备`；人工只读诊断可以直接访问 Gateway，但不得作为 E5 或正式界面实现。
 
 固件身份、端云证据和复盘见 [`../hardware/ws63/NOTES.md`](../hardware/ws63/NOTES.md)。

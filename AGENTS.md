@@ -19,7 +19,7 @@
 17. 本机绝对路径、原始日志、密码、Secret、Token、Cookie、账号资料和临时产物只能进入被忽略的 `.local/` 或外部环境，不得提交或写入 Registry。
 18. 保持模块唯一公共入口和既有模板风格；保留其他人的并行改动，不重写已通过的 Schema、Registry 或验证脚本。
 19. 只有新证据成立后才把能力从 `ABSENT/TARGET/PARTIAL/UNKNOWN` 提升为 `CURRENT/VERIFIED`，并同步 `engineering/`、`book/CURRENT_STATE.md` 与 `book/project.json`。
-20. 在用户提交具体设备或能力目标前，不得预置下一任务的设备名、能力、硬件、候选接口、拓扑或云映射，也不得保存针对未来目标的 task/manifest fixture。通用性用模板和内存 synthetic 自测证明。
+20. 在用户提交具体设备或能力目标前，不得预置下一任务的设备名、能力、硬件、候选接口、拓扑或云映射，也不得保存针对未来目标的 task/manifest/result fixture。`book/project.json.active_task` 为 null 时，`engineering/examples/` 下不得存在任何具体任务文件；通用性只用模板和内存 synthetic 自测证明。
 21. `engineering/memory/records.yaml` 可隔离保存已脱敏、范围明确但根因尚待验证的 `CANDIDATE`，但只在具体任务和当前事实已知后检索匹配的 `ACTIVE`。记忆低于新鲜实测、现行源码、活动 Manifest、Registry 和当前状态文档，不能填充 UNKNOWN、提升能力或授予权限。
 22. 非显然问题使用 `record-engineering-memory` Skill 去重和沉淀。每项证据必须绑定仓库内文件、精确 locator、校验时间和提交或 WORKTREE 内容哈希；E2+ 另绑定脱敏 evidence ID 或固件哈希。聊天、附件、原始日志、`engineering/examples/`、运行期 Agent Memory、当前状态文件、普通常识和无边界猜测不得作为工程记忆证据。
 23. 只有根因成立且至少有通过或已观察的 E1+ 证据时才能晋升 `ACTIVE`。失效、推翻和替代必须显式标为 `STALE/INVALIDATED/SUPERSEDED`；替代关系必须双向一致，历史记录不得静默覆盖。

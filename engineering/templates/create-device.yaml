@@ -24,6 +24,7 @@ repository_baseline:
   source: 实例化任务前运行 git branch --show-current、git rev-parse HEAD 与 git status --short
 source_consistency: []
 constraints:
+  - 这是通用模板，不是具体设备草案；只有当前用户提交目标且 book/project.json.active_task 已绑定后才能实例化到 engineering/examples
   - 未经审批不得执行云端写操作或烧录
   - 不能猜测任何硬件组件、接口或总线、地址、引脚、云设备 ID 或凭据
 known_facts: []

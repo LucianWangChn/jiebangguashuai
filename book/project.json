@@ -31,7 +31,7 @@
       "public_entry": "agent/build.ps1",
       "runtime_entry": "agent/run.ps1",
       "status": "REAL_GATEWAY_ADAPTER_SOFTWARE_VERIFIED",
-      "note": "Mock scenarios and the RealGatewayAdapter stdx HTTP/SSE chain are verified against a localhost fixture at E1. Proxy bypass, conservative UNKNOWN mapping, callback self-unsubscribe, /health control-owner admission and Planner-to-HTTP readback are covered; the formal Python Gateway and physical WS63 E2E remain pending."
+      "note": "Mock scenarios and the RealGatewayAdapter stdx HTTP/SSE chain are verified against a localhost fixture at E1. Proxy bypass, conservative UNKNOWN mapping, callback self-unsubscribe, /health control-owner admission and Planner-to-HTTP readback are covered. The formal runtime topology is OpenHarmony <-> Agent <-> Gateway <-> IoTDA/device, but the Agent currently exposes only command-line entry points; the OpenHarmony-facing request, authorization, task-status and event service boundary plus the physical E2E remain pending."
     },
     "gateway": {
       "path": "gateway",
@@ -44,7 +44,7 @@
       "public_entry": "engineering/scripts/validate_engineering.py",
       "status": "PARTIAL",
       "project_assets_status": "SOFTWARE_VERIFIED",
-      "external_codearts_runtime_status": "UNKNOWN",
+      "external_codearts_runtime_status": "READ_ONLY_SKILL_LOADING_VERIFIED_AUTH_EXTERNAL",
       "engineering_memory": {
         "path": "engineering/memory/records.yaml",
         "schema": "engineering/schemas/engineering-memory.schema.json",
@@ -55,12 +55,12 @@
         "validation": "REPOSITORY_CONTAINMENT_LOCATOR_REVISION_SUPERSESSION_AND_ACTIVE_COUNT",
         "precedence": "CURRENT_EVIDENCE_AND_FACTS_OVER_MEMORY"
       },
-      "note": "Machine-readable manifests and registries, generic CREATE_DEVICE/EVOLVE_DEVICE templates, EngineeringTask/Result/Memory schemas, six CodeArts project skills, project rules, validator and doctor are software-verified. Engineering Memory quarantines CANDIDATE records, retrieves ACTIVE only, anchors every evidence item to a repository file/locator/revision and requires an artifact for E2+. No future device identity or capability is pre-seeded; the external CodeArts Doer client version and actual skill loading remain unverified."
+      "note": "Machine-readable manifests and registries, generic CREATE_DEVICE/EVOLVE_DEVICE templates, EngineeringTask/Result/Memory schemas, six CodeArts project skills, project rules, validator and doctor are software-verified. Engineering Memory quarantines CANDIDATE records, retrieves ACTIVE only, anchors every evidence item to a repository file/locator/revision and requires an artifact for E2+. No future device identity or capability is pre-seeded. CodeArts CLI 26.8.8 has loaded the project Rule/Skills and completed read-only Harness/Memory acceptance; credentials remain external and are not persisted, so each fresh authenticated run still requires local process injection."
     },
     "harmony": {
       "path": "harmony",
       "status": "SOURCE_PARTIAL",
-      "note": "One ArkTS page is present; complete project metadata, build verification and device evidence are pending."
+      "note": "One ArkTS page is present. The formal product path is OpenHarmony <-> Agent <-> Gateway <-> IoTDA/device; the OpenHarmony-Agent service contract, complete project metadata, interface migration, build verification and device evidence are pending. Direct Harmony-to-Gateway access is diagnostic only and is not the formal product path."
     }
   },
   "capabilities": {

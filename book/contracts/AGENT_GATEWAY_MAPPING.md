@@ -8,6 +8,20 @@
 > Python `gateway/iot_gateway/` 是正式 Gateway；Node.js `gateway.js + internal/*.js`
 > 仅为离线模拟参考，不是 Agent 的正式传输接口。
 
+## 0. 产品运行时边界
+
+本文件定义的是 `Agent ↔ Gateway` 的设备 Tool 传输接口，不是 OpenHarmony 的应用接口。
+正式产品主链路固定为：
+
+```text
+OpenHarmony 应用 ↔ Product Agent ↔ RealGatewayAdapter ↔ Gateway ↔ IoTDA / 设备
+```
+
+OpenHarmony 正式应用不得直接调用本文件的状态、事件或命令端点，也不得持有
+`GATEWAY_API_TOKEN`、IoTDA 凭据或设备 Secret。人工只读诊断可以直接访问 Gateway，
+但不属于产品主链路，也不能作为 E5 证据。`OpenHarmony ↔ Agent` 的请求、授权、任务
+状态和事件服务契约尚未冻结，应在 Harmony 正式接入前单独定义。
+
 ## 1. 三层名称与一一对应关系
 
 | Device Contract Tool（snake_case） | 仓颉 `RealGatewayAdapter`（camelCase） | 正式 Gateway 传输接口 |
@@ -64,7 +78,7 @@ MQTT Topic、Authorization Header 或 JSON。上述传输细节全部封装在
 - `subscribeEvents` 回调只接收完整 `DeviceEvent`，不接收 `DeviceState` 心跳；
 - 事件只负责唤醒 Agent。收到事件后调用 `getState()`，以最新
   `DeviceSnapshot` 作为当前事实；
-- 人工查看状态可直接打开：
+- 人工诊断查看状态可直接打开；该路径不是 OpenHarmony 正式接口：
   <http://127.0.0.1:8787/v1/devices/room_node_01/state>。
 
 ## 2. 刘川可直接复制的最终仓颉接口声明

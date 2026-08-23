@@ -60,19 +60,19 @@ dependencies:
     expected_version: Harness 1.1
     missing_behavior: MISSING_DEPENDENCY
     status: VERIFIED
-    note: 仓库资产可独立校验，不等于外部 CodeArts Doer 客户端版本已核验
+    note: 仓库资产可独立校验；外部客户端与认证就绪状态另见 codearts_doer_runtime
 
   - id: codearts_doer_runtime
     required: false
     repository_policy: EXTERNAL
     required_for:
       - CODEARTS_SKILL_EXECUTION
-    detection: 从当前 CodeArts Doer 客户端 UI、CLI 或运行环境读取版本；仓库不猜测或硬编码宿主版本
-    validation_command: null
-    expected_version: null
+    detection: 运行 codearts --version，并在本机安全注入认证环境后执行只读项目 Skill 验收；不输出或持久化凭据
+    validation_command: codearts --version
+    expected_version: "26.8.8"
     missing_behavior: MISSING_INFORMATION
-    status: UNKNOWN
-    note: 当前仅验证项目 Rule/Skill 资产；宿主客户端版本和实际加载状态需在 CodeArts 环境中确认
+    status: PARTIAL
+    note: 2026-08-23 已验证 CLI 26.8.8 能加载项目 Rule/Skill 并完成只读 Harness/Memory 验收；认证保持外部且当前进程未注入 AK/SK，因此新模型调用仍需本机重新注入
 
   - id: python_gateway_runtime
     required: true

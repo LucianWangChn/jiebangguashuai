@@ -1,21 +1,49 @@
 # 系统架构
 
+## 正式运行时拓扑
+
+产品主链路固定为：
+
+```text
+用户
+↕
+OpenHarmony 应用
+↕ 用户请求、授权、任务状态与事件
+Product Agent
+↕ Device Tool / RealGatewayAdapter
+Gateway
+↕ IoTDA 协议与设备通道
+IoTDA / 实体设备
+```
+
+设备状态和事件沿相反方向返回：`设备 → IoTDA → Gateway → Agent → OpenHarmony`。
+OpenHarmony 正式应用只连接 Agent 的应用服务边界，不直接调用 Gateway 的设备状态、
+事件或命令接口，也不持有 Gateway Token、IoTDA 凭据或设备 Secret。人工诊断工具可以
+只读访问 Gateway，但该路径不是产品主链路，也不能作为 E5 的界面闭环证据。
+
+Agent 与 Gateway 可以部署在同一主机或不同受信主机上；部署位置不改变上述逻辑边界。
+当前仓库尚未实现和冻结 `OpenHarmony ↔ Agent` 服务契约，因此该段链路仍为目标状态。
+
 ## 产品闭环
 
 ```text
-用户指令 / 真实环境事件
+用户通过 OpenHarmony 提交指令或授权
 → Product Agent
 → Context Planner
 → 权限与设备能力校验
 → Tool / Skill 选择
-→ 真实端云链路
+→ Gateway → IoTDA / 真实端云链路
 → 实体设备执行
 → 状态回读与独立验证
-→ OpenHarmony 展示
+→ Gateway → Product Agent
+→ OpenHarmony 展示任务状态、真实回读与执行轨迹
 → 事件与记忆更新
 ```
 
-明确指令、模糊需求和事件触发都进入同一运行时，但决策策略不同：明确指令强调忠实执行；模糊需求强调上下文和澄清；自治事件强调授权、新鲜度、冷却和安全降级。
+真实环境事件从设备经 IoTDA、Gateway 进入 Agent，再由 Agent 决定是否规划动作并向
+OpenHarmony 推送状态或授权请求。明确指令、模糊需求和事件触发都进入同一 Agent
+运行时，但决策策略不同：明确指令强调忠实执行；模糊需求强调上下文和澄清；自治
+事件强调授权、新鲜度、冷却和安全降级。
 
 ## 模块边界
 
@@ -25,15 +53,21 @@
 
 ### Product Agent
 
-负责理解目标、选择设备、规划动作、权限判断、工具调用、结果验证和失败重规划。它不是关键词映射器，也不应被固定流程提示词替代。
+负责向 OpenHarmony 暴露应用服务边界，并完成目标理解、设备选择、动作规划、权限判断、
+工具调用、结果验证和失败重规划。它不是关键词映射器，也不应被固定流程提示词替代。
+OpenHarmony 的控制请求必须先进入 Agent，不能绕过 Planner、Policy、Tool 和回读验证。
 
 ### OpenHarmony
 
-负责人机交互、授权确认、设备状态和执行轨迹展示。界面状态必须来自真实回读，不能把命令受理当成执行完成。
+负责人机交互、授权确认、任务状态、设备状态和执行轨迹展示。它只依赖 Agent 的应用
+服务接口，不依赖 Gateway URL、IoTDA API、MQTT Topic 或设备凭据。界面状态必须来自
+Agent 返回的真实回读和验证结果，不能把请求受理当成执行完成。
 
 ### Cloud / Gateway
 
-负责真实设备链路、在线状态、命令和属性回读。IoTDA accepted 只表示请求被接收，不构成实体成功证据。
+负责 Agent 面向设备的 Tool 传输边界、真实设备链路、在线状态、命令和属性回读。
+Gateway 不承担正式产品的人机交互入口；IoTDA accepted 只表示请求被接收，不构成实体
+成功证据。
 
 ### Engineering Harness
 

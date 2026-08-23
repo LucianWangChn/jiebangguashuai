@@ -27,7 +27,7 @@
 - 光照 lux 数值；
 - RGB 颜色控制；
 - PWM 亮度控制；
-- 温湿度、蜂鸣器、OLED 等其他设备能力；
+- 本 RC 未覆盖的其他传感、执行与显示能力；
 - MQTT Topic、IoTDA Topic、串口帧或 NearLink UUID；
 - 通过软件状态冒充物理验证。
 

@@ -102,6 +102,64 @@ def _known_status(document: dict[str, Any], field: str) -> str:
     return str(value.get("status", "")) if isinstance(value, dict) else ""
 
 
+def _example_fixture_binding_errors(
+    project_document: dict[str, Any],
+    fixture_paths: list[str],
+    task_ids_by_path: dict[str, str],
+    label: str,
+) -> list[str]:
+    """Bind every saved example fixture to one explicit current EngineeringTask."""
+    errors: list[str] = []
+    supported_paths = {
+        path
+        for path in fixture_paths
+        if path.endswith((".task.yaml", ".manifest.yaml", ".result.yaml"))
+    }
+    unsupported_paths = sorted(set(fixture_paths) - supported_paths)
+    if unsupported_paths:
+        errors.append(
+            f"{label}: engineering/examples contains unsupported files: {unsupported_paths}"
+        )
+
+    active_task = project_document.get("active_task")
+    if active_task is None:
+        if fixture_paths:
+            errors.append(
+                f"{label}: active_task is null, so engineering/examples must be empty: "
+                f"{sorted(fixture_paths)}"
+            )
+        return errors
+
+    if not isinstance(active_task, dict):
+        errors.append(f"{label}: active_task must be null or an object")
+        return errors
+
+    task_id = active_task.get("task_id")
+    task_path = active_task.get("task_path")
+    if not isinstance(task_id, str) or not task_id.strip():
+        errors.append(f"{label}: active_task.task_id must be a non-empty string")
+    if not isinstance(task_path, str) or not task_path.strip():
+        errors.append(f"{label}: active_task.task_path must be a non-empty string")
+        return errors
+    if task_path not in task_ids_by_path:
+        errors.append(
+            f"{label}: active_task.task_path must identify a saved *.task.yaml fixture: "
+            f"{task_path!r}"
+        )
+        return errors
+    if len(task_ids_by_path) != 1:
+        errors.append(
+            f"{label}: exactly one active *.task.yaml fixture is allowed, found "
+            f"{sorted(task_ids_by_path)}"
+        )
+    if isinstance(task_id, str) and task_id.strip() and task_ids_by_path[task_path] != task_id:
+        errors.append(
+            f"{label}: active_task.task_id {task_id!r} does not match "
+            f"{task_path} task_id {task_ids_by_path[task_path]!r}"
+        )
+    return errors
+
+
 def _duplicate_id_errors(
     items: list[dict[str, Any]], key: str, collection: str, label: str
 ) -> list[str]:
@@ -806,6 +864,38 @@ def _task_semantic_self_test() -> list[str]:
     return errors
 
 
+def _example_fixture_binding_self_test() -> list[str]:
+    errors: list[str] = []
+    if _example_fixture_binding_errors({"active_task": None}, [], {}, "positive-control"):
+        errors.append("Inactive-task fixture self-test: empty fixture set was rejected")
+    if not _example_fixture_binding_errors(
+        {"active_task": None},
+        ["engineering/examples/nested/future-device.txt"],
+        {},
+        "negative-control",
+    ):
+        errors.append("Inactive-task fixture self-test: nested pre-seeded file was accepted")
+    active_path = "engineering/examples/synthetic_current_device.task.yaml"
+    active_project = {
+        "active_task": {"task_id": "synthetic-current-task", "task_path": active_path}
+    }
+    if _example_fixture_binding_errors(
+        active_project,
+        [active_path, "engineering/examples/synthetic_current_device.manifest.yaml"],
+        {active_path: "synthetic-current-task"},
+        "active-control",
+    ):
+        errors.append("Inactive-task fixture self-test: active task fixture was rejected")
+    if not _example_fixture_binding_errors(
+        {"active_task": {"task_id": "different-task", "task_path": active_path}},
+        [active_path],
+        {active_path: "synthetic-current-task"},
+        "mismatch-control",
+    ):
+        errors.append("Inactive-task fixture self-test: mismatched active task was accepted")
+    return errors
+
+
 def _git_head() -> str:
     completed = subprocess.run(
         ["git", "rev-parse", "HEAD"],
@@ -1190,6 +1280,26 @@ def _custom_checks() -> tuple[list[str], list[str]]:
             checked.append(relative)
         return True
 
+    example_root = ENGINEERING_ROOT / "examples"
+    all_example_paths = sorted(path for path in example_root.rglob("*") if path.is_file())
+    task_fixture_paths = [path for path in all_example_paths if path.name.endswith(".task.yaml")]
+    manifest_fixture_paths = [
+        path for path in all_example_paths if path.name.endswith(".manifest.yaml")
+    ]
+    result_fixture_paths = [path for path in all_example_paths if path.name.endswith(".result.yaml")]
+    all_example_relative = [str(path.relative_to(REPO_ROOT)).replace("\\", "/") for path in all_example_paths]
+    task_ids_by_path = {
+        str(path.relative_to(REPO_ROOT)).replace("\\", "/"): str(_load(path).get("task_id", ""))
+        for path in task_fixture_paths
+    }
+    project_path = REPO_ROOT / "book" / "project.json"
+    if record(project_path):
+        errors.extend(
+            _example_fixture_binding_errors(
+                _load(project_path), all_example_relative, task_ids_by_path, "book/project.json"
+            )
+        )
+
     manifest_paths = sorted((ENGINEERING_ROOT / "registry" / "devices").glob("*.yaml"))
     manifests = {path.stem: _load(path) for path in manifest_paths}
     logical_ids: dict[str, str] = {}
@@ -1220,7 +1330,7 @@ def _custom_checks() -> tuple[list[str], list[str]]:
                 errors.append(f"duplicate asset_id: {asset_id}")
             asset_ids.add(asset_id)
 
-    for path in sorted((ENGINEERING_ROOT / "examples").glob("*.manifest.yaml")):
+    for path in manifest_fixture_paths:
         document = _load(path)
         logical_id = str(_known_value(document["identity"], "logical_device_id") or "")
         expected_name = f"{logical_id}.manifest.yaml"
@@ -1229,9 +1339,7 @@ def _custom_checks() -> tuple[list[str], list[str]]:
                 f"{path.relative_to(REPO_ROOT)}: filename must equal {expected_name!r}"
             )
 
-    all_manifest_paths = manifest_paths + sorted(
-        (ENGINEERING_ROOT / "examples").glob("*.manifest.yaml")
-    )
+    all_manifest_paths = manifest_paths + manifest_fixture_paths
     for path in all_manifest_paths:
         document = _load(path)
         identity = document["identity"]
@@ -1312,7 +1420,7 @@ def _custom_checks() -> tuple[list[str], list[str]]:
             errors.append(
                 f"{path.relative_to(REPO_ROOT)}: impact must contain every canonical layer exactly once"
             )
-    for path in sorted((ENGINEERING_ROOT / "examples").glob("*.task.yaml")):
+    for path in task_fixture_paths:
         document = _load(path)
         relative = path.relative_to(REPO_ROOT)
         errors.extend(_task_semantic_errors(document, str(relative), set(logical_ids)))
@@ -1495,7 +1603,7 @@ def _custom_checks() -> tuple[list[str], list[str]]:
                         f"{draft_path.relative_to(REPO_ROOT)}"
                     )
 
-    for path in sorted((ENGINEERING_ROOT / "examples").glob("*.result.yaml")):
+    for path in result_fixture_paths:
         document = _load(path)
         relative = str(path.relative_to(REPO_ROOT))
         errors.extend(_result_semantic_errors(document, relative))
@@ -1813,15 +1921,15 @@ def main() -> int:
     )
     targets.extend(
         (path, "engineering-task.schema.json")
-        for path in sorted((ENGINEERING_ROOT / "examples").glob("*.task.yaml"))
+        for path in sorted((ENGINEERING_ROOT / "examples").rglob("*.task.yaml"))
     )
     targets.extend(
         (path, "device-manifest.schema.json")
-        for path in sorted((ENGINEERING_ROOT / "examples").glob("*.manifest.yaml"))
+        for path in sorted((ENGINEERING_ROOT / "examples").rglob("*.manifest.yaml"))
     )
     targets.extend(
         (path, "engineering-result.schema.json")
-        for path in sorted((ENGINEERING_ROOT / "examples").glob("*.result.yaml"))
+        for path in sorted((ENGINEERING_ROOT / "examples").rglob("*.result.yaml"))
     )
 
     errors: list[str] = []
@@ -1841,6 +1949,8 @@ def main() -> int:
     errors.extend(_result_completion_self_test())
     checked.append("engineering/schemas/engineering-task.schema.json#semantic-negative-self-test")
     errors.extend(_task_semantic_self_test())
+    checked.append("book/project.json#active-task-fixture-binding-self-test")
+    errors.extend(_example_fixture_binding_self_test())
     checked.append("engineering/schemas/engineering-memory.schema.json#semantic-negative-self-test")
     errors.extend(_memory_semantic_self_test())
 

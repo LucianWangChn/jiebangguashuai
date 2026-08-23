@@ -8,7 +8,7 @@
 //   - 命令（契约 §10/§11）：set_light(power) / set_control_mode(mode)
 //   - ToolExecutionResult.status ∈ {SUCCESS, FAILED, UNKNOWN}（契约 §16）；5s 超时 → UNKNOWN（契约 §13.1）
 //
-// 与 Agent 的通信接口（HTTP 提案；真实传输适配未冻结，见契约 §21，Gateway 就绪后按此对齐）：
+// 与 Agent 的通信接口（HTTP 提案；OpenHarmony—Agent 服务契约与实现尚未冻结，见契约 §21）：
 //   GET  {base}/api/v1/devices/{device_id}/snapshot   → DeviceSnapshot JSON
 //   POST {base}/api/v1/devices/{device_id}/commands   → body: Command JSON → ToolExecutionResult JSON
 //   POST {base}/api/v1/autonomy/confirm               → body: {request_id, approved}（自治执行授权确认）

@@ -31,7 +31,7 @@ Harness `1.1` 要求关键身份、固件、契约和云字段使用带 `value/s
 6. 进入实施后按 R1 仓库修改、R2 构建测试、R3 云端变更、R4 烧录或实体操作逐级取得授权与证据。
 7. 接口字段或传输变化时使用 `propagate-interface-change` 覆盖所有生产者和消费者，最后使用 `verify-engineering-change` 核对证据等级。任务若产生了已归因、已验证且非显然的经验，再使用 `record-engineering-memory` 去重并沉淀。
 
-仓库只保留通用 `CREATE_DEVICE` / `EVOLVE_DEVICE` 模板。具体目标、能力、候选 SDK 与草案必须从当轮用户需求和新鲜事实生成；不得把上一次演练或示例当作下一设备知识。
+仓库只保留通用 `CREATE_DEVICE` / `EVOLVE_DEVICE` 模板。具体目标、能力、候选 SDK 与草案必须从当轮用户需求和新鲜事实生成；不得把上一次演练或示例当作下一设备知识。`book/project.json.active_task` 为 null 时，Validator 会递归拒绝 `engineering/examples/` 下的任何文件；非空时必须同时记录 `task_id` 与仓库相对 `task_path`，且它们必须与目录中唯一的当前 `*.task.yaml` 一致。具体草案只能在当前用户任务绑定后生成。
 
 EngineeringResult 必须记录 `execution_mode`、目标设备、请求能力、结构化拓扑/云快照和授权证据。`PLAN_ONLY` 不能宣称完成或记录 R3/R4 副作用；`COMPLETED` 的 build/test/software/cloud/physical 与验收行只允许 `PASS` 或 `NOT_APPLICABLE`，并且至少有一项真实 `PASS`。
 
