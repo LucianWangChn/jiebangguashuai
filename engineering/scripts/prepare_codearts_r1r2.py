@@ -621,17 +621,17 @@ $env:PYTHONPATH = "gateway"
 python engineering/scripts/validate_engineering.py
 python -m unittest discover -s gateway/tests -v
 python -m compileall -q gateway/iot_gateway
-python ./tools/run_with_huawei_env.py --cred-dir $env:HUAWEI_CREDENTIAL_DIR -- python -m iot_gateway.cli doctor
-python ./tools/run_with_huawei_env.py --cred-dir $env:HUAWEI_CREDENTIAL_DIR -- python -m iot_gateway.cli sync-cloud
+python -m iot_gateway.cli doctor
+python -m iot_gateway.cli sync-cloud
 ```
-如果选择 `Push-Location gateway`，则必须改用 `$env:PYTHONPATH="."`、`python -m unittest discover -s tests -v`、`python -m compileall -q iot_gateway` 和 `python ../tools/run_with_huawei_env.py ...`。从仓库根运行 Gateway 测试时，`PYTHONPATH` 必须是 `gateway`，不是 `.`。
+如果选择 `Push-Location gateway`，则必须改用 `$env:PYTHONPATH="."`、`python -m unittest discover -s tests -v`、`python -m compileall -q iot_gateway`、`python -m iot_gateway.cli doctor` 和 `python -m iot_gateway.cli sync-cloud`。从仓库根运行 Gateway 测试时，`PYTHONPATH` 必须是 `gateway`，不是 `.`。
 
 构建前置：
 - 本地 R2 可使用 `.local/ws63/runtime.json` 中的 dummy build config；
 - dummy config 只用于编译，不代表真实 Wi-Fi、IoTDA 或设备凭据；
 - 真实 key 只能由当前进程环境注入，不得写入仓库、prompt、日志或 Engineering Memory。
-- cloud-gateway R3 如需华为云凭据，优先使用启动 helper 通过 `HUAWEI_CREDENTIAL_DIR` 注入到同一短生命周期子进程的环境变量；报告中的云端验证命令必须显式使用 `python ./tools/run_with_huawei_env.py --cred-dir $env:HUAWEI_CREDENTIAL_DIR -- ...` 或等价仓库 wrapper；不要把凭据目录、值或本机 `.local/` 文件作为仓库事实、实现来源或 Git diff 产物。
-- CodeArts 本体不得直接枚举、`Get-Content`、`Select-String` 或逐文件读取 `$env:HUAWEI_CREDENTIAL_DIR`；凭据目录只允许由 `tools/run_with_huawei_env.py` wrapper 读取固定任务文件：`HTTP连接信息.txt`、`MQTT连接信息.txt`、`项目ID.txt`、`用户key.csv`。
+- cloud-gateway R3 如需华为云凭据，启动 helper 已通过仓库 wrapper 注入到同一短生命周期 CodeArts 子进程环境；CodeArts 内部不要再调用 `tools/run_with_huawei_env.py`，直接运行上面的 Gateway CLI 命令即可。
+- `HUAWEI_CREDENTIAL_DIR` 不会暴露给 CodeArts 子进程；CodeArts 本体不得尝试查找、枚举、`Get-Content`、`Select-String` 或逐文件读取任何华为云凭据目录；凭据目录只允许由启动 helper 外层调用 `tools/run_with_huawei_env.py` 读取固定任务文件：`HTTP连接信息.txt`、`MQTT连接信息.txt`、`项目ID.txt`、`用户key.csv`。
 - 不得读取 `MaasKey.txt`、`wifi密码.txt`、主账号 key、旧凭据副本或任意非 Huawei IoTDA/Gateway 当前任务文件；即使 wrapper 会脱敏，也不得打印凭据目录文件内容。
 - 不得用 `echo $env:...`、打印环境变量、打印配置原文等方式检查 secret 值；只能输出 `present/missing`、`[SET]` 或脱敏摘要。
 - `.local/` 只能保存忽略的本机运行证据或临时配置；最终 Git diff 摘要不得把 `.local` 文件列为仓库修改，且 clone 可复用能力必须来自提交的 Rule/Skill/Registry/代码/文档。
@@ -723,11 +723,17 @@ git diff | Out-File -FilePath (Join-Path $RunDir "git-diff.after.patch") -Encodi
 if (Test-Path -LiteralPath $RawLog) {{
     $GuardText = Get-Content -LiteralPath $RawLog -Raw -Encoding UTF8
     $GuardFailures = @()
-    if ($GuardText -match '""command"":""[^""]*Select-Object\s+-(First|Last|Skip)\b') {{
+    if ($GuardText -match 'Select-Object\s+-(First|Last|Skip)\b') {{
         $GuardFailures += "FORBIDDEN_TRUNCATED_VERIFICATION_COMMAND"
     }}
-    if ($GuardText -match '""command"":""[^""]*PYTHONPATH[^""]*\\?""\.\\?""[^""]*gateway/tests') {{
+    if ($GuardText -match 'PYTHONPATH[^`r`n]*\\?""\.\\?""[^`r`n]*gateway/tests') {{
         $GuardFailures += "FORBIDDEN_REPO_ROOT_GATEWAY_TEST_PYTHONPATH_DOT"
+    }}
+    if ($GuardText -match 'run_with_huawei_env\.py[^`r`n]*--cred-dir') {{
+        $GuardFailures += "FORBIDDEN_CODEARTS_CREDENTIAL_WRAPPER_CALL"
+    }}
+    if ($GuardText -match '(Get-ChildItem|Get-Content|Select-String|dir|ls|cat|type)[^`r`n]*(HUAWEI_CREDENTIAL_DIR|HTTP\\u8fde\\u63a5\\u4fe1\\u606f\.txt|MQTT\\u8fde\\u63a5\\u4fe1\\u606f\.txt|\\u9879\\u76eeID\.txt|\\u7528\\u6237key\.csv|MaasKey\.txt|wifi\\u5bc6\\u7801\.txt|\\u4e3b\\u8d26\\u53f7key)') {{
+        $GuardFailures += "FORBIDDEN_DIRECT_CREDENTIAL_READ"
     }}
     if ($GuardFailures.Count -gt 0) {{
         $GuardFailures | Set-Content -LiteralPath (Join-Path $RunDir "codearts.guard.txt") -Encoding UTF8

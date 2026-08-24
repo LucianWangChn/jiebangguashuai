@@ -1387,7 +1387,7 @@ memories:
   - memory_id: codearts.blind-run-source-and-secret-boundaries
     title: CodeArts 盲测必须同时隔离旧答案来源和云凭据边界
     status: ACTIVE
-    status_reason: 已观察到旧温湿度 R1/R2 会话在后续云端授权语境中读取云凭据文件，cloud-gateway run 可因整文件吞入大型状态/Memory 后长时间无产物，Windows 验证管道可能掩盖失败，PowerShell pipeline stdout 会污染函数返回值并阻断模型 fallback，CodeArts 可能用截断日志和未收口 task/book 的 Registry-only 修改冒充完成，授权 R3 时可能直接读取非任务凭据文件并泄漏未加载到 wrapper 环境的通用 API key 形态，且可能从仓库根用错误 `PYTHONPATH="."` 与 `Select-Object -First` 截断 Gateway 测试；仓库已增加附件式 prompt 准备器、forbidden-source 边界、bounded discovery/phase marker、凭据目录固定文件边界、通用密钥形态脱敏、Gateway 标准 R2/R3 命令、raw log guard、完整验证日志约束、显式子进程退出码捕获和完成收口要求，后续盲测必须按该边界重开
+    status_reason: 已观察到旧会话越界、答案污染、整文件吞入、验证截断、Registry-only 冒充完成、凭据目录直读和错误 Gateway 测试路径等失败；仓库已固化 prompt/launcher、secret 脱敏、隐藏 CredentialDir、raw-log guard、标准 R2/R3 命令和 task/book/Registry 收口要求。
     category: SAFETY
     scope:
       layers: [TEST, DOCUMENTATION]
@@ -1401,6 +1401,7 @@ memories:
         - 默认仓库仍存在上一轮温湿度答案代码时，盲测独立性无法成立
         - cloud-gateway R3 授权后，CodeArts 可能枚举凭据目录并读取 `MaasKey.txt` 等非任务文件
         - cloud-gateway run 可能从仓库根使用 `$env:PYTHONPATH="."` 跑 `gateway/tests`，导致 `iot_gateway` 不可导入，并用 `Select-Object -First` 截断失败输出
+        - 即使 Gateway 测试路径正确，CodeArts 仍可能用 `Select-Object -First` 截断测试证据，并在 R3 阶段直接检查、枚举或读取 `HUAWEI_CREDENTIAL_DIR`
       context: 监督器连续运行 CodeArts 盲测、云端注册和 Gateway 开发任务时
     root_cause: 任务会话、实现来源和凭据权限没有绑定到单一 fresh run；只靠对话中的口头约束不能随 clone 迁移，也不能阻止旧答案文件被当前 CodeArts 读取
     resolution:
@@ -1416,9 +1417,10 @@ memories:
         - "定点传感器换算要按目标 C 整数宽度审查；20 位 AHT20 原始值乘以 100000/200000 会溢出 32 位，必须用 64 位中间值并用边界测试覆盖"
         - "`用户key.csv` 可在短生命周期 wrapper 内映射为 CodeArts CLI AK/SK，但不得覆盖调用者显式提供的 `CODEARTS_CLI_AK/SK`，也不得打印或提交真实值"
         - "`tools/run_with_huawei_env.py` 必须同时按已加载环境变量精确脱敏和按通用 secret 形态兜底脱敏，例如 `sk-...`、`token=...`、`api_key=...`，避免 child 误打非任务凭据时进入 raw log"
+        - "`tools/run_with_huawei_env.py` 启动 CodeArts 子进程时必须移除 `HUAWEI_CREDENTIAL_DIR`，只留下短生命周期凭据环境变量和 `HUAWEI_CREDENTIALS_INJECTED=1` 标志，避免 CodeArts 直接枚举凭据源"
         - "验证命令不得通过截断或过滤 PowerShell pipeline 的空输出判定 PASS；必须保存完整日志、检查原始命令退出码，并由监督器复跑关键验证"
-        - "cloud-gateway R2/R3 prompt 必须给出标准命令：从仓库根设置 `PYTHONPATH=gateway`，完整运行 Engineering Validator、`gateway/tests`、`compileall gateway/iot_gateway`，再通过 wrapper 执行 `doctor` 和 `sync-cloud`"
-        - "生成的 CodeArts helper 必须在 raw log 命令字段中发现 `Select-Object -First/-Last/-Skip` 或 repo-root `PYTHONPATH=\".\" ... gateway/tests` 时以 guard failure 结束该轮"
+        - "cloud-gateway R2/R3 prompt 必须给出标准命令：从仓库根设置 `PYTHONPATH=gateway`，完整运行 Engineering Validator、`gateway/tests`、`compileall gateway/iot_gateway`，再直接执行 `python -m iot_gateway.cli doctor` 和 `sync-cloud`；外层 helper 负责凭据注入和脱敏"
+        - "生成的 CodeArts helper 必须在 raw log 命令字段中发现 `Select-Object -First/-Last/-Skip`、repo-root `PYTHONPATH=\".\" ... gateway/tests`、CodeArts 内部调用 `run_with_huawei_env.py --cred-dir` 或直接读/列凭据文件名时以 guard failure 结束该轮"
         - "CodeArts 默认模型返回 `InferHub.ModelArts.81112.403` 时，launcher helper 应保留默认失败日志、查询 models 并优先重试 `huaweicloud-maas/openpangu-2.0-pro`；PowerShell helper 必须用脚本变量显式保存子进程退出码，不能把 pipeline stdout 当函数返回值"
         - "cloud-gateway 完成条件必须包括 active EngineeringTask acceptance matrix/status、`book/project.json.next_engineering_gate` 和 Capability Registry 一致收口；`.local/` 只能作为忽略的本机证据或临时配置，不能列入 Git diff 产物"
         - 会话越界后先中断、冻结 Git status/diff、脱敏本地日志、记录 incident，再从干净 baseline 重开
@@ -1426,7 +1428,7 @@ memories:
         - 无法证明旧答案实现已离开默认 clone 路径时，不得声明盲测有效
         - raw log 或 session export 含未脱敏 secret 时，不得提交或推送证据
         - CodeArts 直接读取 CredentialDir 非任务文件时，即使输出已脱敏，也必须判定该轮失败并从干净 baseline 重开
-        - raw log 中出现截断验证命令或 repo-root Gateway `PYTHONPATH="."` 测试命令时，不得接受该轮 R2 证据
+        - raw log 中出现截断验证命令、repo-root Gateway `PYTHONPATH="."` 测试命令、CodeArts 内部凭据 wrapper 调用或直接凭据文件读取时，不得接受该轮 R2/R3 证据
         - 旧会话与新任务授权边界混杂时，不得继续在同一会话 APPLY
     applicability:
       when:
@@ -1446,7 +1448,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: 0e128d594f202f2522b26cdd3a32e9fdb1bc4cf6
-          content_sha256: 154c344fad1b8bce72140d7f744d59c0ef44829ea08fb113e5ac672dac2d4399
+          content_sha256: d58199b2d0a15e3e758ca95354a03f24074ffa8ebe73a3d69db6fe1faf49b246
         artifact: null
       - kind: SOURCE_REVIEW
         level: E1
@@ -1458,7 +1460,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: 0e128d594f202f2522b26cdd3a32e9fdb1bc4cf6
-          content_sha256: a485e28a801c8a1139364cc7f62452e2bc2a75b3b06a57b8c9232208e852bc9e
+          content_sha256: ed7580bc091e3e2ac0c6697a3a6b9d347ff4311118a7d79af3ee60288dff9250
         artifact: null
       - kind: SOURCE_REVIEW
         level: E1
@@ -1470,7 +1472,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: f2dc951eafeb63d2a02d9f6ad1547b9f6f0c29eb
-          content_sha256: a485e28a801c8a1139364cc7f62452e2bc2a75b3b06a57b8c9232208e852bc9e
+          content_sha256: ed7580bc091e3e2ac0c6697a3a6b9d347ff4311118a7d79af3ee60288dff9250
         artifact: null
       - kind: TEST
         level: E1
@@ -1482,7 +1484,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: f2dc951eafeb63d2a02d9f6ad1547b9f6f0c29eb
-          content_sha256: 86d75b7f2d5e1a45f4a0bbf5c832dd02186450c9a2a7e8b09062ac7223024752
+          content_sha256: a2ea77f8d523bb9ec113dd026d81d5cb24ab4f906a081058e6e06f675ebc771e
         artifact: null
       - kind: SOURCE_REVIEW
         level: E1
@@ -1494,7 +1496,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: 453e63a605208868f0d539e64f7713f328453447
-          content_sha256: 774400fdff1771f1b3850fe86570edf87cb73774a21040e4da6a14be9933cb48
+          content_sha256: 02e9ac96c66970c766a6f744e47aeb63d4df372d8ea806fba26727ac48b0313d
         artifact: null
       - kind: TEST
         level: E1
@@ -1506,7 +1508,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: 453e63a605208868f0d539e64f7713f328453447
-          content_sha256: 2b532408572b8a3baffb56011fdee1e0287092c58312cf55cd8977307361e120
+          content_sha256: c5d658f679a9f31e962567f56477413ec08f4e4dd2f88bf7ff48b70a3e69a414
         artifact: null
       - kind: INCIDENT_REPORT
         level: E0
@@ -1518,7 +1520,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: 1d72eb78b5e545f814201f0d3efdced42699d8f1
-          content_sha256: 154c344fad1b8bce72140d7f744d59c0ef44829ea08fb113e5ac672dac2d4399
+          content_sha256: d58199b2d0a15e3e758ca95354a03f24074ffa8ebe73a3d69db6fe1faf49b246
         artifact: null
       - kind: INCIDENT_REPORT
         level: E0
@@ -1530,7 +1532,19 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: e292f9b888adc3cd3902fd5f44cad17fd93ef717
-          content_sha256: 154c344fad1b8bce72140d7f744d59c0ef44829ea08fb113e5ac672dac2d4399
+          content_sha256: d58199b2d0a15e3e758ca95354a03f24074ffa8ebe73a3d69db6fe1faf49b246
+        artifact: null
+      - kind: INCIDENT_REPORT
+        level: E0
+        source: engineering/memory/incidents/codearts-blind-run-source-and-secret-boundaries.md
+        locator: "### Cloud Gateway Retest 2026-08-25 06:10"
+        assertion: 第四轮 one-shot 修正了 Gateway 测试 PYTHONPATH，但仍用 `Select-Object -First 100` 截断测试输出，并在 R3 阶段检查、枚举和直接读取 Huawei CredentialDir；该轮在接受部分 Registry 改动前被中断，后续必须隐藏 CredentialDir、让 CodeArts 直接运行已注入环境的 Gateway CLI，并 guard-fail 直接凭据文件读取
+        result: OBSERVED
+        verified_at: "2026-08-25T06:35:00+08:00"
+        repository_revision:
+          kind: WORKTREE
+          commit: 73f4fe6de2a7aa47b689eb29001b9b86901c3dd7
+          content_sha256: d58199b2d0a15e3e758ca95354a03f24074ffa8ebe73a3d69db6fe1faf49b246
         artifact: null
     limitations:
       - 该记忆只约束监督流程，不保存或恢复任何凭据
@@ -1540,4 +1554,4 @@ memories:
     supersedes: []
     superseded_by: null
     created_at: "2026-08-24T23:28:00+08:00"
-    updated_at: "2026-08-25T05:55:00+08:00"
+    updated_at: "2026-08-25T06:35:00+08:00"

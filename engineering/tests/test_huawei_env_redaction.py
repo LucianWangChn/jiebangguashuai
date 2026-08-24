@@ -4,6 +4,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 from tools.run_with_huawei_env import load_environment, redact, secret_markers
@@ -44,6 +45,37 @@ class HuaweiEnvRedactionTests(unittest.TestCase):
 
         self.assertEqual(env["CODEARTS_CLI_AK"], "secret-ak")
         self.assertEqual(env["CODEARTS_CLI_SK"], "secret-sk")
+        self.assertEqual(env["HUAWEI_CREDENTIALS_INJECTED"], "1")
+
+    def test_load_environment_hides_credential_dir_from_child_environment(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="huawei-env-load-") as directory:
+            root = Path(directory)
+            (root / "HTTP连接信息.txt").write_text(
+                "\n".join(
+                    [
+                        "接入地址: example.iotda.cn-north-4.myhuaweicloud.com",
+                        "IAM账号名: domain",
+                        "IAM用户名: user",
+                        "IAM密码: secret-password",
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            (root / "MQTT连接信息.txt").write_text(
+                "iInstanceId: instance-id\naccess_key: app-key\naccess_code: app-code\n",
+                encoding="utf-8",
+            )
+            (root / "项目ID.txt").write_text("项目ID: project-id\n", encoding="utf-8")
+            (root / "用户key.csv").write_text(
+                "Access Key Id,Secret Access Key\nsecret-ak,secret-sk\n",
+                encoding="utf-8",
+            )
+
+            with mock.patch.dict("os.environ", {"HUAWEI_CREDENTIAL_DIR": str(root)}):
+                env = load_environment(root)
+
+        self.assertNotIn("HUAWEI_CREDENTIAL_DIR", env)
+        self.assertEqual(env["HUAWEI_CREDENTIALS_INJECTED"], "1")
 
     def test_secret_markers_cover_huawei_and_codearts_values(self) -> None:
         markers = secret_markers(

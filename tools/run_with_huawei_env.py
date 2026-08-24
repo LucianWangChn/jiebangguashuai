@@ -22,6 +22,8 @@ GENERIC_SECRET_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
 
 def load_environment(root: Path) -> dict[str, str]:
     env = dict(os.environ)
+    env.pop("HUAWEI_CREDENTIAL_DIR", None)
+    env["HUAWEI_CREDENTIALS_INJECTED"] = "1"
     http = _read_kv(root / "HTTP连接信息.txt")
     mqtt = _read_kv(root / "MQTT连接信息.txt")
     projects = _read_kv(root / "项目ID.txt")

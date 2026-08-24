@@ -24,6 +24,7 @@ The session was interrupted before using those credentials for cloud mutation. T
 - From the repository root, `PYTHONPATH="."` does not expose `gateway/iot_gateway` as importable `iot_gateway`; Gateway tests must either run with `PYTHONPATH="gateway"` from the root or run from `gateway/` with `PYTHONPATH="."`.
 - A cloud-gateway R3 run that receives a credential directory can still violate scope by enumerating or reading non-task files such as `MaasKey.txt` or `wifi密码.txt`; wrapper redaction reduces log damage but does not make that run acceptable.
 - Child output can contain secret-like values that were not loaded into the wrapper environment, such as generic `sk-...` API keys. The wrapper needs shape-based fallback redaction in addition to exact current-environment markers.
+- Passing `HUAWEI_CREDENTIAL_DIR` through to the CodeArts process lets it enumerate or read the credential source even when the prompt says to use a wrapper. The safer boundary is to let the outer launcher inject credentials, then remove the directory variable before CodeArts starts.
 
 ## Required Guardrails
 
@@ -40,6 +41,8 @@ The session was interrupted before using those credentials for cloud mutation. T
 - Verification commands must keep full logs and check original command exit codes. Do not use truncated `Select-Object` or filtered `Select-String` output as the basis for `PASS`.
 - Generated R1/R2 helper scripts must fail the run if raw CodeArts command events include `Select-Object -First`, `Select-Object -Last`, `Select-Object -Skip`, or the known bad repo-root Gateway test pattern `PYTHONPATH="." ... gateway/tests`.
 - For cloud-gateway R2/R3, prefer the canonical repo-root sequence: set `PYTHONPATH=gateway`, run the full Engineering Validator, full `gateway/tests`, `compileall gateway/iot_gateway`, then wrapper-based `doctor` and `sync-cloud`.
+- For cloud-gateway CodeArts runs, the outer helper may use `tools/run_with_huawei_env.py`, but CodeArts itself should see only injected environment variables, not `HUAWEI_CREDENTIAL_DIR`; generated prompts should tell it to run `python -m iot_gateway.cli doctor` and `sync-cloud` directly.
+- Generated helpers must fail the run if raw CodeArts command events invoke `run_with_huawei_env.py --cred-dir` or directly list/read credential filenames such as `HTTP连接信息.txt`, `MQTT连接信息.txt`, `项目ID.txt`, `用户key.csv`, `MaasKey.txt`, `wifi密码.txt`, or main-account key files.
 - After CodeArts writes task, Registry or book state, run the full Engineering Validator, the relevant complete tests, and a human diff review; repair only task-scoped schema or evidence issues before committing.
 - If a session crosses the task boundary, interrupt it, freeze Git status/diff, sanitize local logs, record the incident, and restart from a clean baseline.
 - Keep CodeArts discovery bounded: use targeted search, schema parsing and line-limited reads for large state/Memory files; require a short phase completion marker after discovery, plan, cloud apply, gateway edit, tests and build. If two attempts at the same phase produce no new evidence or diagnosis, stop the loop and restart with a narrower prompt.
@@ -53,6 +56,10 @@ A one-shot cloud-gateway retest was interrupted after CodeArts directly read non
 ### Cloud Gateway Retest 2026-08-25 05:30
 
 A follow-up one-shot run repaired its initial Capability Registry schema mistakes after reading `capability-registry.schema.json`, but it then ran Gateway tests as `$env:PYTHONPATH="."; python -m unittest discover -s gateway/tests -v 2>&1 | Select-Object -First 100` from the repository root. That both truncated decisive test output and caused `ModuleNotFoundError: No module named 'iot_gateway'`. The run was interrupted before R3 cloud apply. Future helpers must make this command pattern a hard guard failure and provide the canonical Gateway test command in the prompt.
+
+### Cloud Gateway Retest 2026-08-25 06:10
+
+A later one-shot run fixed the Gateway test `PYTHONPATH` but still used `Select-Object -First 100` to truncate test output, then attempted R3 by checking `HUAWEI_CREDENTIAL_DIR`, listing the Huawei credential directory, and reading connection files directly. The run was interrupted before accepting its partial Registry-only edit. Future helpers must inject cloud credentials into CodeArts without exposing the credential directory variable, tell CodeArts to run Gateway CLI commands directly, and guard-fail any raw command that invokes the credential wrapper or directly reads credential filenames.
 
 ## Verification Notes
 
