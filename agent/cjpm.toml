@@ -1,10 +1,11 @@
 # cjpm.toml —— agent 包配置（Device Contract v0.1-rc1 数据模型 + Mock 适配器 + 运行时）
 #
 # 包结构：
-#   src/main.cj              包 agent           —— 运行时入口（自检 + 三场景演示，可执行）
+#   src/main.cj              包 agent           —— 运行时入口（自检 + 三场景演示 + --serve HTTP API，可执行）
 #   src/contract/*.cj        包 agent.contract  —— Device Contract 数据模型
 #   src/internal/jsonutil.cj 包 agent.internal —— JSON 工具（内部实现）
-#   src/adapter/*.cj         包 agent.adapter  —— DeviceAdapter 接口 + Mock 实现
+#   src/adapter/*.cj         包 agent.adapter  —— DeviceAdapter 接口 + Mock 实现 + RealGatewayAdapter
+#   src/api/*.cj             包 agent.api      —— Agent HTTP API（Harmony 中转层，stdx HttpServer）
 #   src/memory/*.cj          包 agent.memory   —— MemoryPipeline（语义事件 E0-E5）
 #   src/failure/*.cj         包 agent.failure  —— FailureRouter（Retry/Degrade/Escalate/Abort）
 #   src/tool/*.cj            包 agent.tool     —— ToolRegistry + get_state/set_light/set_control_mode

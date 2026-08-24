@@ -222,3 +222,30 @@ capabilities:
         - agent/tests/fixture_gateway.py
         - agent/build.ps1
       note: Planner 到 localhost HTTP fixture 的命令、回读和不确定性语义已验证；尚未对实体设备执行 Agent 真实命令链
+
+  - capability_id: agent.http_api.harmony_relay
+    provider: agent
+    kind: AGENT
+    lifecycle: CURRENT
+    inputs:
+      device_id: string
+    outputs:
+      snapshot: DeviceSnapshot
+      result: ToolExecutionResult
+      event: DeviceEvent
+    source_manifest: null
+    contract_path: DeviceSnapshot|ToolExecutionResult|DeviceEvent
+    related_command: null
+    related_tool: get_state|set_light|set_control_mode
+    preconditions:
+      - 正式 Gateway 或 localhost fixture 可达
+    verification:
+      claim: PRESENCE
+      status: VERIFIED
+      scope: SOFTWARE
+      evidence_level: E1
+      sources:
+        - agent/src/api/agent_http_server.cj
+        - agent/src/main.cj
+        - agent/build.ps1
+      note: health/snapshot/commands/SSE 事件转发与 501 语义已通过 localhost fixture 冒烟验证；正式 Gateway 与实体设备链路待验

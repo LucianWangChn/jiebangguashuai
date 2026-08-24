@@ -31,7 +31,7 @@
       "public_entry": "agent/build.ps1",
       "runtime_entry": "agent/run.ps1",
       "status": "REAL_GATEWAY_ADAPTER_SOFTWARE_VERIFIED",
-      "note": "Mock scenarios and the RealGatewayAdapter stdx HTTP/SSE chain are verified against a localhost fixture at E1. Proxy bypass, conservative UNKNOWN mapping, callback self-unsubscribe, /health control-owner admission and Planner-to-HTTP readback are covered; the formal Python Gateway and physical WS63 E2E remain pending."
+      "note": "Mock scenarios and the RealGatewayAdapter stdx HTTP/SSE chain are verified against a localhost fixture at E1. Agent HTTP API (agent/src/api/agent_http_server.cj, default 127.0.0.1:8080) now relays Harmony to the formal Gateway; health/snapshot/commands/SSE events and the 501 autonomy confirm are software-verified. Proxy bypass, conservative UNKNOWN mapping, callback self-unsubscribe, /health control-owner admission and Planner-to-HTTP readback are covered; the formal Python Gateway and physical WS63 E2E remain pending."
     },
     "gateway": {
       "path": "gateway",
@@ -60,7 +60,7 @@
     "harmony": {
       "path": "harmony",
       "status": "SOURCE_PARTIAL",
-      "note": "One ArkTS page is present; complete project metadata, build verification and device evidence are pending."
+      "note": "Standard Stage-model project skeleton (AppScope, module.json5, EntryAbility, resources) is now present and the page connects to the Agent HTTP API (127.0.0.1:8080 /api/v1/... / SSE with polling fallback) instead of direct Gateway transport. DevEco Studio 6.1.1 / OpenHarmony SDK API 24 / hvigor 6.24.4 detected on the host; the CLI build in this sandbox is blocked by npm cache writes outside the workspace, so a DevEco build on the host is still required. Real-device evidence remains pending."
     }
   },
   "capabilities": {

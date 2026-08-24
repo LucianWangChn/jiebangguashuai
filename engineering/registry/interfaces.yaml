@@ -156,7 +156,7 @@ interfaces:
       current_source_base: 127.0.0.1:8080
       current_source_state: /api/v1/devices/{id}/snapshot
       current_source_command: /api/v1/devices/{id}/commands
-      current_source_events: WebSocket
+      current_source_events: SSE
       canonical_gateway_base: 127.0.0.1:8787
       canonical_gateway_state: /v1/devices/{id}/state
       canonical_gateway_command: /v1/commands
@@ -165,6 +165,35 @@ interfaces:
     sources:
       - harmony/entry/src/main/ets/pages/index.ets
       - gateway/README.md
+
+  - id: agent_http_api
+    owner: agent/src/api
+    status: VERIFIED
+    facts:
+      implementation: agent/src/api/agent_http_server.cj
+      bind_default: 127.0.0.1:8080
+      bind_env: JBG_AGENT_API_ADDR / JBG_AGENT_API_PORT
+      endpoints:
+        health: GET /health
+        snapshot: GET /api/v1/devices/{logical_device_id}/snapshot
+        commands: POST /api/v1/devices/{logical_device_id}/commands
+        events: GET /api/v1/devices/{logical_device_id}/events SSE
+        autonomy_confirm: POST /api/v1/autonomy/confirm (501 until formal autonomy chain)
+      upstream: RealGatewayAdapter -> 正式 Gateway 127.0.0.1:8787
+      event_transport: SSE（stdx 无 WebSocket server；Harmony 页面轮询兜底）
+      command_semantics: request_id 幂等 / ACK + 影子回读 / UNKNOWN 保守映射（由 RealGatewayAdapter 封装）
+      software_verification:
+        status: VERIFIED
+        scope: SOFTWARE
+        evidence_level: E1
+        detail: health/snapshot/commands/SSE 事件转发与 501 语义已通过 localhost fixture 冒烟验证
+      live_agent_device_verification: pending
+    sources:
+      - agent/src/api/agent_http_server.cj
+      - agent/src/main.cj
+      - agent/build.ps1
+      - harmony/entry/src/main/ets/pages/index.ets
+      - book/contracts/AGENT_GATEWAY_MAPPING.md
 
   - id: development_toolchain
     owner: engineering/registry/environments.yaml
@@ -255,6 +284,6 @@ constraints:
 
 fact_conflicts:
   - id: harmony_transport_mismatch
-    severity: BLOCKING
-    detail: Harmony 页面接口与正式 Gateway 的路径、端口及事件协议不一致
-    resolution: Harmony 工程阶段统一改为正式 Gateway 接口并解决真机网络地址
+    severity: LOW
+    detail: 原冲突为 Harmony 页面接口（127.0.0.1:8080 /api/v1/... / WS）与正式 Gateway（127.0.0.1:8787 /v1/... / SSE）不一致。现已由 agent_http_api 中转层解决：Harmony 页面只连接 Agent HTTP API（127.0.0.1:8080 /api/v1/... / SSE，保留轮询兜底），不再直接依赖 Gateway 传输细节；正式自治链未建立前 /api/v1/autonomy/confirm 返回 501，页面如实提示。
+    resolution: agent/src/api/agent_http_server.cj 作为 Harmony 与正式 Gateway 的中转层；真机访问需把 JBG_AGENT_API_ADDR 配置为局域网地址并在页面 AGENT_API_BASE 填写。

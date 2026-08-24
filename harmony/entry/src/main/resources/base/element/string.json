@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "揭榜挂帅 Agent 控制台模块"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "揭榜挂帅 Agent 控制台入口"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "Agent 控制台"
+    }
+  ]
+}

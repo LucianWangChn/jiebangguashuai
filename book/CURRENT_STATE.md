@@ -1,6 +1,6 @@
 # 当前状态
 
-> 更新日期：2026-08-23。状态只描述当前证据支持的范围。
+> 更新日期：2026-08-24。状态只描述当前证据支持的范围。
 
 ## 已完成
 
@@ -11,6 +11,8 @@
 - Agent 的契约模型、MockDeviceAdapter、Planner、Tool、FailureRouter、Memory 与三类场景测试已迁入 `agent/`。
 - Agent `RealGatewayAdapter` 已使用 Cangjie stdx HTTP/SSE 实现正式 Gateway 映射；支持 Bearer Header、严格 localhost URL、代理绕过与目标端口校验、错误状态保守映射、SSE 心跳/分片/重连校准、并发与回调自退订及随机会话 `request_id`。`--real-command` 会在 Planner 前通过 `/health` 强制确认 `control_owner=agent`，否则不发送命令 POST；正式 Gateway 也会在 POST 边界重新检查控制权，非 Agent 模式在 executor 前返回 409 并关闭连接。
 - Agent 提供 `--real-state`、`--real-events`、`--real-command` 显式入口和 `agent/run.ps1` stdx 运行包装器；Planner → Tool → stdx HTTP → localhost 假 Gateway → 回读的软件闭环已完成，未连接正式 Gateway 或实体设备。
+- Agent HTTP API（`agent/src/api/agent_http_server.cj`）已实现：默认绑定 `127.0.0.1:8080`，通过 `RealGatewayAdapter` 中转正式 Gateway；提供 `/health`、`/api/v1/devices/{id}/snapshot`、`/api/v1/devices/{id}/commands`、`/api/v1/devices/{id}/events`（SSE）与 `/api/v1/autonomy/confirm`（正式自治链未建立时 501）。已通过 localhost fixture 冒烟验证（health/snapshot/REMOTE 命令/SSE 事件转发/501），入口为 `agent.exe --serve`（`agent/run.ps1 --serve`）。
+- Harmony 已补齐 Stage 模型工程骨架（`AppScope`、`module.json5`、`EntryAbility`、资源、路由表、`harmony/build.ps1` 一键构建脚本），页面改为连接 Agent HTTP API（路径 `/api/v1/...`、事件改 SSE、保留 3 秒轮询兜底），不再直接依赖 Gateway 传输细节。
 - Gateway 已实现 IoTDA 双 Topic、RC1 Schema 校验、状态新鲜度、持久幂等、标准命令 ACK/影子回读和 localhost HTTP/SSE Agent API。
 - Gateway 已实现 `control_owner=presence_policy|agent`：Agent 模式不切 REMOTE、不运行 presence 策略，也不自行发灯控命令。
 - Gateway 停机软件安全链已覆盖：先关闭命令接纳、拒绝 partial-body、排空已接纳命令；HTTP 清理异常仍排空；等待 presence worker 确定退出后再恢复 AUTO；启动异常事务回滚；AUTO 未确认或关键清理失败时非零退出并保留 status/evidence。
@@ -20,7 +22,8 @@
 
 ## 部分完成
 
-- Agent RealGatewayAdapter 目前证据为 localhost fixture 的 E1 软件验证；尚未执行 Agent → 正式 Python Gateway → IoTDA → WS63 的真实命令与事件 E2E。
+- Agent RealGatewayAdapter 目前证据为 localhost fixture 的 E1 软件验证；尚未执行 Agent → 正式 Python Gateway → IoTDA → WS63 的真实命令与事件 E2E。Agent HTTP API 同样只有 localhost fixture 的 E1 验证。
+- Harmony 工程骨架与页面接入 Agent HTTP API 已完成，但本机 DevEco 命令行构建受沙箱写主目录限制未在本会话内跑通（hvigor/ohpm 需要写 `~/.hvigor`、`~/.ohpm`、npm cache）；需在普通 PowerShell 运行 `harmony/build.ps1`，真机展示证据待补。
 - Gateway 新增的停机异常路径只有确定性软件测试；尚未在实体设备上执行断网、超时、进程中断和恢复失败注入。
 - Harmony 当前只有 ArkTS 主页面源码，缺少完整工程元数据、构建验证与真机证据；页面接口与正式 Gateway 的端口、路径、SSE 及真机网络地址仍需统一。
 - OLED 驱动返回 `oled=ready`，但页面仍需人工目视确认。
@@ -28,8 +31,8 @@
 
 ## 未完成
 
-- Agent、正式 Python Gateway、IoTDA 和现有 WS63 的实体 E2E；
-- Harmony 工程补齐、正式接口迁移与真机展示；
+- Agent、正式 Python Gateway、IoTDA 和现有 WS63 的实体 E2E（Agent HTTP API 同样未接正式 Gateway 与实体板）；
+- Harmony 工程在 DevEco 环境的构建验证与真机展示（骨架与页面已就绪，`harmony/build.ps1` 待普通 PowerShell 运行）；
 - 实板故障降级与恢复注入；
 - 下一项设备工程任务尚未指定；其身份、能力、硬件接口、拓扑、固件 profile、云映射及验收范围必须在收到用户任务后再发现和建模。
 

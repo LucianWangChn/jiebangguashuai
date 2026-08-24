@@ -29,10 +29,12 @@ import agent.tool.*
 import agent.planner.*
 import agent.failure.*
 import agent.memory.*
+import agent.api.*
 import std.collection.*
 import std.env.*
 import std.sync.*
 import std.time.*
+import std.convert.*
 
 /// 断言辅助（保留原有自检输出格式）。
 public class Demo {
@@ -921,8 +923,36 @@ public class RealCli {
             case "--real-events" => return runEvents(args)
             case "--real-command" => return runCommand(args)
             case "--diagnostic-request-id" => return runRequestIdSample(args)
+            case "--serve" => return runServe(args)
             case _ => return usage()
         }
+    }
+
+    /// 启动 Agent HTTP API 服务（Harmony 中转层）。
+    private static func runServe(args: Array<String>): Int64 {
+        if (args.size > 2) {
+            return usage()
+        }
+        let deviceId = if (args.size == 2) { args[1] } else { defaultDeviceId() }
+        let adapter = buildAdapter()
+        let host = envOr("JBG_AGENT_API_ADDR", "127.0.0.1")
+        let portText = envOr("JBG_AGENT_API_PORT", "8080")
+        let port = try {
+            UInt16.parse(portText)
+        } catch (_: Exception) {
+            println("agent HTTP API port must be a number in 1..65535")
+            return 2
+        }
+        if (port == 0) {
+            println("agent HTTP API port must be in 1..65535")
+            return 2
+        }
+        let server = AgentHttpApiServer(adapter, deviceId, host: host, port: port)
+        println("agent HTTP API listening on http://${host}:${port.toString()} device=${deviceId}")
+        println("upstream Gateway base: " + envOr("JBG_GATEWAY_BASE_URL", DEFAULT_BASE_URL))
+        println("press Ctrl+C to stop")
+        server.serve()
+        return 0
     }
 
     private static func runState(args: Array<String>): Int64 {
@@ -1037,7 +1067,9 @@ public class RealCli {
         println("  agent.exe --real-state [device_id]")
         println("  agent.exe --real-events [device_id]")
         println("  agent.exe --real-command <开灯|关灯|open-light|close-light> [device_id]")
+        println("  agent.exe --serve [device_id]")
         println("env: JBG_GATEWAY_BASE_URL, JBG_DEVICE_ID, GATEWAY_API_TOKEN")
+        println("     JBG_AGENT_API_ADDR, JBG_AGENT_API_PORT")
         return 2
     }
 }

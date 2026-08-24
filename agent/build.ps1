@@ -105,6 +105,9 @@ Invoke-Cjc "-p $root\src\contract --output-type staticlib -o $root\build\cjo --i
 # 3) agent.adapter (depends on agent.contract / agent.internal)
 Invoke-Cjc "-p $root\src\adapter --output-type staticlib -o $root\build\cjo --import-path $root\build\cjo --import-path $stdxPath"
 
+# 3b) agent.api (depends on agent.adapter / agent.contract / agent.internal / stdx)
+Invoke-Cjc "-p $root\src\api --output-type staticlib -o $root\build\cjo --import-path $root\build\cjo --import-path $stdxPath"
+
 # 4) agent.memory (no agent dependencies)
 Invoke-Cjc "-p $root\src\memory --output-type staticlib -o $root\build\cjo"
 
@@ -118,10 +121,10 @@ Invoke-Cjc "-p $root\src\tool --output-type staticlib -o $root\build\cjo --impor
 Invoke-Cjc "-p $root\src\planner --output-type staticlib -o $root\build\cjo --import-path $root\build\cjo --import-path $stdxPath"
 
 # 8) entry + link (static libs in dependency order: dependents first)
-Invoke-Cjc "$root\src\main.cj --import-path $root\build\cjo --import-path $stdxPath -L $root\build\cjo -L $stdxPath -l agent.planner -l agent.tool -l agent.failure -l agent.memory -l agent.adapter -l agent.contract -l agent.internal $stdxLinkArgs -o $root\build\bin\agent.exe"
+Invoke-Cjc "$root\src\main.cj --import-path $root\build\cjo --import-path $stdxPath -L $root\build\cjo -L $stdxPath -l agent.planner -l agent.tool -l agent.failure -l agent.memory -l agent.adapter -l agent.api -l agent.contract -l agent.internal $stdxLinkArgs -o $root\build\bin\agent.exe"
 
 # 9) agent tests (package agent.test, executable; DEVICE_CONTRACT section 18 scenarios)
-Invoke-Cjc "-p $root\tests --output-type exe -o $root\build\bin\agent_tests.exe --import-path $root\build\cjo --import-path $stdxPath -L $root\build\cjo -L $stdxPath -l agent.planner -l agent.tool -l agent.failure -l agent.memory -l agent.adapter -l agent.contract -l agent.internal $stdxLinkArgs"
+Invoke-Cjc "-p $root\tests --output-type exe -o $root\build\bin\agent_tests.exe --import-path $root\build\cjo --import-path $stdxPath -L $root\build\cjo -L $stdxPath -l agent.planner -l agent.tool -l agent.failure -l agent.memory -l agent.adapter -l agent.api -l agent.contract -l agent.internal $stdxLinkArgs"
 
 if ($SkipRun) {
     Write-Host "build OK (skip run)"

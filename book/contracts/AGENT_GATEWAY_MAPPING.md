@@ -7,6 +7,11 @@
 >
 > Python `gateway/iot_gateway/` 是正式 Gateway；Node.js `gateway.js + internal/*.js`
 > 仅为离线模拟参考，不是 Agent 的正式传输接口。
+>
+> Harmony 页面**不直接连接**正式 Gateway，而是连接
+> [`agent/src/api/agent_http_server.cj`](../../agent/src/api/agent_http_server.cj)
+> 提供的 **Agent HTTP API**（默认 `127.0.0.1:8080`）。Agent HTTP API 是
+> Harmony 与正式 Gateway 之间的中转层，端点见第 10 节。
 
 ## 1. 三层名称与一一对应关系
 
@@ -373,3 +378,33 @@ Planner、Memory、Tool 业务层不得知道：
 - IoTDA/MQTT Topic；
 - Huawei Cloud 设备 ID、服务 ID 或凭据；
 - SSE 文本行格式。
+
+## 10. Agent HTTP API（Harmony 中转层）
+
+`agent/src/api/agent_http_server.cj` 为 Harmony 页面提供本机 HTTP 中转，
+默认绑定 `127.0.0.1:8080`（环境变量 `JBG_AGENT_API_ADDR` / `JBG_AGENT_API_PORT`
+可覆盖；真机访问时需显式设为局域网地址）。它通过 `RealGatewayAdapter`
+连接正式 Gateway（默认 `127.0.0.1:8787`），页面不接触 `/v1` 传输细节。
+
+| 方法 | 路径 | 语义 |
+|---|---|---|
+| GET | `/health` | Agent API 状态 + 上游 Gateway 可达性（只读探测） |
+| GET | `/api/v1/devices/{logical_device_id}/snapshot` | `DeviceSnapshot` JSON（转发 `getState`） |
+| POST | `/api/v1/devices/{logical_device_id}/commands` | 请求体为完整 Device Contract `Command`，返回 `ToolExecutionResult` |
+| GET | `/api/v1/devices/{logical_device_id}/events` | SSE：转发正式 Gateway 的 `DeviceEvent`（`Accept: text/event-stream`） |
+| POST | `/api/v1/autonomy/confirm` | 正式自治链未建立时返回 `501`，不伪装成功 |
+
+命令语义与正式 Gateway 完全一致：`request_id` 幂等、ACK + 影子回读、
+`UNKNOWN` 保守映射均由 `RealGatewayAdapter` 封装，Agent HTTP API 不额外
+拼接 Gateway 细节。启动方式：
+
+```powershell
+# 先确保正式 Gateway 以 agent 控制权运行，再启动中转层
+powershell -ExecutionPolicy Bypass -File .\agent\run.ps1 --serve [device_id]
+# 默认 http://127.0.0.1:8080；真机场景：
+#   $env:JBG_AGENT_API_ADDR = "0.0.0.0"（或局域网 IP）
+#   $env:JBG_AGENT_API_PORT = "8080"
+```
+
+Harmony 页面事件订阅使用 SSE（stdx 无 WebSocket server）；断线时页面
+保留 3 秒轮询兜底，不会把命令受理当作实体执行证据。

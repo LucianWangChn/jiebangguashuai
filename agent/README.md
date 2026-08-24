@@ -29,6 +29,19 @@ powershell -ExecutionPolicy Bypass -File .\agent\run.ps1 --real-command 开灯 [
 powershell -ExecutionPolicy Bypass -File .\agent\run.ps1 --real-command 关灯 [device_id]
 ```
 
+Agent HTTP API（Harmony 中转层，默认 `http://127.0.0.1:8080`）：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\agent\run.ps1 --serve [device_id]
+# 可选：$env:JBG_AGENT_API_ADDR = "0.0.0.0"（真机访问时用局域网地址）
+#       $env:JBG_AGENT_API_PORT = "8080"
+```
+
+端点与语义见 `book/contracts/AGENT_GATEWAY_MAPPING.md` 第 10 节：
+`GET /health`、`GET /api/v1/devices/{id}/snapshot`、`POST /api/v1/devices/{id}/commands`、
+`GET /api/v1/devices/{id}/events`（SSE）、`POST /api/v1/autonomy/confirm`（正式自治链
+未建立时 501）。事件推送使用 SSE（stdx 无 WebSocket server）。
+
 `run.ps1` 会发现外部 stdx，并只在 Agent 子进程运行期间把其目录放到 `PATH` 最前，
 避免系统中其他同名 DLL 抢先加载。不要绕过包装器直接运行 `agent.exe`。
 
@@ -43,6 +56,7 @@ powershell -ExecutionPolicy Bypass -File .\agent\run.ps1 --real-command 关灯 [
 - `JBG_GATEWAY_BASE_URL`：默认 `http://127.0.0.1:8787`；只接受 `http://127.0.0.1[:port]` 或 `http://localhost[:port]`。
 - `JBG_DEVICE_ID`：默认 `room_node_01`。Bootstrap 优先读取 `physical_devices[].logical_device_id`，不会把资产编号当作 Gateway 路由 ID。
 - `GATEWAY_API_TOKEN`：仅在内存中作为 Bearer Header 发送，不写文件、不进入命令行参数。
+- `JBG_AGENT_API_ADDR` / `JBG_AGENT_API_PORT`：Agent HTTP API 绑定地址/端口，默认 `127.0.0.1` / `8080`。真机访问需显式设为局域网地址。
 
 POST 已尝试发送后的传输异常、HTTP 5xx、非法响应或 `request_id` 错配一律返回 `UNKNOWN / RESULT_TIMEOUT`，不得推断命令成功或失败。上层保留原 `request_id`，并通过 `getState()` 回读 `reported` 状态确认；仍无法确认时显式保留不确定性。
 

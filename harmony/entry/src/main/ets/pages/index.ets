@@ -8,17 +8,18 @@
 //   - 命令（契约 §10/§11）：set_light(power) / set_control_mode(mode)
 //   - ToolExecutionResult.status ∈ {SUCCESS, FAILED, UNKNOWN}（契约 §16）；5s 超时 → UNKNOWN（契约 §13.1）
 //
-// 与 Agent 的通信接口（HTTP 提案；真实传输适配未冻结，见契约 §21，Gateway 就绪后按此对齐）：
+// 与 Agent 的通信接口（连接 agent/src/api/agent_http_server.cj 的 Agent HTTP API 中转层；
+// 真实传输契约见 book/contracts/AGENT_GATEWAY_MAPPING.md）：
 //   GET  {base}/api/v1/devices/{device_id}/snapshot   → DeviceSnapshot JSON
 //   POST {base}/api/v1/devices/{device_id}/commands   → body: Command JSON → ToolExecutionResult JSON
-//   POST {base}/api/v1/autonomy/confirm               → body: {request_id, approved}（自治执行授权确认）
-//   WS   {base}/api/v1/devices/{device_id}/events     → DeviceEvent JSON / autonomy_request JSON 推送
+//   POST {base}/api/v1/autonomy/confirm               → body: {request_id, approved}（正式自治链未建立时返回 501）
+//   SSE  {base}/api/v1/devices/{device_id}/events     → DeviceEvent JSON 推送（Agent API 转发正式 Gateway SSE）
 //
 // 交互状态机（页面侧，与 agent 侧绝对规则一致）：
 //   开灯：乐观更新 → SENDING(执行中…) → SUCCESS 保持 / FAILED 回滚 / UNKNOWN 标记未知后回读确认（契约 §13.1/§14.3）
 //   模式切换：AlertDialog 确认 → SENDING → 结果回写
 //   收到事件：日志追加 + 对应传感器卡片闪烁
-//   自治执行：CustomDialog 授权确认 → /autonomy/confirm
+//   自治执行：CustomDialog 授权确认 → /autonomy/confirm（正式链未建立时 501，UI 如实提示）
 //   离线/陈旧：红色/黄色横幅；STALE/OFFLINE 禁止发起控制操作（契约 §5）
 //   AUTO 模式 set_light → MODE_CONFLICT：UI 回滚并提示先切 REMOTE（契约 §8.1/§10.2）
 //
@@ -32,14 +33,12 @@
 // 诚实性声明：演示模式（demoMode=true）为本地模拟，界面明确标注，不代表实体闭环（AGENTS.md 规则 2）。
 
 import http from '@ohos.net.http'
-import webSocket from '@ohos.net.webSocket'
 import promptAction from '@ohos.promptAction'
-import { BusinessError } from '@kit.BasicServicesKit'
 
 // ---------------------------------------------------------------------------
 // 常量
 // ---------------------------------------------------------------------------
-const AGENT_API_BASE: string = 'http://127.0.0.1:8080' // TODO: 按真实 Agent 服务地址配置
+const AGENT_API_BASE: string = 'http://127.0.0.1:8080' // Agent HTTP API（agent/src/api/agent_http_server.cj）；真机请填局域网地址
 const DEVICE_ID: string = 'room_node_01'               // 契约示例默认设备
 const POLL_INTERVAL_MS: number = 3000                  // 轮询周期（需求：每 3 秒刷新）
 const COMMAND_TIMEOUT_MS: number = 5000                // 命令超时（契约 §14.2）
@@ -304,8 +303,10 @@ class DemoAgent {
 class AgentClient {
   static base: string = AGENT_API_BASE
   static demo: boolean = false
-  static ws: webSocket.WebSocket | null = null
-  // 当前事件回调引用：demo 与 WS 模式共用，退订时用同一引用移除（防止 listener 泄漏）
+  // SSE 事件订阅（Agent HTTP API 转发正式 Gateway 的 DeviceEvent；stdx 无 WebSocket server）
+  static sseRequest: http.HttpRequest | null = null
+  static sseBuffer: string = ''                        // SSE 分片缓冲（事件可跨 TCP 分片）
+  // 当前事件回调引用：demo 与 SSE 模式共用，退订时用同一引用移除（防止 listener 泄漏）
   static uiCallback: ((msg: PushMessage) => void) | null = null
 
   static configure(baseUrl: string, demo: boolean): void {
@@ -370,7 +371,7 @@ class AgentClient {
     return AgentClient.httpPost('/api/v1/autonomy/confirm', body).then(() => true)
   }
 
-  // ---- 事件推送订阅（WS；Gateway 未就绪时静默降级，由轮询兜底）----
+  // ---- 事件推送订阅（SSE；Agent API 不可达时静默降级，由轮询兜底）----
   static subscribeEvents(deviceId: string, cb: (msg: PushMessage) => void): void {
     AgentClient.uiCallback = cb
     if (AgentClient.demo) {
@@ -378,26 +379,67 @@ class AgentClient {
       return
     }
     try {
-      const ws = webSocket.createWebSocket()
-      AgentClient.ws = ws
-      ws.on('open', () => {})
-      ws.on('message', (err: BusinessError, data: string | ArrayBuffer) => {
-        if (err) {
-          return
+      const req = http.createHttp()
+      AgentClient.sseRequest = req
+      AgentClient.sseBuffer = ''
+      req.on('dataReceive', (data: ArrayBuffer) => {
+        const bytes: Uint8Array = new Uint8Array(data)
+        let chunk: string = ''
+        for (let i = 0; i < bytes.length; i++) {
+          chunk = chunk + String.fromCharCode(bytes[i])
         }
-        if (typeof data === 'string') {
-          try {
-            cb(AgentClient.parsePush(data))
-          } catch (e) {
-            console.warn('[agent-ui] push parse failed: ' + (e as Error).message)
-          }
-        }
+        AgentClient.sseBuffer = AgentClient.sseBuffer + chunk
+        AgentClient.drainSse(deviceId)
       })
-      const wsUrl: string = AgentClient.base.replace('http://', 'ws://').replace('https://', 'wss://') +
-        '/api/v1/devices/' + deviceId + '/events'
-      ws.connect(wsUrl, (err: BusinessError, value: boolean) => {})
+      req.on('dataEnd', () => {
+        AgentClient.sseBuffer = ''
+      })
+      const options: http.HttpRequestOptions = {
+        method: http.RequestMethod.GET,
+        header: { 'Accept': 'text/event-stream', 'Cache-Control': 'no-cache' },
+        connectTimeout: 5000,
+        readTimeout: 60000
+      }
+      req.request(AgentClient.base + '/api/v1/devices/' + deviceId + '/events', options)
+        .then((resp: http.HttpResponse) => {
+          if (resp.responseCode !== 200) {
+            console.warn('[agent-ui] SSE subscribe failed: HTTP ' + resp.responseCode.toString())
+          }
+        })
+        .catch((e: Error) => {
+          console.warn('[agent-ui] SSE subscribe unavailable, polling covers: ' + e.message)
+        })
     } catch (e) {
-      console.warn('[agent-ui] ws unavailable, polling covers: ' + (e as Error).message)
+      console.warn('[agent-ui] SSE subscribe unavailable, polling covers: ' + (e as Error).message)
+    }
+  }
+
+  // 解析 SSE 缓冲中的完整帧（event:/data: 行，空行分隔）。
+  private static drainSse(deviceId: string): void {
+    while (true) {
+      const frameEnd: number = AgentClient.sseBuffer.indexOf('\n\n')
+      if (frameEnd < 0) {
+        return
+      }
+      const frame: string = AgentClient.sseBuffer.substring(0, frameEnd)
+      AgentClient.sseBuffer = AgentClient.sseBuffer.substring(frameEnd + 2)
+      let dataLine: string = ''
+      for (const line of frame.split('\n')) {
+        if (line.startsWith('data: ')) {
+          dataLine = line.substring(6)
+          break
+        }
+      }
+      if (dataLine.length === 0) {
+        continue // 心跳注释或空帧
+      }
+      if (AgentClient.uiCallback !== null) {
+        try {
+          AgentClient.uiCallback(AgentClient.parsePush(dataLine))
+        } catch (e) {
+          console.warn('[agent-ui] push parse failed: ' + (e as Error).message)
+        }
+      }
     }
   }
 
@@ -410,14 +452,15 @@ class AgentClient {
     if (AgentClient.demo) {
       return
     }
-    if (AgentClient.ws !== null) {
+    if (AgentClient.sseRequest !== null) {
       try {
-        AgentClient.ws.close()
+        AgentClient.sseRequest.destroy()
       } catch (e) {
         // 忽略关闭异常
       }
-      AgentClient.ws = null
+      AgentClient.sseRequest = null
     }
+    AgentClient.sseBuffer = ''
   }
 
   // ---- 解析 ----
@@ -499,7 +542,10 @@ class AgentClient {
           if (resp.responseCode === 200) {
             resolve(resp.result as string)
           } else {
-            reject(new Error('HTTP ' + resp.responseCode.toString()))
+            const detail: string = typeof resp.result === 'string' && resp.result.length > 0
+              ? resp.result
+              : 'HTTP ' + resp.responseCode.toString()
+            reject(new Error(detail))
           }
         })
         .catch((e: Error) => {
@@ -796,14 +842,24 @@ struct Index {
     AgentClient.confirmAutonomy(rid, true)
       .then(() => { this.refresh() })
       .catch((e: Error) => {
-        this.addLog('AUTH', '授权上报失败：' + e.message)
+        // Agent HTTP API 在正式自治链未建立时返回 501；如实提示，不伪装成功。
+        const msg: string = e.message.indexOf('501') >= 0
+          ? '正式自治链未建立，授权确认暂不可用'
+          : e.message
+        this.addLog('AUTH', '授权上报失败：' + msg)
+        promptAction.showToast({ message: msg, duration: 2500 })
       })
   }
 
   private cancelAutonomous(): void {
     const rid: string = this.authRequest.requestId
     this.addLog('AUTH', '已拒绝自治执行：' + rid)
-    AgentClient.confirmAutonomy(rid, false).catch((e: Error) => {})
+    AgentClient.confirmAutonomy(rid, false).catch((e: Error) => {
+      const msg: string = e.message.indexOf('501') >= 0
+        ? '正式自治链未建立，授权确认暂不可用'
+        : e.message
+      this.addLog('AUTH', '拒绝上报失败：' + msg)
+    })
   }
 
   // ---------- 用户操作：开灯（乐观更新状态机）----------
@@ -1046,7 +1102,7 @@ struct Index {
               .onChange((on: boolean) => {
                 this.demoMode = on
                 AgentClient.configure(AGENT_API_BASE, on)
-                // 切换事件源：演示模式 → DemoAgent；真实模式 → WS
+                // 切换事件源：演示模式 → DemoAgent；真实模式 → Agent API SSE
                 AgentClient.unsubscribeEvents()
                 AgentClient.subscribeEvents(DEVICE_ID, (msg: PushMessage) => { this.onPush(msg) })
                 this.addLog('SYSTEM', on ? '已切换到演示模式（本地模拟，不代表实体闭环）' : '已切换到真实 Agent 接口')

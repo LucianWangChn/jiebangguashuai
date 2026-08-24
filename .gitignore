@@ -19,6 +19,16 @@ agent/build/*
 agent/target/
 **/target/
 
+# DevEco / Harmony 构建产物与缓存。
+harmony/.hvigor/
+harmony/.idea/
+harmony/oh_modules/
+harmony/**/oh_modules/
+harmony/entry/build/
+harmony/build/
+*.hap
+*.hsp
+
 # Python caches and virtual environments.
 __pycache__/
 *.py[cod]

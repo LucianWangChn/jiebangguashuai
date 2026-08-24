@@ -1,0 +1,11 @@
+{
+  "modelVersion": "6.0.0",
+  "dependencies": {
+  },
+  "execution": {
+    "analyze": "normal",
+    "alias": {
+      "default": "assembleHap"
+    }
+  }
+}
