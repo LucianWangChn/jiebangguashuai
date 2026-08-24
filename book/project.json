@@ -247,7 +247,9 @@
       "firmware_sha256": "4a2bf8b7c0124bccad49642ad3f1e7d5e6d326aaca21252b1e7b6d49c4e8101b",
       "boot_id": "boot-56c8660a81d71904",
       "cloud_device_name": "SmartLight_01",
-      "cloud_device_id_source": ".local/gateway/config.json",
+      "cloud_device_id": "6a7a8f667f2e6c302f8e069d_SmartLight_01",
+      "cloud_device_id_source": ".local/gateway/config.json + cloud readback 2026-08-25",
+      "product_id": "6a7a8f667f2e6c302f8e069d",
       "board_revision": "UNKNOWN"
     }
   ],

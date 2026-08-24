@@ -1,10 +1,10 @@
 # 当前状态
 
-> 更新日期：2026-08-24。状态只描述当前证据支持的范围。
+> 更新日期：2026-08-25。状态只描述当前证据支持的范围。
 
 ## 已完成
 
-- 华为云凭据已配置到 `.local/cred/`（外部注入，不入库、不提交），并通过只读 `Doctor` 验证：IAM token、IoTDA 设备查询与影子回读均成功；`SmartLight_01` 的 cloud_device_id / product_id 映射与云端返回一致；正式 Gateway 所需配置已生成于 `.local/gateway/config.json`。
+- 华为云凭据已配置到 `.local/cred/`（外部注入，不入库、不提交），并通过只读 `Doctor` 验证：IAM token、IoTDA 设备查询与影子回读均成功；`SmartLight_01` 的 cloud_device_id / product_id 映射与云端返回一致；正式 Gateway 所需配置已生成于 `.local/gateway/config.json`。2026-08-25 再次执行 R3 只读 inventory：Doctor 确认设备 `6a7a8f667f2e6c302f8e069d_SmartLight_01`（OFFLINE）、product_id `6a7a8f667f2e6c302f8e069d`、影子 `power:OFF/presence:false`（含历史 `brightness:80` 缓存）；PlanCloud 确认产品模型已 exact 对齐（`model_changes:[]`）且路由规则 `jbg_device_contract_v1` 已激活；Manifest `product_ref` 从 UNKNOWN 提升为 VERIFIED。
 - 正式 Gateway 应用侧 MQTT 双 Topic（`sensor_data` / `device_contract`）只读订阅验证通过（`listen` 25s：broker 连接与订阅建立成功；设备离线期间 0 消息）。
 - 全量软件回归于 2026-08-24 新鲜重验通过：Engineering Validator 48 项与 Harness 单测 30/30、Gateway Python 单测 74/74、Node 契约检查 21/21、Agent RealGatewayAdapter 51/51 与 Planner→HTTP fixture 闭环、ws63 无硬件回归 8/8、非默认诊断 relay 10/10（health/snapshot/REMOTE→ON 命令/幂等重放/SSE+心跳/501/device_id 400/代理绕过）及默认 8080 就绪、`project_doctor` 全绿。这些均是各自的软件/本地证据，不能合并推导实体 E2E。
 - Device Contract v0.1-rc1 与 JSON Schema 已固定在 `book/contracts/`。

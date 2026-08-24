@@ -178,9 +178,10 @@ cloud:
     status: VERIFIED
     source: gateway/README.md
   product_ref:
-    value: null
-    status: UNKNOWN
-    source: 云端产品 ID 由外部配置和云端读回提供，仓库尚未登记稳定逻辑别名
+    value: 6a7a8f667f2e6c302f8e069d
+    status: VERIFIED
+    source: .local/gateway/config.json + cloud readback 2026-08-25
+    note: 产品 ID 由外部配置注入并经 IoTDA Doctor 回读确认；与 cloud_device_id 前缀一致
   cloud_device_id:
     value: 6a7a8f667f2e6c302f8e069d_SmartLight_01
     status: VERIFIED
