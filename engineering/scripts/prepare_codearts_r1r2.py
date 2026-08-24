@@ -569,7 +569,9 @@ def _write_prompt(
 - 避免使用目标平台不支持的输出格式；
 - 只改与本能力直接相关的文件；
 - 完成构建并修复由本次改动引入的问题；
-- 增加或运行合理的软件测试/静态验证。"""
+- 增加或运行合理的软件测试/静态验证；
+- 若需要 SDK API，必须先列出 header path、exact type/function names 和来源；若未找到，不得创建猜测驱动或伪造接口；
+- 测试失败时必须校正实现或事实引用，不得改测试期望来适配错误换算、错误状态或错误日志。"""
     prompt = f"""你是 CodeArts，本轮目标是完成一个真实仓库内设备能力的 {opening_scope} 开发，不是只读审计。
 
 用户目标：
@@ -587,7 +589,8 @@ def _write_prompt(
 5. PLAN 达到 R1/R2/R3 条件后直接 APPLY，不等待用户回复。PLAN 中仍有真正 blocking Gap 时才停止。
 6. 上述读取必须是定向、可解释、上下文节制的读取；大型 Memory、状态文档或日志只读取匹配记录/章节/行段，不要整文件吞入上下文。
 7. Windows 下不要把 `rg`、glob、复杂 PowerShell 管道或多行 `python -c` 失败当作零结果；失败后改用已知路径 exact read、`Get-ChildItem`、`Select-String -SimpleMatch`、短 Python 脚本或小范围 line reads。
-8. 本轮任何命令都不要使用 `Select-Object -First`、`Select-Object -Last` 或 `Select-Object -Skip`；raw log 中出现这些命令会使本轮直接无效。验证命令也不能通过 `Select-String` 或普通 PowerShell pipeline 的截断/空输出判定 PASS；必须保留完整日志、检查原始命令退出码，并在最终报告中给出未截断的通过摘要。不要给 validator/tests/doctor/sync-cloud 追加任何管道；如需短摘要，等命令完整结束后再概括。
+8. 本轮任何命令都不要使用 `Select-Object -First`、`Select-Object -Last` 或 `Select-Object -Skip`；这包括搜索摘要、Memory 摘要、测试摘要、validator 摘要和最终自查，raw log 中出现这些命令会使本轮直接无效。验证命令也不能通过 `Select-String` 或普通 PowerShell pipeline 的截断/空输出判定 PASS；必须保留完整日志、检查原始命令退出码，并在最终报告中给出未截断的通过摘要。不要给 validator/tests/doctor/sync-cloud 追加任何管道；如需短摘要，等命令完整结束后再概括。
+9. 工具 metadata 中的 exit/status 不能覆盖 stdout/stderr 里的失败事实。若 stdout/stderr 出现 `FAILED (...)`、`ERROR`、`Traceback`、`ENGINEERING_VALIDATION_FAILED` 或 schema/doctor/test 失败，必须先回到事实源或实现修复，再用同一个标准命令完整复跑到明确 `OK` / exit 0；不得修改测试期望来迎合当前错误输出。
 
 本轮已授权：
 - R1 仓库代码修改；

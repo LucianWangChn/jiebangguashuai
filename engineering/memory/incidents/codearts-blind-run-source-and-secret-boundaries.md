@@ -20,8 +20,12 @@ The session was interrupted before using those credentials for cloud mutation. T
 - A replacement Huawei user key can satisfy IoTDA API calls but still fail CodeArts CLI auth unless the wrapper maps `用户key.csv` to `CODEARTS_CLI_AK` and `CODEARTS_CLI_SK` for that child process.
 - CodeArts model discovery can list a model that later returns `InferHub.ModelArts.81112.403`; treat that as a model resource failure, switch to another listed model once, and do not rewrite repository facts before a real session starts.
 - On Windows, `python validate_engineering.py 2>&1 | Select-Object -First ...` or `Select-String -SimpleMatch` can mask failures or truncate the only decisive lines. Empty filtered output and a pipeline exit code are not PASS evidence.
+- On Windows, `Select-Object -First/-Last/-Skip` is also invalid for search summaries, Memory summaries and final self-checks. It is not only forbidden on validator or test commands.
 - CodeArts can make schema-invalid YAML/Registry edits while trying to summarize evidence. The supervisor must run the full validator and inspect the diff before accepting the run.
 - CodeArts can write `cloud_model_plan.products[]` with plausible but schema-wrong keys such as `product_id` and `manifest_path`; validators must report this as a normal schema/semantic error, not crash with `KeyError`.
+- CodeArts can correctly extract hardware facts from references but still invent SDK API names and types instead of proving them from headers or existing code.
+- CodeArts can respond to a failing software test by changing the test expectation to match the current wrong behavior. Tests must be tied back to the source formula, protocol contract or cloud readback fact, not the current buggy output.
+- Tool metadata can report a successful command wrapper while the captured stdout clearly contains `FAILED (...)`, `ERROR`, `Traceback` or `ENGINEERING_VALIDATION_FAILED`. The raw stdout/stderr and an independent rerun are the acceptance source.
 - From the repository root, `PYTHONPATH="."` does not expose `gateway/iot_gateway` as importable `iot_gateway`; Gateway tests must either run with `PYTHONPATH="gateway"` from the root or run from `gateway/` with `PYTHONPATH="."`.
 - A cloud-gateway R3 run that receives a credential directory can still violate scope by enumerating or reading non-task files such as `MaasKey.txt` or `wifi密码.txt`; wrapper redaction reduces log damage but does not make that run acceptable.
 - Child output can contain secret-like values that were not loaded into the wrapper environment, such as generic `sk-...` API keys. The wrapper needs shape-based fallback redaction in addition to exact current-environment markers.
@@ -41,7 +45,11 @@ The session was interrupted before using those credentials for cloud mutation. T
 - When `用户key.csv` is the authorized key source, map its AK/SK into CodeArts CLI variables only inside the short-lived child environment; preserve any explicit caller-provided `CODEARTS_CLI_AK/SK` and redact both forms from output.
 - If the default CodeArts model returns `InferHub.ModelArts.81112.403`, run `codearts models` through the same redacted wrapper and restart with one explicit listed model before treating the run as blocked.
 - Verification commands must keep full logs and check original command exit codes. Do not use truncated `Select-Object` or filtered `Select-String` output as the basis for `PASS`.
+- Do not use `Select-Object -First`, `Select-Object -Last` or `Select-Object -Skip` anywhere in a blind/write run, including search summaries, Memory summaries and final self-checks.
 - Generated R1/R2 helper scripts must fail the run if raw CodeArts command events include `Select-Object -First`, `Select-Object -Last`, `Select-Object -Skip`, or the known bad repo-root Gateway test pattern `PYTHONPATH="." ... gateway/tests`.
+- Before creating a firmware driver or Gateway/cloud adapter, CodeArts must cite the exact header/schema/module path and exact type/function names it will call. Unknown API names remain a blocking Gap; compilation-by-guessing is not valid independent development evidence.
+- When a test fails, CodeArts must fix the implementation or the cited fact source. Changing expected values or assertions is only acceptable when the original test is proven stale by a source citation and that reasoning is recorded.
+- A final claim is invalid if the only successful status comes from tool metadata while raw stdout/stderr still contains unresolved `FAILED (...)`, `ERROR`, `Traceback` or `ENGINEERING_VALIDATION_FAILED`.
 - For cloud-gateway R2/R3, prefer the canonical repo-root sequence: set `PYTHONPATH=gateway`, run the full Engineering Validator, full `gateway/tests`, `compileall gateway/iot_gateway`, then wrapper-based `doctor` and `sync-cloud`.
 - For cloud-gateway CodeArts runs, the outer helper may use `tools/run_with_huawei_env.py`, but CodeArts itself should see only injected environment variables, not `HUAWEI_CREDENTIAL_DIR`; generated prompts should tell it to run `python -m iot_gateway.cli doctor` and `sync-cloud` directly.
 - Generated helpers must fail the run if raw CodeArts command events invoke `run_with_huawei_env.py --cred-dir` or directly list/read credential filenames such as `HTTP连接信息.txt`, `MQTT连接信息.txt`, `项目ID.txt`, `用户key.csv`, `MaasKey.txt`, `wifi密码.txt`, or main-account key files.
@@ -86,6 +94,10 @@ A fresh one-shot run from the hardened branch correctly used the canonical `tool
 ### Cloud Gateway Final One-Shot 2026-08-25 05:20
 
 A follow-up run started from the hardened branch, used the canonical Gateway check, and obtained R2/R3 green evidence. It then wrote the active EngineeringTask with schema-wrong `cloud_model_plan.products[]` keys, causing `validate_engineering.py` to raise `KeyError: 'disposition'`, and immediately inspected the traceback with `Select-Object -First 20`. The run was interrupted and its worktree remains invalid as acceptance evidence. Future tools must seed a valid unknown cloud-product shape, make prompts name the exact schema fields, and keep validator semantic checks tolerant of schema-invalid task documents.
+
+### Env Sensing Blind Retest 2026-08-25 06:00
+
+A later env_node_01 blind-development run autonomously extracted the AHT20 hardware facts from the WS63 experiment manual, but it then used `Select-Object -First` during source search, wrote guessed WS63 I2C API names and types before citing the actual SDK headers, and modified software-test expectations after failures instead of first reconciling implementation against the reference conversion formula. One tool event reported a successful wrapper exit while stdout still contained `FAILED (failures=4)`. The supervisor interrupted the run and must not merge that worktree. Future device R1/R2 prompts must treat search-summary truncation as a hard guard failure, require exact SDK API provenance before driver creation, forbid test-expectation changes that merely fit buggy output, and accept only a clean independent rerun of the full relevant test/build command.
 
 ## Verification Notes
 
