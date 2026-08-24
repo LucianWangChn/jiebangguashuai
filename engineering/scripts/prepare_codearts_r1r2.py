@@ -562,7 +562,8 @@ $ModelArgs = @()
 if (-not [string]::IsNullOrWhiteSpace($env:CODEARTS_MODEL)) {{
     $ModelArgs = @("--model", $env:CODEARTS_MODEL)
 }}
-codearts run --format json --auto @ModelArgs "请读取附件 codearts_prompt.md，并严格执行其中的本轮设备工程任务。" --file $PromptPath *>&1 | Tee-Object -FilePath $RawLog
+$Instruction = "Read the attached codearts_prompt.md and follow the current device engineering task exactly."
+codearts run --format json --auto @ModelArgs $Instruction --file $PromptPath *>&1 | Tee-Object -FilePath $RawLog
 $CodeArtsExit = $LASTEXITCODE
 git status --short | Tee-Object -FilePath (Join-Path (Split-Path $PromptPath -Parent) "git-status.after.txt")
 git diff | Out-File -FilePath (Join-Path (Split-Path $PromptPath -Parent) "git-diff.after.patch") -Encoding utf8
