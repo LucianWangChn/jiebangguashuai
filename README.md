@@ -35,8 +35,16 @@ pwsh -NoProfile -File .\engineering\tools\codearts-r1r2-launcher.ps1 `
 ```powershell
 pwsh -NoProfile -File .\engineering\tools\codearts-r1r2-launcher.ps1 `
   -Goal "完成 Huawei IoTDA 设备注册、gateway/iot_gateway 生产函数敲定和 R2 验证" `
-  -Profile cloud-gateway -AllowR3Cloud -CredentialDir "<华为云凭据目录>"
+  -Profile cloud-gateway `
+  -TargetDevice room_node_01 `
+  -RequestedCapability cloud.iotda.device.registration,gateway.device.routing,gateway.command.readback `
+  -AllowR3Cloud `
+  -CredentialDir "<华为云凭据目录>" `
+  -BindActiveTask `
+  -TaskId cloud-gateway-registration-r1-r3-<日期>
 ```
+
+`-RequestedCapability` 和 `-ForbidPath` 是 PowerShell 数组参数；多个值用逗号数组传入，不要重复写同一个参数名。
 
 ## 模块
 

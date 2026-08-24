@@ -84,10 +84,16 @@ class CodeArtsR1R2PrepareTests(unittest.TestCase):
 
             text = prompt_path.read_text(encoding="utf-8")
             self.assertIn("bounded Huawei Cloud / IoTDA", text)
+            self.assertIn("inspect-aiot-project", text)
+            self.assertIn("propagate-interface-change", text)
+            self.assertIn("record-engineering-memory", text)
             self.assertIn("PHASE_DONE <phase> <evidence>", text)
             self.assertIn("RESTART_RECOMMENDED <reason>", text)
             self.assertIn("不要整文件读入上下文", text)
+            self.assertIn("Select-String -SimpleMatch", text)
             self.assertIn("不需要仓库改动", text)
+            self.assertIn("幂等依据", text)
+            self.assertIn("只提取最小事实和接口签名", text)
             self.assertIn("不得用 `echo $env:...`", text)
 
 

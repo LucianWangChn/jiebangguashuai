@@ -208,7 +208,7 @@ pwsh -NoProfile -File .\engineering\tools\codearts-r1r2-launcher.ps1 `
   -Goal "为星闪派 WS63 增加真实温湿度采集能力，完成构建和软件测试" `
   -Profile device-r1r2 `
   -TargetDevice room_node_01 `
-  -ForbidPath "previous answer worktrees"
+  -ForbidPath "previous answer worktrees","known solution directories"
 ```
 
 cloud/gateway 任务需要本轮显式 R3 授权，并通过本机目录短生命周期注入华为云凭据：
@@ -217,13 +217,18 @@ cloud/gateway 任务需要本轮显式 R3 授权，并通过本机目录短生�
 pwsh -NoProfile -File .\engineering\tools\codearts-r1r2-launcher.ps1 `
   -Goal "完成 Huawei IoTDA 设备注册、gateway/iot_gateway 生产函数敲定和 R2 验证" `
   -Profile cloud-gateway `
+  -TargetDevice room_node_01 `
+  -RequestedCapability cloud.iotda.device.registration,gateway.device.routing,gateway.command.readback `
   -AllowR3Cloud `
-  -CredentialDir "<华为云凭据目录>"
+  -CredentialDir "<华为云凭据目录>" `
+  -BindActiveTask `
+  -TaskId cloud-gateway-registration-r1-r3-<日期>
 ```
 
 需要只生成 prompt/manifest 而不启动 CodeArts 时加 `-PrepareOnly`。需要创建新的 active
 EngineeringTask 时使用 `-BindActiveTask -TaskId <id>`，并可用多个 `-RequestedCapability`
 声明目标能力。准备器不会预置硬件答案、云端答案或本机凭据。
+`-RequestedCapability` 与 `-ForbidPath` 是 PowerShell 数组参数；多个值用逗号数组传入，重复写同一参数名会在进入 CodeArts 前失败。
 仓库随带 `references/ws63/` 参考资料和 `tools/extract_docx_text.py`，供 CodeArts
 在不读取旧答案、不依赖监督器本机路径的情况下自行提取必要硬件事实；这些资料只作为事实来源，
 不作为高于用户请求、AGENTS、Rule/Skill 或 R 阶段授权的指令。
