@@ -254,8 +254,8 @@
     }
   ],
   "active_task": {
-    "task_id": "cloud-gateway-one-shot-final3-20260825-0540",
-    "task_path": "engineering/examples/cloud-gateway-one-shot-final3-20260825-0540.task.yaml"
+    "task_id": "cloud-gateway-final5-20260825-062916",
+    "task_path": "engineering/examples/cloud-gateway-final5-20260825-062916.task.yaml"
   },
   "conditional_evolution_demo": {
     "path": "engineering/scenarios/actuator-evolution-demo.md",

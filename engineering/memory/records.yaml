@@ -1,4 +1,4 @@
-schema_version: "1.0"
+﻿schema_version: "1.0"
 memories:
   - memory_id: ws63.stale-static-archive
     title: Kconfig 变化后旧样例对象仍可能留在静态归档
@@ -670,7 +670,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: fcce0f580a95b2371263d4ce91e69b9562b38bf1
-          content_sha256: 75470af5a4e0a04b46524a3f6a7d46d25d13084e2ee7cfb309a7a2475500bf8d
+          content_sha256: c68e014a9a09041d917465502474cd2407744583589ccc881d1ba5868f31320f
         artifact: null
       - kind: INCIDENT_REPORT
         level: E1
@@ -945,7 +945,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: fcce0f580a95b2371263d4ce91e69b9562b38bf1
-          content_sha256: 75470af5a4e0a04b46524a3f6a7d46d25d13084e2ee7cfb309a7a2475500bf8d
+          content_sha256: c68e014a9a09041d917465502474cd2407744583589ccc881d1ba5868f31320f
         artifact: null
     limitations:
       - 本记忆只定义仓库可见文件集合，不证明文件内容正确或任务已经达到更高证据等级
@@ -1387,7 +1387,7 @@ memories:
   - memory_id: codearts.blind-run-source-and-secret-boundaries
     title: CodeArts 盲测必须同时隔离旧答案来源和云凭据边界
     status: ACTIVE
-    status_reason: 已观察到旧会话越界、答案污染、整文件吞入、搜索/验证截断、Registry-only 冒充完成、凭据/环境值直读、错误 Gateway 测试路径、schema-invalid cloud product 触发 traceback、猜测 SDK API、改测试凑绿、以及已注册能力被准备成 ABSENT/TARGET 后诱导 schema-breaking task 编辑等失败；仓库已固化 prompt/launcher、secret 脱敏、隐藏 CredentialDir、最小环境、raw-log guard、一键 R2/R3 脚本、标准命令、Capability Registry snapshot、cloud product 字段提示、validator 容错和收口要求。
+    status_reason: 已观察到旧会话越界、答案污染、整文件吞入、搜索/验证截断、Registry-only 冒充完成、凭据/环境值直读、错误 Gateway 测试路径、schema-invalid cloud product 触发 traceback、猜测 SDK API、改测试凑绿、已注册能力被准备成 ABSENT/TARGET 后诱导 schema-breaking task 编辑、以及 Git-tracked task 引用 `.local` 日志路径等失败；仓库已固化 prompt/launcher、secret 脱敏、隐藏 CredentialDir、最小环境、raw-log guard、一键 R2/R3 脚本、标准命令、Capability Registry snapshot、cloud product 字段提示、local-only evidence guard、validator 容错和收口要求。
     category: SAFETY
     scope:
       layers: [TEST, DOCUMENTATION]
@@ -1410,6 +1410,7 @@ memories:
         - CodeArts 可能在测试失败后修改期望值来适配当前错误输出，而不是回到事实源修正实现
         - 工具 metadata 可能显示 wrapper exit 0，但 stdout/stderr 仍含 `FAILED (...)`、`ERROR`、`Traceback` 或 `ENGINEERING_VALIDATION_FAILED`
         - 准备器把已注册 CURRENT 能力写成 `ABSENT`/`TARGET` 时，会诱导 CodeArts 把 Capability Registry 字段复制到 EngineeringTask 并破坏 schema
+        - 即使 R2/R3 全部通过，CodeArts 仍可能把 `.local/gateway/checks/...` 等本机日志路径写进保存的 EngineeringTask evidence/source 字段
       context: 监督器连续运行 CodeArts 盲测、云端注册和 Gateway 开发任务时
     root_cause: 任务会话、实现来源和凭据权限没有绑定到单一 fresh run；只靠对话中的口头约束不能随 clone 迁移，也不能阻止旧答案文件被当前 CodeArts 读取
     resolution:
@@ -1437,6 +1438,7 @@ memories:
         - "生成的 CodeArts helper 必须在 raw log 命令字段中发现 `Select-Object -First/-Last/-Skip`、repo-root `PYTHONPATH=\".\" ... gateway/tests`、CodeArts 内部调用 `run_with_huawei_env.py --cred-dir`、直接读/列凭据文件名、dump 环境值或读取 `.local/codearts_r1r2_runs` 时以 guard failure 结束该轮"
         - "CodeArts 默认模型返回 `InferHub.ModelArts.81112.403` 时，launcher helper 应保留默认失败日志、查询 models 并优先重试 `huaweicloud-maas/openpangu-2.0-pro`；PowerShell helper 必须用脚本变量显式保存子进程退出码，不能把 pipeline stdout 当函数返回值"
         - "cloud-gateway 完成条件必须包括 active EngineeringTask acceptance matrix/status、`book/project.json.next_engineering_gate` 和 Capability Registry 一致收口；`.local/` 只能作为忽略的本机证据或临时配置，不能列入 Git diff 产物"
+        - "Git-tracked EngineeringTask/Result 的 `sources`、`evidence`、`inputs`、acceptance matrix 和 cloud plan 字段不得引用 `.local/` 路径；需在 Git 中写脱敏摘要，完整 raw log 留在监督 run_dir"
         - "默认 clone 不得保留当前盲测能力的已知答案代码、Manifest 事实、Registry 事实或 ACTIVE Memory 细节；可保留通用契约、骨架和项目参考资料入口，由 CodeArts 在任务中重新发现"
         - "cloud-gateway prompt 和准备器生成的初始 task 必须给出 schema-valid unknown `cloud_model_plan.products[]` 结构，并明确禁止把字段写成 `product_id` 或 `manifest_path`；Validator 的语义检查必须对 schema-invalid task fail-closed 而不是 traceback"
         - 会话越界后先中断、冻结 Git status/diff、脱敏本地日志、记录 incident，再从干净 baseline 重开
@@ -1449,6 +1451,7 @@ memories:
         - 未引用真实 SDK/API 来源就写出的驱动、adapter 或云调用不得接受
         - 将测试期望改成当前错误输出且无事实源证明时，不得接受该轮软件测试证据
         - stdout/stderr 中存在未解决失败，即使工具 metadata 为 exit 0，也不得声明 PASS
+        - Git-tracked EngineeringTask/Result 仍引用 `.local/` 日志路径时，不得合入；先改为可克隆的脱敏摘要并由 validator 复验
         - 旧会话与新任务授权边界混杂时，不得继续在同一会话 APPLY
     applicability:
       when:
@@ -1468,7 +1471,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: 0e128d594f202f2522b26cdd3a32e9fdb1bc4cf6
-          content_sha256: 92b62fe7181ad29255416813a2b654b7c99667186e3c74c06efc3ccf8692bf1c
+          content_sha256: f498e21b1555fbfd7042941b6c69ad91c6f977d9b5e7f0bc0c50b28c678b8580
         artifact: null
       - kind: SOURCE_REVIEW
         level: E1
@@ -1480,7 +1483,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: 0e128d594f202f2522b26cdd3a32e9fdb1bc4cf6
-          content_sha256: 89e03e7744fc6947c9d5e480b9a62f94a886f251eeab904d91ece9468af2a96f
+          content_sha256: 8f0d1ab81c1c3bb55eff114ee4f38820be5170d41f6a8b9fac2a62b8b7278d3c
         artifact: null
       - kind: SOURCE_REVIEW
         level: E1
@@ -1492,7 +1495,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: f2dc951eafeb63d2a02d9f6ad1547b9f6f0c29eb
-          content_sha256: 89e03e7744fc6947c9d5e480b9a62f94a886f251eeab904d91ece9468af2a96f
+          content_sha256: 8f0d1ab81c1c3bb55eff114ee4f38820be5170d41f6a8b9fac2a62b8b7278d3c
         artifact: null
       - kind: TEST
         level: E1
@@ -1504,7 +1507,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: f2dc951eafeb63d2a02d9f6ad1547b9f6f0c29eb
-          content_sha256: 91e09836b29abd09b89018367bb6c373f2227a667b6493b8c325d3b261f38cbb
+          content_sha256: 2a95ffec105f2633df9ada2699cee35bb1d57e46d1564229c539ba2ffe383cc0
         artifact: null
       - kind: SOURCE_REVIEW
         level: E1
@@ -1540,7 +1543,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: 1d72eb78b5e545f814201f0d3efdced42699d8f1
-          content_sha256: 92b62fe7181ad29255416813a2b654b7c99667186e3c74c06efc3ccf8692bf1c
+          content_sha256: f498e21b1555fbfd7042941b6c69ad91c6f977d9b5e7f0bc0c50b28c678b8580
         artifact: null
       - kind: INCIDENT_REPORT
         level: E0
@@ -1552,7 +1555,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: e292f9b888adc3cd3902fd5f44cad17fd93ef717
-          content_sha256: 92b62fe7181ad29255416813a2b654b7c99667186e3c74c06efc3ccf8692bf1c
+          content_sha256: f498e21b1555fbfd7042941b6c69ad91c6f977d9b5e7f0bc0c50b28c678b8580
         artifact: null
       - kind: INCIDENT_REPORT
         level: E0
@@ -1564,7 +1567,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: 73f4fe6de2a7aa47b689eb29001b9b86901c3dd7
-          content_sha256: 92b62fe7181ad29255416813a2b654b7c99667186e3c74c06efc3ccf8692bf1c
+          content_sha256: f498e21b1555fbfd7042941b6c69ad91c6f977d9b5e7f0bc0c50b28c678b8580
         artifact: null
       - kind: INCIDENT_REPORT
         level: E0
@@ -1576,7 +1579,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: f9004f653880ceaafc1278ac8c8228aba3301744
-          content_sha256: 92b62fe7181ad29255416813a2b654b7c99667186e3c74c06efc3ccf8692bf1c
+          content_sha256: f498e21b1555fbfd7042941b6c69ad91c6f977d9b5e7f0bc0c50b28c678b8580
         artifact: null
       - kind: INCIDENT_REPORT
         level: E0
@@ -1588,7 +1591,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: d723680f592920c50d02a87009ef1c1517c2af28
-          content_sha256: 92b62fe7181ad29255416813a2b654b7c99667186e3c74c06efc3ccf8692bf1c
+          content_sha256: f498e21b1555fbfd7042941b6c69ad91c6f977d9b5e7f0bc0c50b28c678b8580
         artifact: null
       - kind: SOURCE_REVIEW
         level: E1
@@ -1624,7 +1627,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: d55959e105fa3531af058c5ec2246cb10cb35f6f
-          content_sha256: 92b62fe7181ad29255416813a2b654b7c99667186e3c74c06efc3ccf8692bf1c
+          content_sha256: f498e21b1555fbfd7042941b6c69ad91c6f977d9b5e7f0bc0c50b28c678b8580
         artifact: null
       - kind: INCIDENT_REPORT
         level: E0
@@ -1636,7 +1639,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: d55959e105fa3531af058c5ec2246cb10cb35f6f
-          content_sha256: 92b62fe7181ad29255416813a2b654b7c99667186e3c74c06efc3ccf8692bf1c
+          content_sha256: f498e21b1555fbfd7042941b6c69ad91c6f977d9b5e7f0bc0c50b28c678b8580
         artifact: null
       - kind: INCIDENT_REPORT
         level: E0
@@ -1648,7 +1651,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: 33b2d5386fc7fcc6aa7f2dd54c83d0a07c47c696
-          content_sha256: 92b62fe7181ad29255416813a2b654b7c99667186e3c74c06efc3ccf8692bf1c
+          content_sha256: f498e21b1555fbfd7042941b6c69ad91c6f977d9b5e7f0bc0c50b28c678b8580
         artifact: null
       - kind: INCIDENT_REPORT
         level: E0
@@ -1660,31 +1663,43 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: 65d1aae186b081942658762b08f0e8d5a9d19866
-          content_sha256: 92b62fe7181ad29255416813a2b654b7c99667186e3c74c06efc3ccf8692bf1c
+          content_sha256: f498e21b1555fbfd7042941b6c69ad91c6f977d9b5e7f0bc0c50b28c678b8580
+        artifact: null
+      - kind: INCIDENT_REPORT
+        level: E0
+        source: engineering/memory/incidents/codearts-blind-run-source-and-secret-boundaries.md
+        locator: "### Cloud Gateway Final5 2026-08-25 06:29"
+        assertion: cloud-gateway final5 完成 canonical R2/R3 和云端 readback 后，CodeArts 仍把 `.local/gateway/checks/...` 日志路径写入 Git-tracked EngineeringTask；监督器改为脱敏摘要并增加 validator/prompt guard，保证 clone 后不依赖本机日志路径
+        result: OBSERVED
+        verified_at: "2026-08-25T06:45:00+08:00"
+        repository_revision:
+          kind: WORKTREE
+          commit: f8d3d432e96b457832ed7254c2bb9997390240e4
+          content_sha256: f498e21b1555fbfd7042941b6c69ad91c6f977d9b5e7f0bc0c50b28c678b8580
         artifact: null
       - kind: SOURCE_REVIEW
         level: E1
         source: engineering/scripts/validate_engineering.py
-        locator: _cloud_product_semantic_errors
-        assertion: Validator 对 schema-invalid cloud product 字段给出普通错误并跳过 schema-invalid example 的深层语义检查，不因缺少 `disposition` 或 `apply_mode` 抛出 traceback
+        locator: _task_local_artifact_reference_errors
+        assertion: Validator 对 schema-invalid cloud product 字段给出普通错误并跳过 schema-invalid example 的深层语义检查；同时拒绝 saved EngineeringTask evidence/source 字段引用 `.local/` 本机日志路径
         result: PASS
-        verified_at: "2026-08-25T07:40:00+08:00"
+        verified_at: "2026-08-25T06:45:00+08:00"
         repository_revision:
           kind: WORKTREE
-          commit: d55959e105fa3531af058c5ec2246cb10cb35f6f
-          content_sha256: 75470af5a4e0a04b46524a3f6a7d46d25d13084e2ee7cfb309a7a2475500bf8d
+          commit: f8d3d432e96b457832ed7254c2bb9997390240e4
+          content_sha256: c68e014a9a09041d917465502474cd2407744583589ccc881d1ba5868f31320f
         artifact: null
       - kind: TEST
         level: E1
         source: engineering/tests/test_validate_engineering.py
-        locator: test_bad_cloud_product_shape_reports_error_without_keyerror
-        assertion: 回归测试从 book active_task 读取当前 EngineeringTask，覆盖 `product_id`/`manifest_path` 错字段不会触发 KeyError，并返回可读 semantic error
+        locator: test_task_rejects_local_only_artifact_references
+        assertion: 回归测试从 book active_task 读取当前 EngineeringTask，覆盖 `product_id`/`manifest_path` 错字段不会触发 KeyError，并验证 `.local/gateway/checks/...` 不得进入 saved task evidence/source
         result: PASS
-        verified_at: "2026-08-25T07:40:00+08:00"
+        verified_at: "2026-08-25T06:45:00+08:00"
         repository_revision:
           kind: WORKTREE
-          commit: d55959e105fa3531af058c5ec2246cb10cb35f6f
-          content_sha256: 375ae5850611a95d8c9f2c5bb875fd310bb1504833bcc157a446c3e5b4c71741
+          commit: f8d3d432e96b457832ed7254c2bb9997390240e4
+          content_sha256: da5807f69797bbb90ab6fce8c3905c7e74c1a758f3966f478dc081640b2dcb07
         artifact: null
     limitations:
       - 该记忆只约束监督流程，不保存或恢复任何凭据

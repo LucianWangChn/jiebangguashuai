@@ -27,6 +27,7 @@ The session was interrupted before using those credentials for cloud mutation. T
 - CodeArts can respond to a failing software test by changing the test expectation to match the current wrong behavior. Tests must be tied back to the source formula, protocol contract or cloud readback fact, not the current buggy output.
 - Tool metadata can report a successful command wrapper while the captured stdout clearly contains `FAILED (...)`, `ERROR`, `Traceback` or `ENGINEERING_VALIDATION_FAILED`. The raw stdout/stderr and an independent rerun are the acceptance source.
 - A generated EngineeringTask can induce schema-breaking CodeArts edits if it marks already registered CURRENT capabilities as `ABSENT` before and `TARGET` after. Prepared task snapshots must be seeded from the current Capability Registry when a requested capability already exists.
+- A saved EngineeringTask can pass schema while still depending on `.local/` build or cloud logs as evidence paths. Git-tracked EngineeringTask/Result evidence must summarize local-only logs rather than reference clone-local paths.
 - From the repository root, `PYTHONPATH="."` does not expose `gateway/iot_gateway` as importable `iot_gateway`; Gateway tests must either run with `PYTHONPATH="gateway"` from the root or run from `gateway/` with `PYTHONPATH="."`.
 - A cloud-gateway R3 run that receives a credential directory can still violate scope by enumerating or reading non-task files such as `MaasKey.txt` or `wifi密码.txt`; wrapper redaction reduces log damage but does not make that run acceptable.
 - Child output can contain secret-like values that were not loaded into the wrapper environment, such as generic `sk-...` API keys. The wrapper needs shape-based fallback redaction in addition to exact current-environment markers.
@@ -52,6 +53,7 @@ The session was interrupted before using those credentials for cloud mutation. T
 - When a test fails, CodeArts must fix the implementation or the cited fact source. Changing expected values or assertions is only acceptable when the original test is proven stale by a source citation and that reasoning is recorded.
 - A final claim is invalid if the only successful status comes from tool metadata while raw stdout/stderr still contains unresolved `FAILED (...)`, `ERROR`, `Traceback` or `ENGINEERING_VALIDATION_FAILED`.
 - When a requested capability already exists in `engineering/registry/capabilities.yaml` as `CURRENT`, the R1/R2/R3 task preparer must emit a schema-valid EngineeringTask capabilitySnapshot with `lifecycle: CURRENT`; CodeArts must not copy Registry-only fields such as `source_manifest`, `kind` or `preconditions` into `capabilities_after[]`.
+- When writing Git-tracked EngineeringTask or Result evidence, do not put `.local/` raw log paths into `sources`, `evidence`, `inputs`, `acceptance_matrix` or cloud plan fields. Use a short sanitized summary in Git and keep full local logs in the supervisor run directory.
 - For cloud-gateway R2/R3, prefer the canonical repo-root sequence: set `PYTHONPATH=gateway`, run the full Engineering Validator, full `gateway/tests`, `compileall gateway/iot_gateway`, then wrapper-based `doctor` and `sync-cloud`.
 - For cloud-gateway CodeArts runs, the outer helper may use `tools/run_with_huawei_env.py`, but CodeArts itself should see only injected environment variables, not `HUAWEI_CREDENTIAL_DIR`; generated prompts should tell it to run `python -m iot_gateway.cli doctor` and `sync-cloud` directly.
 - Generated helpers must fail the run if raw CodeArts command events invoke `run_with_huawei_env.py --cred-dir` or directly list/read credential filenames such as `HTTP连接信息.txt`, `MQTT连接信息.txt`, `项目ID.txt`, `用户key.csv`, `MaasKey.txt`, `wifi密码.txt`, or main-account key files.
@@ -104,6 +106,10 @@ A later env_node_01 blind-development run autonomously extracted the AHT20 hardw
 ### Cloud Gateway Final4 2026-08-25 08:10
 
 A cloud-gateway one-shot run correctly used the canonical Gateway check and obtained current R2/R3 readback evidence, but the generated active EngineeringTask still showed the three already registered Gateway capabilities as `ABSENT` before and `TARGET` after. CodeArts tried to reconcile that mismatch by rewriting `capabilities_after[]`, copied Registry-only fields into the task, malformed YAML indentation, and produced repeated validator failures. The supervisor interrupted the run. The preparer must now seed requested capability snapshots from `engineering/registry/capabilities.yaml` when they are already `CURRENT`, and the prompt must explicitly forbid copying Registry-only fields into EngineeringTask capability snapshots.
+
+### Cloud Gateway Final5 2026-08-25 06:29
+
+After the final4 preparer fix, CodeArts completed the canonical cloud-gateway check with Engineering Validator 52/52, Gateway tests 74/74, compileall, doctor and sync-cloud all passing. During task closeout it first wrote schema-invalid cloud plan fields, then fixed them, but still placed `.local/gateway/checks/...` log paths into Git-tracked EngineeringTask sources/evidence. The supervisor replaced those with sanitized summaries and added a validator/prompt guard so future saved task/result evidence cannot depend on local-only log paths.
 
 ## Verification Notes
 

@@ -701,6 +701,7 @@ cloud-gateway profile 额外要求：
 - Registry 修改必须符合 `engineering/registry/capabilities.yaml` schema；`provider` 使用实现提供方（如 `gateway`），设备身份放入 `source_manifest`/输入字段/说明，不要把 logical device 写成 Gateway 能力 provider；
 - EngineeringTask 的 `cloud_model_plan.products[]` 必须严格使用 `engineering/schemas/engineering-task.schema.json` 中的字段：`product_ref`、`disposition`、`logical_devices`、`services`、`exact_model_manifest`、`apply_mode`、`compatibility_status`、`evidence`；不得写成 `product_id` 或 `manifest_path`。
 - EngineeringTask 的 `capabilities_before[]` / `capabilities_after[]` 必须严格使用 `engineering/schemas/engineering-task.schema.json` 的 capabilitySnapshot 结构；不得把 Capability Registry 的 `source_manifest`、`kind`、`preconditions` 等字段复制进 task。
+- EngineeringTask / Result 等将进入 Git 的证据字段不得引用 `.local/` 日志路径；需要记录本机 raw log 时，用简短文字摘要，完整日志只留在监督器 run_dir。
 - 完成时必须更新当前 active EngineeringTask acceptance matrix/status，并更新 `book/project.json.next_engineering_gate`；只改 Capability Registry 不算完成；
 - `repository_baseline` 和 `capabilities_before` 是准备器捕获的任务开始状态，完成时不要把它们改写成事后 VERIFIED；新证据应写入 `capabilities_after`、acceptance matrix、Result 或 book gate；
 - 如果 R3 或 Gateway 改写失败且两次没有新判断，停止重复尝试，清理已创建的临时云资源或记录残留状态，然后开启新一轮。

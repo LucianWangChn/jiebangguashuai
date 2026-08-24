@@ -148,6 +148,7 @@ class CodeArtsR1R2PrepareTests(unittest.TestCase):
             self.assertIn("`product_ref`、`disposition`、`logical_devices`", text)
             self.assertIn("不得写成 `product_id` 或 `manifest_path`", text)
             self.assertIn("不得把 Capability Registry 的 `source_manifest`、`kind`、`preconditions`", text)
+            self.assertIn("不得引用 `.local/` 日志路径", text)
             self.assertIn("只提取最小事实和接口签名", text)
             self.assertIn("不得用 `echo $env:...`", text)
             self.assertIn("fresh clone probe directories", text)

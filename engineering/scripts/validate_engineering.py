@@ -915,6 +915,7 @@ def _task_semantic_errors(
 ) -> list[str]:
     errors = _capability_snapshot_semantic_errors(document, label)
     errors.extend(_cloud_product_semantic_errors(document.get("cloud_model_plan", {}), label))
+    errors.extend(_task_local_artifact_reference_errors(document, label))
     task_type = str(document.get("type", ""))
     target_device = str(document.get("target_device", ""))
     classification = document.get("classification", {})
@@ -1029,6 +1030,89 @@ def _task_semantic_errors(
             errors.append(
                 f"{label}: acceptance row {row.get('id')!r} references devices outside "
                 f"topology and active Manifests {sorted(unknown_devices)}"
+            )
+    return errors
+
+
+def _local_artifact_reference_errors(
+    values: list[Any], label: str, field: str
+) -> list[str]:
+    errors: list[str] = []
+    for index, value in enumerate(values):
+        if not isinstance(value, str):
+            continue
+        normalized = value.replace("\\", "/").casefold()
+        if normalized.startswith(".local/") or "/.local/" in normalized:
+            errors.append(
+                f"{label}:{field}[{index}] must summarize local-only evidence instead of "
+                f"referencing .local artifacts"
+            )
+    return errors
+
+
+def _task_local_artifact_reference_errors(document: dict[str, Any], label: str) -> list[str]:
+    errors: list[str] = []
+    classification = document.get("classification", {})
+    if isinstance(classification, dict):
+        evidence = classification.get("evidence", [])
+        if isinstance(evidence, list):
+            errors.extend(_local_artifact_reference_errors(evidence, label, "classification.evidence"))
+
+    for collection in ("capabilities_before", "capabilities_after"):
+        for item_index, item in enumerate(document.get(collection, [])):
+            if not isinstance(item, dict):
+                continue
+            verification = item.get("verification", {})
+            if not isinstance(verification, dict):
+                continue
+            sources = verification.get("sources", [])
+            if isinstance(sources, list):
+                errors.extend(
+                    _local_artifact_reference_errors(
+                        sources,
+                        label,
+                        f"{collection}.{item_index}.verification.sources",
+                    )
+                )
+
+    for item_index, item in enumerate(document.get("known_facts", [])):
+        if isinstance(item, dict):
+            errors.extend(
+                _local_artifact_reference_errors(
+                    [item.get("source")], label, f"known_facts.{item_index}.source"
+                )
+            )
+    for item_index, item in enumerate(document.get("missing_information", [])):
+        if isinstance(item, dict) and isinstance(item.get("evidence"), list):
+            errors.extend(
+                _local_artifact_reference_errors(
+                    item["evidence"], label, f"missing_information.{item_index}.evidence"
+                )
+            )
+
+    cloud_plan = document.get("cloud_model_plan", {})
+    if isinstance(cloud_plan, dict):
+        for item_index, item in enumerate(cloud_plan.get("products", [])):
+            if isinstance(item, dict) and isinstance(item.get("evidence"), list):
+                errors.extend(
+                    _local_artifact_reference_errors(
+                        item["evidence"], label, f"cloud_model_plan.products.{item_index}.evidence"
+                    )
+                )
+        exact_apply = cloud_plan.get("exact_apply", {})
+        if isinstance(exact_apply, dict) and isinstance(exact_apply.get("evidence"), list):
+            errors.extend(
+                _local_artifact_reference_errors(
+                    exact_apply["evidence"], label, "cloud_model_plan.exact_apply.evidence"
+                )
+            )
+
+    for item_index, item in enumerate(document.get("acceptance_matrix", [])):
+        if isinstance(item, dict) and isinstance(item.get("evidence"), list):
+            errors.extend(
+                _local_artifact_reference_errors(
+                    item["evidence"], label, f"acceptance_matrix.{item_index}.evidence"
+                )
             )
     return errors
 

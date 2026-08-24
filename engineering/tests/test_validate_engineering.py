@@ -26,6 +26,21 @@ class EngineeringValidatorRobustnessTests(unittest.TestCase):
             errors,
         )
 
+    def test_task_rejects_local_only_artifact_references(self) -> None:
+        project = json.loads((validator.REPO_ROOT / "book" / "project.json").read_text(encoding="utf-8"))
+        task_path = validator.REPO_ROOT / project["active_task"]["task_path"]
+        task = copy.deepcopy(validator._load(task_path))
+        task["capabilities_after"][0]["verification"]["sources"].append(
+            ".local/gateway/checks/synthetic/gateway-doctor.log"
+        )
+
+        errors = validator._task_semantic_errors(task, "synthetic-task", {"room_node_01"})
+
+        self.assertTrue(
+            any("must summarize local-only evidence" in item for item in errors),
+            errors,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
