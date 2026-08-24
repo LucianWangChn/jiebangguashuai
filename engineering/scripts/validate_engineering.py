@@ -2375,6 +2375,11 @@ def _custom_checks() -> tuple[list[str], list[str]]:
         REPO_ROOT / "engineering" / "tools" / "codearts-env-launcher.ps1",
         REPO_ROOT / "engineering" / "tests" / "test_codearts_env_launcher.py",
         REPO_ROOT / ".env.example",
+        REPO_ROOT / "engineering" / "scripts" / "prepare_codearts_r1r2.py",
+        REPO_ROOT / "engineering" / "tools" / "codearts-r1r2-launcher.ps1",
+        REPO_ROOT / "tools" / "run_with_huawei_env.py",
+        REPO_ROOT / "engineering" / "tests" / "test_prepare_codearts_r1r2.py",
+        REPO_ROOT / "engineering" / "tests" / "test_huawei_env_redaction.py",
     ]
     runner_texts: dict[Path, str] = {}
     for runner_path in runner_paths:
@@ -2528,6 +2533,66 @@ def _custom_checks() -> tuple[list[str], list[str]]:
     )
     if environment_template and environment_template.replace("\r\n", "\n") != expected_environment_template:
         errors.append(".env.example: must contain only the three empty CodeArts launcher keys")
+
+    r1r2_prepare = runner_texts.get(REPO_ROOT / "engineering" / "scripts" / "prepare_codearts_r1r2.py", "")
+    for token in (
+        "cloud-gateway",
+        "HUAWEI_CREDENTIAL_DIR",
+        "PHASE_DONE <phase> <evidence>",
+        "RESTART_RECOMMENDED <reason>",
+        "Get-Command codearts.cmd",
+        "不得用 `echo $env:...`",
+        "run_with_huawei_env.py",
+    ):
+        if r1r2_prepare and token not in r1r2_prepare:
+            errors.append(f"engineering/scripts/prepare_codearts_r1r2.py: missing write-run token {token!r}")
+
+    r1r2_launcher = runner_texts.get(REPO_ROOT / "engineering" / "tools" / "codearts-r1r2-launcher.ps1", "")
+    for token in (
+        "prepare_codearts_r1r2.py",
+        "PrepareOnly",
+        "CredentialDir",
+        "AllowR3Cloud",
+        "HUAWEI_CREDENTIAL_DIR",
+        "commands=",
+        "powershell -NoProfile -ExecutionPolicy Bypass",
+    ):
+        if r1r2_launcher and token not in r1r2_launcher:
+            errors.append(f"engineering/tools/codearts-r1r2-launcher.ps1: missing write-launcher token {token!r}")
+    if r1r2_launcher and re.search(r"(?i)\b[A-Z]:[\\/]Users[\\/]", r1r2_launcher):
+        errors.append("engineering/tools/codearts-r1r2-launcher.ps1: local user absolute path is forbidden")
+
+    huawei_env_wrapper = runner_texts.get(REPO_ROOT / "tools" / "run_with_huawei_env.py", "")
+    for token in (
+        "secret_markers",
+        "def redact",
+        "subprocess.Popen",
+        "stderr=subprocess.STDOUT",
+        "ACCESS_CODE",
+        "CODEARTS_CLI_SK",
+    ):
+        if huawei_env_wrapper and token not in huawei_env_wrapper:
+            errors.append(f"tools/run_with_huawei_env.py: missing redaction token {token!r}")
+
+    r1r2_prepare_test = runner_texts.get(REPO_ROOT / "engineering" / "tests" / "test_prepare_codearts_r1r2.py", "")
+    for token in (
+        "test_r1r2_launcher_script_parses_in_windows_powershell",
+        "test_cloud_gateway_prompt_contains_bounded_phase_guardrails",
+        "PHASE_DONE <phase> <evidence>",
+        "不得用 `echo $env:...`",
+    ):
+        if r1r2_prepare_test and token not in r1r2_prepare_test:
+            errors.append(f"engineering/tests/test_prepare_codearts_r1r2.py: missing write-run regression {token!r}")
+
+    huawei_env_test = runner_texts.get(REPO_ROOT / "engineering" / "tests" / "test_huawei_env_redaction.py", "")
+    for token in (
+        "test_secret_markers_cover_huawei_and_codearts_values",
+        "IOTDA_APP_ACCESS_KEY",
+        "CODEARTS_CLI_SK",
+        "visible-sk",
+    ):
+        if huawei_env_test and token not in huawei_env_test:
+            errors.append(f"engineering/tests/test_huawei_env_redaction.py: missing redaction regression {token!r}")
 
     prompt_text = runner_texts.get(runner_paths[5], "")
     for token in (

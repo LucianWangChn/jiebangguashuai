@@ -192,3 +192,41 @@ pwsh -NoProfile -File .\engineering\tools\codearts-runner\internal\Test-CodeArts
 python -m unittest engineering.tests.test_codearts_runner -v
 python -m unittest engineering.tests.test_codearts_env_launcher -v
 ```
+
+## CodeArts R1/R2 写入任务一键入口
+
+`engineering/tools/codearts-r1r2-launcher.ps1` 是当前可迁移的写入任务入口。它先调用
+`engineering/scripts/prepare_codearts_r1r2.py` 生成 ignored `.local/codearts_r1r2_runs/<run-id>/`
+目录、附件式 prompt、manifest 和 ASCII-only `run_codearts.ps1`，再立即启动真实 CodeArts CLI。
+它不提供 OS 级隔离；约束由项目 Rule/Skill、prompt、短生命周期环境、日志脱敏和事后 Git diff
+共同提供。
+
+普通 R1/R2 设备能力任务：
+
+```powershell
+pwsh -NoProfile -File .\engineering\tools\codearts-r1r2-launcher.ps1 `
+  -Goal "为星闪派 WS63 增加真实温湿度采集能力，完成构建和软件测试" `
+  -Profile device-r1r2 `
+  -TargetDevice room_node_01 `
+  -ForbidPath "previous answer worktrees"
+```
+
+cloud/gateway 任务需要本轮显式 R3 授权，并通过本机目录短生命周期注入华为云凭据：
+
+```powershell
+pwsh -NoProfile -File .\engineering\tools\codearts-r1r2-launcher.ps1 `
+  -Goal "完成 Huawei IoTDA 设备注册、gateway/iot_gateway 生产函数敲定和 R2 验证" `
+  -Profile cloud-gateway `
+  -AllowR3Cloud `
+  -CredentialDir "<华为云凭据目录>"
+```
+
+需要只生成 prompt/manifest 而不启动 CodeArts 时加 `-PrepareOnly`。需要创建新的 active
+EngineeringTask 时使用 `-BindActiveTask -TaskId <id>`，并可用多个 `-RequestedCapability`
+声明目标能力。准备器不会预置硬件答案、云端答案或本机凭据。
+
+华为云凭据由 `tools/run_with_huawei_env.py` 读取到子进程环境；它会对标准输出中的
+AK/SK、access key/code、password、secret 和 token 值做 best-effort redaction，再写入 raw log。
+这不是安全边界：任何 `.local/codearts_r1r2_runs/*/codearts.raw.log` 仍必须按本机敏感证据处理，
+不得提交、推送或写入 Engineering Memory。CodeArts prompt 同时禁止通过 echo 环境变量或打印配置原文
+检查 secret 值，只允许输出 present/missing、`[SET]` 或脱敏摘要。

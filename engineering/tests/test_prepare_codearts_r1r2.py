@@ -9,6 +9,24 @@ from engineering.scripts.prepare_codearts_r1r2 import REPO_ROOT, _write_commands
 
 
 class CodeArtsR1R2PrepareTests(unittest.TestCase):
+    def test_r1r2_launcher_script_parses_in_windows_powershell(self) -> None:
+        launcher = REPO_ROOT / "engineering" / "tools" / "codearts-r1r2-launcher.ps1"
+
+        parsed = subprocess.run(
+            [
+                "powershell",
+                "-NoProfile",
+                "-Command",
+                f"[scriptblock]::Create((Get-Content -Raw '{launcher}')) | Out-Null",
+            ],
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            check=False,
+        )
+
+        self.assertEqual(parsed.returncode, 0, parsed.stdout)
+
     def test_generated_helper_script_is_ascii_for_windows_powershell(self) -> None:
         local_root = REPO_ROOT / ".local"
         local_root.mkdir(exist_ok=True)
@@ -70,6 +88,7 @@ class CodeArtsR1R2PrepareTests(unittest.TestCase):
             self.assertIn("RESTART_RECOMMENDED <reason>", text)
             self.assertIn("不要整文件读入上下文", text)
             self.assertIn("不需要仓库改动", text)
+            self.assertIn("不得用 `echo $env:...`", text)
 
 
 if __name__ == "__main__":

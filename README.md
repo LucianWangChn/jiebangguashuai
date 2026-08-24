@@ -21,6 +21,23 @@ pwsh -NoProfile -File .\engineering\tools\codearts-env-launcher.ps1 -Execute
 `runner/harness-verdict.json` 的 `verdict: PASS` 为准，不能以模型最终文字或离线单元测试代替。
 AK/SK、CLI 缓存、session export 和 raw JSONL 只留在 Git 忽略的本机目录，不进入仓库。
 
+需要让 CodeArts 执行一次受约束的 R1/R2 写入任务时，优先使用仓库的一键准备/启动器：
+
+```powershell
+pwsh -NoProfile -File .\engineering\tools\codearts-r1r2-launcher.ps1 `
+  -Goal "为当前仓库完成具体设备能力开发、构建和软件测试" `
+  -Profile device-r1r2
+```
+
+涉及华为云 IoTDA 的 cloud/gateway 任务必须显式传入本机凭据目录并授权 R3；凭据和日志仍只留在
+`.local/` 或仓库外：
+
+```powershell
+pwsh -NoProfile -File .\engineering\tools\codearts-r1r2-launcher.ps1 `
+  -Goal "完成 Huawei IoTDA 设备注册、gateway/iot_gateway 生产函数敲定和 R2 验证" `
+  -Profile cloud-gateway -AllowR3Cloud -CredentialDir "<华为云凭据目录>"
+```
+
 ## 模块
 
 | 目录 | 内容 | 状态 |
@@ -50,6 +67,7 @@ python -m unittest engineering.tests.test_codearts_env_launcher -v
 # 首次按 engineering/README.md 生成本机 .local/secrets/codearts.env；日常调用由 Launcher 先跑严格 Doctor，再启动真实 Runner：
 pwsh -NoProfile -File .\engineering\tools\codearts-env-launcher.ps1 -ValidateOnly
 pwsh -NoProfile -File .\engineering\tools\codearts-env-launcher.ps1 -Execute
+pwsh -NoProfile -File .\engineering\tools\codearts-r1r2-launcher.ps1 -Goal "<具体目标>" -Profile device-r1r2
 pwsh -File .\gateway\run.ps1 -Action Doctor -CredentialDir <华为云凭据目录>
 pwsh -File .\gateway\run.ps1 -Action Serve -CredentialDir <华为云凭据目录>
 node .\gateway\tests\run.js # 无硬件时运行 Node.js 模拟参考测试

@@ -5,6 +5,7 @@ import csv
 import os
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 
@@ -47,6 +48,45 @@ def load_environment(root: Path) -> dict[str, str]:
     if missing:
         raise ValueError("credential directory is missing: " + ", ".join(missing))
     return env
+
+
+def secret_markers(env: dict[str, str]) -> dict[str, str]:
+    markers: dict[str, str] = {}
+    for name, value in env.items():
+        if not value or len(value) < 4:
+            continue
+        if not _is_secret_name(name):
+            continue
+        markers[value] = name
+    return dict(sorted(markers.items(), key=lambda item: len(item[0]), reverse=True))
+
+
+def redact(text: str, markers: dict[str, str]) -> str:
+    redacted = text
+    for value, name in markers.items():
+        redacted = redacted.replace(value, f"[REDACTED:{name}]")
+    return redacted
+
+
+def _is_secret_name(name: str) -> bool:
+    upper = name.upper()
+    if upper in {"CODEARTS_CLI_AK", "CODEARTS_CLI_SK"}:
+        return True
+    if upper.endswith(("_AK", "_SK")):
+        return True
+    return any(
+        marker in upper
+        for marker in (
+            "ACCESS_CODE",
+            "ACCESS_KEY",
+            "APP_ACCESS_CODE",
+            "APP_ACCESS_KEY",
+            "IAM_PASSWORD",
+            "PASSWORD",
+            "SECRET",
+            "TOKEN",
+        )
+    )
 
 
 def _read_kv(path: Path) -> dict[str, list[str]]:
@@ -94,7 +134,21 @@ def main() -> int:
     except ValueError as exc:
         print(str(exc))
         return 2
-    return int(subprocess.run(command, env=env).returncode)
+    markers = secret_markers(env)
+    process = subprocess.Popen(
+        command,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    assert process.stdout is not None
+    for line in process.stdout:
+        sys.stdout.write(redact(line, markers))
+        sys.stdout.flush()
+    return int(process.wait())
 
 
 if __name__ == "__main__":
