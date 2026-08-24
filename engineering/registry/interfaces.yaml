@@ -180,8 +180,8 @@ interfaces:
         events: GET /api/v1/devices/{logical_device_id}/events SSE
         autonomy_confirm: POST /api/v1/autonomy/confirm (501 until formal autonomy chain)
       upstream: RealGatewayAdapter -> 正式 Gateway 127.0.0.1:8787
-      event_transport: SSE（stdx 无 WebSocket server；Harmony 页面轮询兜底）
-      command_semantics: request_id 幂等 / ACK + 影子回读 / UNKNOWN 保守映射（由 RealGatewayAdapter 封装）
+      event_transport: SSE（stdx 无 WebSocket server；共享订阅 fan-out 多客户端；Harmony 页面有界退避自动重连 + 轮询兜底）
+      command_semantics: request_id 幂等 / ACK + 影子回读 / UNKNOWN 保守映射（由 RealGatewayAdapter 封装）；请求体 device_id 必须与配置设备一致，否则 400
       software_verification:
         status: VERIFIED
         scope: SOFTWARE

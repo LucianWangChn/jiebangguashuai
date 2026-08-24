@@ -35,7 +35,10 @@ if (-not (Test-Path (Join-Path $nodeDir "node.exe"))) {
 
 $env:DEVECO_SDK_HOME = Join-Path $devecoHome "sdk"
 $env:NODE_HOME = $nodeDir
-$env:PATH = "$nodeDir;$ohpmDir;$hvigorDir;$env:PATH"
+if (Test-Path (Join-Path $devecoHome "jbr\bin\java.exe")) {
+    $env:JAVA_HOME = Join-Path $devecoHome "jbr"
+}
+$env:PATH = "$nodeDir;$devecoHome\jbr\bin;$ohpmDir;$hvigorDir;$env:PATH"
 
 Push-Location $root
 try {

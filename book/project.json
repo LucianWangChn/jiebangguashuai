@@ -60,7 +60,7 @@
     "harmony": {
       "path": "harmony",
       "status": "SOURCE_PARTIAL",
-      "note": "Standard Stage-model project skeleton (AppScope, module.json5, EntryAbility, resources) is now present and the page connects to the Agent HTTP API (127.0.0.1:8080 /api/v1/... / SSE with polling fallback) instead of direct Gateway transport. DevEco Studio 6.1.1 / OpenHarmony SDK API 24 / hvigor 6.24.4 detected on the host; the CLI build in this sandbox is blocked by npm cache writes outside the workspace, so a DevEco build on the host is still required. Real-device evidence remains pending."
+      "note": "Standard Stage-model project skeleton (AppScope, module.json5, EntryAbility, resources) is present and the page connects to the Agent HTTP API (127.0.0.1:8080 /api/v1/... / SSE with bounded-backoff auto-reconnect and polling fallback). ArkTS compile and HAP packaging succeeded on an ASCII copy (C:/Users/Kealy/Desktop/jbg-harmony-build) with DevEco 6.1.1 / API 24 / hvigor 6.24.4; the repo path contains non-ASCII '揭榜挂帅' which hvigor rejects, so builds require an ASCII copy. Real-device install and display evidence remain pending."
     }
   },
   "capabilities": {

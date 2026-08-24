@@ -61,6 +61,10 @@ interface LightActuator {
   reported: LightReported
 }
 
+interface ActuatorsState {
+  light: LightActuator
+}
+
 interface SensorsState {
   motion_detected: boolean
   is_bright: boolean
@@ -74,9 +78,7 @@ interface DeviceStateMsg {
   seq: number
   uptime_ms: number
   sensors: SensorsState
-  actuators: {
-    light: LightActuator
-  }
+  actuators: ActuatorsState
   control_mode: string // 'AUTO' | 'REMOTE'
 }
 
@@ -110,11 +112,45 @@ interface ToolError {
   message: string
 }
 
+// Tool 成功结果的 reported 载荷（契约 §16）：set_light → { light: { power } }；set_control_mode → { control_mode }
+interface ToolReportedPayload {
+  light?: LightReported
+  control_mode?: string
+}
+
+interface ToolSuccessPayload {
+  reported: ToolReportedPayload
+}
+
 interface ToolResult {
   request_id: string
   status: string             // 'SUCCESS' | 'FAILED' | 'UNKNOWN'
-  result: object | null
+  result: ToolSuccessPayload | null
   error: ToolError | null
+}
+
+// 命令请求体（契约 §9/§10/§11）：用于 JSON.stringify 前的具名类型
+interface SetLightArgs {
+  power: string
+}
+
+interface SetControlModeArgs {
+  mode: string
+}
+
+interface CommandBody {
+  schema_version: string
+  type: string
+  request_id: string
+  device_id: string
+  command: string
+  args: SetLightArgs | SetControlModeArgs
+}
+
+// 自治授权确认请求体
+interface AutonomyConfirmBody {
+  request_id: string
+  approved: boolean
 }
 
 interface EventLogItem {
@@ -155,20 +191,23 @@ class DemoAgent {
     return new Promise<Snapshot>((resolve: (s: Snapshot) => void) => {
       setTimeout(() => {
         this.seq = this.seq + 1
-        const snap: Snapshot = {
-          device: {
-            schema_version: '0.1-rc1',
-            type: 'state',
-            device_id: deviceId,
-            boot_id: 'demo-boot-id',
-            seq: this.seq,
-            uptime_ms: this.seq * 1000,
-            sensors: { motion_detected: this.motion, is_bright: this.bright },
-            actuators: { light: { reported: { power: this.power } } },
-            control_mode: this.mode
-          },
-          gateway: { availability: 'ONLINE', last_state_age_ms: 200, received_at: '' }
+        const sensors: SensorsState = { motion_detected: this.motion, is_bright: this.bright }
+        const reported: LightReported = { power: this.power }
+        const light: LightActuator = { reported: reported }
+        const actuators: ActuatorsState = { light: light }
+        const device: DeviceStateMsg = {
+          schema_version: '0.1-rc1',
+          type: 'state',
+          device_id: deviceId,
+          boot_id: 'demo-boot-id',
+          seq: this.seq,
+          uptime_ms: this.seq * 1000,
+          sensors: sensors,
+          actuators: actuators,
+          control_mode: this.mode
         }
+        const gateway: GatewayStateMsg = { availability: 'ONLINE', last_state_age_ms: 200, received_at: '' }
+        const snap: Snapshot = { device: device, gateway: gateway }
         resolve(snap)
       }, 200)
     })
@@ -178,11 +217,12 @@ class DemoAgent {
     return new Promise<ToolResult>((resolve: (r: ToolResult) => void) => {
       setTimeout(() => {
         if (this.mode !== 'REMOTE') {
+          const err: ToolError = { code: 'MODE_CONFLICT', message: 'set_light is not allowed while control_mode=AUTO' }
           const r: ToolResult = {
             request_id: requestId,
             status: 'FAILED',
             result: null,
-            error: { code: 'MODE_CONFLICT', message: 'set_light is not allowed while control_mode=AUTO' }
+            error: err
           }
           resolve(r)
           return
@@ -190,10 +230,13 @@ class DemoAgent {
         const from = this.power
         this.power = power
         this.emitEvent('light_reported_changed', from, power)
+        const lightReported: LightReported = { power: power }
+        const reportedPayload: ToolReportedPayload = { light: lightReported }
+        const success: ToolSuccessPayload = { reported: reportedPayload }
         const r: ToolResult = {
           request_id: requestId,
           status: 'SUCCESS',
-          result: { reported: { light: { power: power } } },
+          result: success,
           error: null
         }
         resolve(r)
@@ -211,10 +254,12 @@ class DemoAgent {
         if (mode === 'AUTO') {
           this.applyAutoRule()
         }
+        const reportedPayload: ToolReportedPayload = { control_mode: mode }
+        const success: ToolSuccessPayload = { reported: reportedPayload }
         const r: ToolResult = {
           request_id: requestId,
           status: 'SUCCESS',
-          result: { reported: { control_mode: mode } },
+          result: success,
           error: null
         }
         resolve(r)
@@ -284,10 +329,11 @@ class DemoAgent {
   }
 
   private emitEvent(name: string, from: boolean | string, to: boolean | string): void {
+    const data: ChangeData = { from: from, to: to }
     const ev: PushMessage = {
       kind: 'event',
       name: name,
-      data: { from: from, to: to },
+      data: data,
       request_id: '',
       description: ''
     }
@@ -306,6 +352,9 @@ class AgentClient {
   // SSE 事件订阅（Agent HTTP API 转发正式 Gateway 的 DeviceEvent；stdx 无 WebSocket server）
   static sseRequest: http.HttpRequest | null = null
   static sseBuffer: string = ''                        // SSE 分片缓冲（事件可跨 TCP 分片）
+  static sseGeneration: number = 0                     // 订阅代数：递增使旧连接异步回调失效
+  static sseReconnectAttempt: number = 0               // 当前重连尝试次数（有界退避）
+  static sseReconnectTimer: number = -1                // 重连定时器句柄
   // 当前事件回调引用：demo 与 SSE 模式共用，退订时用同一引用移除（防止 listener 泄漏）
   static uiCallback: ((msg: PushMessage) => void) | null = null
 
@@ -330,14 +379,16 @@ class AgentClient {
     if (AgentClient.demo) {
       return DemoAgent.get().setLight(deviceId, power, requestId)
     }
-    const cmd: string = JSON.stringify({
+    const args: SetLightArgs = { power: power }
+    const cmdBody: CommandBody = {
       schema_version: '0.1-rc1',
       type: 'command',
       request_id: requestId,
       device_id: deviceId,
       command: 'set_light',
-      args: { power: power }
-    })
+      args: args
+    }
+    const cmd: string = JSON.stringify(cmdBody)
     const raw: Promise<ToolResult> = AgentClient.httpPost('/api/v1/devices/' + deviceId + '/commands', cmd)
       .then((txt: string) => AgentClient.parseToolResult(txt))
     return AgentClient.commandWithTimeout(raw, COMMAND_TIMEOUT_MS, requestId)
@@ -349,14 +400,16 @@ class AgentClient {
     if (AgentClient.demo) {
       return DemoAgent.get().setControlMode(deviceId, mode, requestId)
     }
-    const cmd: string = JSON.stringify({
+    const args: SetControlModeArgs = { mode: mode }
+    const cmdBody: CommandBody = {
       schema_version: '0.1-rc1',
       type: 'command',
       request_id: requestId,
       device_id: deviceId,
       command: 'set_control_mode',
-      args: { mode: mode }
-    })
+      args: args
+    }
+    const cmd: string = JSON.stringify(cmdBody)
     const raw: Promise<ToolResult> = AgentClient.httpPost('/api/v1/devices/' + deviceId + '/commands', cmd)
       .then((txt: string) => AgentClient.parseToolResult(txt))
     return AgentClient.commandWithTimeout(raw, COMMAND_TIMEOUT_MS, requestId)
@@ -367,22 +420,39 @@ class AgentClient {
     if (AgentClient.demo) {
       return DemoAgent.get().confirmAutonomy(requestId, approved)
     }
-    const body: string = JSON.stringify({ request_id: requestId, approved: approved })
+    const bodyObj: AutonomyConfirmBody = { request_id: requestId, approved: approved }
+    const body: string = JSON.stringify(bodyObj)
     return AgentClient.httpPost('/api/v1/autonomy/confirm', body).then(() => true)
   }
 
   // ---- 事件推送订阅（SSE；Agent API 不可达时静默降级，由轮询兜底）----
+  // SSE 是长连接，断线（dataEnd/异常）后按 1s/2s/4s/… 有界退避自动重连。
   static subscribeEvents(deviceId: string, cb: (msg: PushMessage) => void): void {
     AgentClient.uiCallback = cb
     if (AgentClient.demo) {
       DemoAgent.get().subscribe(cb)
       return
     }
+    // generation 递增使旧连接的异步回调失效，避免退避重连与手动切换竞态。
+    AgentClient.sseGeneration = AgentClient.sseGeneration + 1
+    const generation: number = AgentClient.sseGeneration
+    AgentClient.sseReconnectAttempt = 0
+    AgentClient.openSse(deviceId, generation)
+  }
+
+  // 打开一次 SSE 连接；断线时由 scheduleSseReconnect 重建。
+  private static openSse(deviceId: string, generation: number): void {
+    if (generation !== AgentClient.sseGeneration) {
+      return // 已被更新订阅或退订取代
+    }
     try {
       const req = http.createHttp()
       AgentClient.sseRequest = req
       AgentClient.sseBuffer = ''
       req.on('dataReceive', (data: ArrayBuffer) => {
+        if (generation !== AgentClient.sseGeneration) {
+          return
+        }
         const bytes: Uint8Array = new Uint8Array(data)
         let chunk: string = ''
         for (let i = 0; i < bytes.length; i++) {
@@ -392,7 +462,11 @@ class AgentClient {
         AgentClient.drainSse(deviceId)
       })
       req.on('dataEnd', () => {
+        if (generation !== AgentClient.sseGeneration) {
+          return
+        }
         AgentClient.sseBuffer = ''
+        AgentClient.scheduleSseReconnect(deviceId, generation)
       })
       const options: http.HttpRequestOptions = {
         method: http.RequestMethod.GET,
@@ -402,16 +476,45 @@ class AgentClient {
       }
       req.request(AgentClient.base + '/api/v1/devices/' + deviceId + '/events', options)
         .then((resp: http.HttpResponse) => {
+          if (generation !== AgentClient.sseGeneration) {
+            return
+          }
           if (resp.responseCode !== 200) {
             console.warn('[agent-ui] SSE subscribe failed: HTTP ' + resp.responseCode.toString())
+            AgentClient.scheduleSseReconnect(deviceId, generation)
           }
         })
         .catch((e: Error) => {
+          if (generation !== AgentClient.sseGeneration) {
+            return
+          }
           console.warn('[agent-ui] SSE subscribe unavailable, polling covers: ' + e.message)
+          AgentClient.scheduleSseReconnect(deviceId, generation)
         })
     } catch (e) {
+      if (generation !== AgentClient.sseGeneration) {
+        return
+      }
       console.warn('[agent-ui] SSE subscribe unavailable, polling covers: ' + (e as Error).message)
+      AgentClient.scheduleSseReconnect(deviceId, generation)
     }
+  }
+
+  // 有界指数退避重连：1s → 2s → 4s → 8s → 上限 10s。
+  private static scheduleSseReconnect(deviceId: string, generation: number): void {
+    if (generation !== AgentClient.sseGeneration) {
+      return
+    }
+    if (AgentClient.sseReconnectTimer !== -1) {
+      clearTimeout(AgentClient.sseReconnectTimer)
+    }
+    const attempt: number = AgentClient.sseReconnectAttempt
+    AgentClient.sseReconnectAttempt = attempt + 1
+    const delayMs: number = Math.min(1000 * Math.pow(2, attempt), 10000)
+    AgentClient.sseReconnectTimer = setTimeout(() => {
+      AgentClient.sseReconnectTimer = -1
+      AgentClient.openSse(deviceId, generation)
+    }, delayMs)
   }
 
   // 解析 SSE 缓冲中的完整帧（event:/data: 行，空行分隔）。
@@ -452,6 +555,13 @@ class AgentClient {
     if (AgentClient.demo) {
       return
     }
+    // 递增代数使所有待执行的重连/回调失效。
+    AgentClient.sseGeneration = AgentClient.sseGeneration + 1
+    if (AgentClient.sseReconnectTimer !== -1) {
+      clearTimeout(AgentClient.sseReconnectTimer)
+      AgentClient.sseReconnectTimer = -1
+    }
+    AgentClient.sseReconnectAttempt = 0
     if (AgentClient.sseRequest !== null) {
       try {
         AgentClient.sseRequest.destroy()
@@ -515,7 +625,10 @@ class AgentClient {
           if (resp.responseCode === 200) {
             resolve(resp.result as string)
           } else {
-            reject(new Error('HTTP ' + resp.responseCode.toString()))
+            const detail: string = typeof resp.result === 'string' && resp.result.length > 0
+              ? resp.result
+              : 'HTTP ' + resp.responseCode.toString()
+            reject(new Error(detail))
           }
         })
         .catch((e: Error) => {
@@ -564,11 +677,12 @@ class AgentClient {
       const timer: number = setTimeout(() => {
         if (!settled) {
           settled = true
+          const err: ToolError = { code: 'RESULT_TIMEOUT', message: 'No command_result received within 5 seconds' }
           const r: ToolResult = {
             request_id: requestId,
             status: 'UNKNOWN',
             result: null,
-            error: { code: 'RESULT_TIMEOUT', message: 'No command_result received within 5 seconds' }
+            error: err
           }
           resolve(r)
         }
@@ -583,11 +697,12 @@ class AgentClient {
         if (!settled) {
           settled = true
           clearTimeout(timer)
+          const err: ToolError = { code: 'HTTP_ERROR', message: e.message }
           const r: ToolResult = {
             request_id: requestId,
             status: 'FAILED',
             result: null,
-            error: { code: 'HTTP_ERROR', message: e.message }
+            error: err
           }
           resolve(r)
         }
@@ -731,8 +846,10 @@ struct Index {
     }
     this.flashTimers = []
     AgentClient.unsubscribeEvents()
-    if (this.authDialogCtrl.isOpen()) {
+    try {
       this.authDialogCtrl.close()
+    } catch (e) {
+      // 弹窗可能未打开，close 失败可忽略
     }
   }
 

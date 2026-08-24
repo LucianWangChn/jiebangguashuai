@@ -16,7 +16,11 @@
 // 安全边界：
 //   - 默认只绑定 127.0.0.1；需要真机访问时用 JBG_AGENT_API_ADDR 显式改为局域网地址。
 //   - 命令端点只转发到当前 RealGatewayAdapter 已封装的 Tool 语义
-//     （request_id 幂等、ACK + 影子回读、UNKNOWN 保守映射），不额外拼接 Gateway 细节。
+//     （request_id 幂等、ACK + 影子回读、UNKNOWN 保守映射），不额外拼接 Gateway 细节；
+//     请求体 device_id 必须与配置的设备一致，否则拒绝。
+//   - 事件端点是共享订阅：整个服务只订阅一次 Gateway 事件流，再 fan-out 给所有
+//     SSE 客户端。RealGatewayAdapter.subscribeEvents 是单订阅语义，若每个连接都
+//     单独订阅，第二个客户端会顶掉第一个的事件流。
 //   - 事件端点只推送冻结契约 DeviceEvent，不推送状态心跳。
 //
 // 依赖：agent.adapter / agent.contract / agent.internal / stdx.net.http
@@ -47,10 +51,17 @@ private func jsonResponse(context: HttpContext, statusCode: UInt16, body: String
     context.responseBuilder.body(body)
 }
 
-/// SSE 客户端状态：闭包不能捕获可变局部变量，用包装对象承载。
-private class SseClientState {
+/// 单个 SSE 客户端：writer + 活跃状态。闭包不能捕获可变局部变量，用对象承载。
+private class SseClient {
+    public let id: Int64
+    public let writer: HttpResponseWriter
     public var keepGoing: Bool = true
     public let writeMutex: Mutex = Mutex()
+
+    public init(id: Int64, writer: HttpResponseWriter) {
+        this.id = id
+        this.writer = writer
+    }
 }
 
 /// Agent HTTP API 服务。持有 DeviceAdapter（正式 Gateway 适配器）与目标设备。
@@ -58,6 +69,12 @@ public class AgentHttpApiServer {
     private let adapter: DeviceAdapter
     private let deviceId: String
     private let server: Server
+
+    // 共享 SSE 订阅：同一时刻最多一个 Gateway 订阅，事件 fan-out 到所有客户端。
+    private let sseMutex: Mutex = Mutex()
+    private var sseClients: ArrayList<SseClient> = ArrayList<SseClient>()
+    private var sharedSubscriptionActive: Bool = false
+    private var nextClientId: Int64 = 0
 
     public init(
         adapter: DeviceAdapter,
@@ -127,6 +144,7 @@ public class AgentHttpApiServer {
     }
 
     /// POST /api/v1/devices/{device_id}/commands —— 结构化命令 → Tool 语义 → ToolExecutionResult。
+    /// 请求体中的 device_id 必须与配置的设备一致；不一致直接拒绝，不向异设备转发。
     private func handleCommand(context: HttpContext): Unit {
         if (context.request.method != "POST") {
             jsonResponse(context, 405, "{\"error\":\"method not allowed\"}")
@@ -139,6 +157,18 @@ public class AgentHttpApiServer {
         }
         try {
             let command = Command.fromJson(body)
+            let requestedDevice = match (command) {
+                case Command.SetLight(c) => c.device_id
+                case Command.SetControlMode(c) => c.device_id
+            }
+            if (requestedDevice != deviceId) {
+                jsonResponse(
+                    context,
+                    400,
+                    "{\"error\":\"device_id mismatch: configured '${deviceId}', requested '${requestedDevice}'\"}"
+                )
+                return
+            }
             let result = match (command) {
                 case Command.SetLight(c) => adapter.setLight(c.device_id, c.power, c.request_id)
                 case Command.SetControlMode(c) => adapter.setControlMode(c.device_id, c.mode, c.request_id)
@@ -149,10 +179,17 @@ public class AgentHttpApiServer {
         }
     }
 
-    /// GET /api/v1/devices/{device_id}/events —— SSE：订阅 Gateway 事件并转发 DeviceEvent。
+    /// GET /api/v1/devices/{device_id}/events —— SSE：共享订阅 Gateway 事件并 fan-out。
     private func handleEvents(context: HttpContext): Unit {
         if (context.request.method != "GET") {
             jsonResponse(context, 405, "{\"error\":\"method not allowed\"}")
+            return
+        }
+        // 先建立共享订阅；失败时在发出 SSE 头之前返回 502，避免无效响应头。
+        try {
+            ensureSharedSubscription()
+        } catch (e: Exception) {
+            jsonResponse(context, 502, "{\"error\":\"${e.message}\"}")
             return
         }
         // SSE 头：与正式 Gateway 一致。
@@ -163,38 +200,114 @@ public class AgentHttpApiServer {
         context.responseBuilder.header("Access-Control-Allow-Origin", "*")
         context.responseBuilder.status(200)
         let writer = HttpResponseWriter(context)
-        let state = SseClientState()
-        // 订阅回调在 stdx SSE 读取线程执行；writer 写入需互斥。
-        adapter.subscribeEvents(deviceId, { event: DeviceEvent =>
-            if (state.keepGoing) {
-                state.writeMutex.lock()
-                try {
-                    writer.write(sseFrame(event).toArray())
-                } catch (_: Exception) {
-                    state.keepGoing = false
-                } finally {
-                    state.writeMutex.unlock()
-                }
-            }
-        })
+        sseMutex.lock()
+        try {
+            nextClientId += 1
+        } finally {
+            sseMutex.unlock()
+        }
+        let clientId = nextClientId
+        let client = SseClient(clientId, writer)
+        // 注册本客户端到 fan-out 列表。
+        sseMutex.lock()
+        try {
+            sseClients.add(client)
+        } finally {
+            sseMutex.unlock()
+        }
         // 阻塞保持连接：心跳 + 客户端断开检测。
-        while (state.keepGoing) {
+        while (client.keepGoing) {
             sleep(Duration.second * 15)
-            if (state.keepGoing) {
-                state.writeMutex.lock()
+            if (client.keepGoing) {
+                client.writeMutex.lock()
                 try {
                     writer.write(": heartbeat\n\n".toArray())
                 } catch (_: Exception) {
-                    state.keepGoing = false
+                    client.keepGoing = false
                 } finally {
-                    state.writeMutex.unlock()
+                    client.writeMutex.unlock()
                 }
             }
         }
+        // 客户端断开：从 fan-out 列表移除；无客户端时关闭共享订阅。
+        var shouldCloseSubscription = false
+        sseMutex.lock()
         try {
-            adapter.unsubscribeEvents(deviceId)
-        } catch (_: Exception) {
-            ()
+            var index = -1
+            for (i in 0..sseClients.size) {
+                if (sseClients[i].id == clientId) {
+                    index = i
+                    break
+                }
+            }
+            if (index >= 0) {
+                sseClients.remove(index..index + 1)
+            }
+            if (sseClients.size == 0 && sharedSubscriptionActive) {
+                sharedSubscriptionActive = false
+                shouldCloseSubscription = true
+            }
+        } finally {
+            sseMutex.unlock()
+        }
+        if (shouldCloseSubscription) {
+            try {
+                adapter.unsubscribeEvents(deviceId)
+            } catch (_: Exception) {
+                ()
+            }
+        }
+    }
+
+    /// 确保 Gateway 事件共享订阅存在。回调把事件 fan-out 给所有 SSE 客户端。
+    private func ensureSharedSubscription(): Unit {
+        var needSubscribe = false
+        sseMutex.lock()
+        try {
+            if (!sharedSubscriptionActive) {
+                sharedSubscriptionActive = true
+                needSubscribe = true
+            }
+        } finally {
+            sseMutex.unlock()
+        }
+        if (!needSubscribe) {
+            return
+        }
+        try {
+            adapter.subscribeEvents(deviceId, { event: DeviceEvent =>
+                // fan-out：复制客户端快照，避免持有锁时写 writer 阻塞其他连接。
+                var snapshot = ArrayList<SseClient>()
+                sseMutex.lock()
+                try {
+                    for (c in sseClients) {
+                        snapshot.add(c)
+                    }
+                } finally {
+                    sseMutex.unlock()
+                }
+                for (c in snapshot) {
+                    if (c.keepGoing) {
+                        c.writeMutex.lock()
+                        try {
+                            c.writer.write(sseFrame(event).toArray())
+                        } catch (_: Exception) {
+                            c.keepGoing = false
+                        } finally {
+                            c.writeMutex.unlock()
+                        }
+                    }
+                }
+            })
+        } catch (e: Exception) {
+            // 订阅失败：恢复标记，让后续连接可以重试。
+            sseMutex.lock()
+            try {
+                sharedSubscriptionActive = false
+            } finally {
+                sseMutex.unlock()
+            }
+            throw e
         }
     }
 
