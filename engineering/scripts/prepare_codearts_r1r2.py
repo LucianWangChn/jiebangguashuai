@@ -564,11 +564,16 @@ if (-not [string]::IsNullOrWhiteSpace($env:CODEARTS_MODEL)) {{
     $ModelArgs = @("--model", $env:CODEARTS_MODEL)
 }}
 $Instruction = "Read the attached codearts_prompt.md and follow the current device engineering task exactly."
+$CodeArtsCommand = Get-Command codearts.cmd -ErrorAction SilentlyContinue
+if ($null -eq $CodeArtsCommand) {{
+    $CodeArtsCommand = Get-Command codearts -ErrorAction Stop
+}}
+$CodeArtsExecutable = $CodeArtsCommand.Source
 $CodeArtsArgs = @("run", "--format", "json", "--auto") + $ModelArgs + @($Instruction, "--file", $PromptPath)
 if (-not [string]::IsNullOrWhiteSpace($env:HUAWEI_CREDENTIAL_DIR)) {{
-    python ./tools/run_with_huawei_env.py --cred-dir $env:HUAWEI_CREDENTIAL_DIR -- codearts @CodeArtsArgs *>&1 | Tee-Object -FilePath $RawLog
+    python ./tools/run_with_huawei_env.py --cred-dir $env:HUAWEI_CREDENTIAL_DIR -- $CodeArtsExecutable @CodeArtsArgs *>&1 | Tee-Object -FilePath $RawLog
 }} else {{
-    codearts @CodeArtsArgs *>&1 | Tee-Object -FilePath $RawLog
+    & $CodeArtsExecutable @CodeArtsArgs *>&1 | Tee-Object -FilePath $RawLog
 }}
 $CodeArtsExit = $LASTEXITCODE
 git status --short | Tee-Object -FilePath (Join-Path (Split-Path $PromptPath -Parent) "git-status.after.txt")

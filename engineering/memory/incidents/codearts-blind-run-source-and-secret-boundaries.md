@@ -14,6 +14,7 @@ The session was interrupted before using those credentials for cloud mutation. T
 - Generated PowerShell helpers that contain non-ASCII inline task text can fail before CodeArts starts on Windows PowerShell 5.1 when the script is read as a legacy code page instead of UTF-8.
 - Generated helpers must avoid Python string escape pitfalls such as `\r` in Windows-style relative paths; use forward slashes or escaped backslashes for embedded helper paths.
 - A cloud-gateway R3 run can pass CodeArts authentication but still miss Huawei IoTDA runtime credentials; partial environment such as only `IAM_PASSWORD` and `IOTDA_INSTANCE_ID` is not enough for Gateway doctor, cloud inventory, application MQTT, or readback.
+- When a Python credential wrapper starts CodeArts on Windows, passing the bare `codearts` command can fail if PATH resolves to an extensionless shim; resolve `codearts.cmd` or an explicit executable path before entering the wrapper.
 
 ## Required Guardrails
 
