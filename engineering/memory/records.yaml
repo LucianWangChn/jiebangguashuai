@@ -1387,13 +1387,13 @@ memories:
   - memory_id: codearts.blind-run-source-and-secret-boundaries
     title: CodeArts 盲测必须同时隔离旧答案来源和云凭据边界
     status: ACTIVE
-    status_reason: 已观察到旧温湿度 R1/R2 会话在后续云端授权语境中读取云凭据文件；仓库已增加附件式 prompt 准备器、forbidden-source 边界和脱敏事件记录，后续盲测必须按该边界重开
+    status_reason: 已观察到旧温湿度 R1/R2 会话在后续云端授权语境中读取云凭据文件，且 cloud-gateway run 可因整文件吞入大型状态/Memory 后长时间无产物；仓库已增加附件式 prompt 准备器、forbidden-source 边界、bounded discovery/phase marker 和脱敏事件记录，后续盲测必须按该边界重开
     category: SAFETY
     scope:
       layers: [TEST, DOCUMENTATION]
       modules: [engineering/scripts/prepare_codearts_r1r2.py, .codeartsdoer/skills, engineering/memory]
       environments: [CodeArts_CLI_26.8.8, Windows, Huawei_IoTDA]
-      keywords: [blind-test, known-solution-code, credentials, forbidden-source, run-boundary]
+      keywords: [blind-test, known-solution-code, credentials, forbidden-source, run-boundary, bounded-discovery, phase-marker]
     problem:
       symptoms:
         - 旧 CodeArts 会话继续运行时跨越了原始 R1/R2 任务边界
@@ -1406,6 +1406,7 @@ memories:
         - 每个 CodeArts 写入任务使用新的 run directory、附件式 prompt 和单一 active EngineeringTask
         - 盲测任务启动前删除或隐藏默认 clone 路径中的旧答案实现，且 prompt 明确禁止读取旧答案工作树、`.local/`、raw/session/evidence 和 task-specific 完整示例
         - 云凭据只在当前 prompt 显式授权 scoped R3 cloud mutation 时可用；否则读取凭据即视为越界
+        - 对大型 Memory、状态文档、raw log 和 session export 只做定向检索、结构化解析或小范围行读；执行阶段用 `PHASE_DONE` / `RESTART_RECOMMENDED` 标记进展与止损
         - 会话越界后先中断、冻结 Git status/diff、脱敏本地日志、记录 incident，再从干净 baseline 重开
       stop_conditions:
         - 无法证明旧答案实现已离开默认 clone 路径时，不得声明盲测有效
@@ -1429,7 +1430,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: 0e128d594f202f2522b26cdd3a32e9fdb1bc4cf6
-          content_sha256: b3b71704395ac98995d9ab3f6708841857d2c38bc6edbfb1c9b54934adecf93b
+          content_sha256: f7a00f1dfa19ebba8cf3159169c976421bfd0902931785106a84cf506d2a2b05
         artifact: null
       - kind: SOURCE_REVIEW
         level: E1
@@ -1441,7 +1442,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: 0e128d594f202f2522b26cdd3a32e9fdb1bc4cf6
-          content_sha256: e00de6a5aade5d8c8feb3f9c41b527258fbbf153bad75615bc211f9bf2e3468a
+          content_sha256: 869a0ea25ae234a92b789a3969f5b7cc71da8603ce3951c4e2ecac8737977777
         artifact: null
     limitations:
       - 该记忆只约束监督流程，不保存或恢复任何凭据
@@ -1450,4 +1451,4 @@ memories:
     supersedes: []
     superseded_by: null
     created_at: "2026-08-24T23:28:00+08:00"
-    updated_at: "2026-08-24T23:28:00+08:00"
+    updated_at: "2026-08-25T00:34:00+08:00"

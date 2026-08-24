@@ -23,3 +23,4 @@
 22. 搜索工具启动、权限或正则模式失败不等于零匹配。Windows fallback 使用 exact read、`Get-ChildItem`、`Select-String -SimpleMatch` 或显式转义 regex，并启用 terminating error 语义；fallback 成功前保持存在性 `UNKNOWN`，不得据此分类 `CREATE_DEVICE`。
 23. CodeArts 盲测或独立开发任务必须绑定单一 fresh run、单一 active EngineeringTask 和当前 prompt 的授权边界。不得把 `.local/` raw/session/evidence、旧答案工作树、上一轮同任务实现、task-specific 完整 SDK 示例或 Git 历史中的已知答案作为实现来源；若默认 clone 路径仍含目标答案代码，必须先停止并报告 `KNOWN_SOLUTION_CONTAMINATION`。
 24. 云凭据、设备 secret 和本机参考资源路径不是普通实现资料。只有当前 prompt 明确授权 scoped R3 cloud mutation 时，才能读取当前任务所需的云端凭据或执行 IoTDA 写操作；非云端 R1/R2 任务读取凭据即为越界。任何 raw log、session export 或证据含未脱敏 secret 时不得提交、推送或写入 Engineering Memory。
+25. 读取大型状态、Memory 或日志文件时必须先做定向检索、结构化解析或小范围行读；不得为了满足“读取 Memory/状态”的形式要求整文件吞入 `engineering/memory/records.yaml`、大型 `CURRENT_STATE`、raw JSONL 或 session export。执行型任务每个阶段都要产出简短状态和下一步，连续两次没有新事实或新诊断时必须收窄范围或停止重开。

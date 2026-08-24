@@ -5,7 +5,7 @@ import unittest
 import subprocess
 from pathlib import Path
 
-from engineering.scripts.prepare_codearts_r1r2 import REPO_ROOT, _write_commands
+from engineering.scripts.prepare_codearts_r1r2 import REPO_ROOT, _write_commands, _write_prompt
 
 
 class CodeArtsR1R2PrepareTests(unittest.TestCase):
@@ -47,6 +47,29 @@ class CodeArtsR1R2PrepareTests(unittest.TestCase):
                 check=False,
             )
             self.assertEqual(parsed.returncode, 0, parsed.stdout)
+
+    def test_cloud_gateway_prompt_contains_bounded_phase_guardrails(self) -> None:
+        local_root = REPO_ROOT / ".local"
+        local_root.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="prepare-codearts-", dir=local_root) as directory:
+            prompt_path = Path(directory) / "codearts_prompt.md"
+
+            _write_prompt(
+                prompt_path,
+                "register Huawei cloud device and finalize gateway",
+                "room_node_01",
+                {"task_id": "task", "task_path": "engineering/examples/task.task.yaml"},
+                [],
+                "cloud-gateway",
+                True,
+            )
+
+            text = prompt_path.read_text(encoding="utf-8")
+            self.assertIn("bounded Huawei Cloud / IoTDA", text)
+            self.assertIn("PHASE_DONE <phase> <evidence>", text)
+            self.assertIn("RESTART_RECOMMENDED <reason>", text)
+            self.assertIn("不要整文件读入上下文", text)
+            self.assertIn("不需要仓库改动", text)
 
 
 if __name__ == "__main__":

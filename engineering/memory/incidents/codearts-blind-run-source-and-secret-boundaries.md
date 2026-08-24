@@ -15,6 +15,7 @@ The session was interrupted before using those credentials for cloud mutation. T
 - Generated helpers must avoid Python string escape pitfalls such as `\r` in Windows-style relative paths; use forward slashes or escaped backslashes for embedded helper paths.
 - A cloud-gateway R3 run can pass CodeArts authentication but still miss Huawei IoTDA runtime credentials; partial environment such as only `IAM_PASSWORD` and `IOTDA_INSTANCE_ID` is not enough for Gateway doctor, cloud inventory, application MQTT, or readback.
 - When a Python credential wrapper starts CodeArts on Windows, passing the bare `codearts` command can fail if PATH resolves to an extensionless shim; resolve `codearts.cmd` or an explicit executable path before entering the wrapper.
+- A cloud-gateway run can spend its context and time budget on large state or Engineering Memory reads, then keep consuming CPU without new raw JSONL output, source changes or cloud readback. Whole-file ingestion of large `CURRENT_STATE`, `records.yaml`, raw logs or exports is not an acceptable substitute for targeted discovery.
 
 ## Required Guardrails
 
@@ -25,6 +26,7 @@ The session was interrupted before using those credentials for cloud mutation. T
 - Keep generated `.ps1` helpers ASCII-only; put the full natural-language task body in attached Markdown prompt files.
 - For cloud-gateway runs, inject Huawei IoTDA credentials into the same short-lived CodeArts child process via `HUAWEI_CREDENTIAL_DIR` and `tools/run_with_huawei_env.py`; never commit the directory path or values.
 - If a session crosses the task boundary, interrupt it, freeze Git status/diff, sanitize local logs, record the incident, and restart from a clean baseline.
+- Keep CodeArts discovery bounded: use targeted search, schema parsing and line-limited reads for large state/Memory files; require a short phase completion marker after discovery, plan, cloud apply, gateway edit, tests and build. If two attempts at the same phase produce no new evidence or diagnosis, stop the loop and restart with a narrower prompt.
 
 ## Verification Notes
 

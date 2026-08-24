@@ -468,7 +468,11 @@ def _write_prompt(
     if profile == "cloud-gateway":
         implementation_requirements = """- 集成当前工程，不生成孤立示例；
 - 当前 profile：`cloud-gateway`；
-- 先完成 Huawei Cloud / IoTDA 只读 inventory 与 mutation plan；
+- 先完成 bounded Huawei Cloud / IoTDA 只读 inventory 与 mutation plan；
+- 第一轮 inventory 只允许读取当前任务需要的产品、设备、服务、路由、Gateway config/schema 和相关测试；不要全仓泛扫；
+- 对大型 Memory/状态文件使用 targeted search、YAML 解析或小范围 line reads，不要整文件读入上下文；
+- 每完成 discovery / plan / cloud apply / gateway edit / test / build 任一阶段，输出一行 `PHASE_DONE <phase> <evidence>`；
+- 若同一阶段连续两次没有产生新事实、新代码差异或新失败诊断，立即停止该循环并输出 `RESTART_RECOMMENDED <reason>`；
 - 只执行当前任务所需的最小 R3 写操作，并立即 readback；
 - 敲定 `gateway/iot_gateway` 生产函数、配置 schema、设备映射、状态分区、命令目标选择和 shadow/readback；
 - 增加或更新 Gateway 单元测试，覆盖配置解析、云设备映射、状态分区、命令目标选择、shadow/readback 和 Agent API admission；
@@ -498,6 +502,7 @@ def _write_prompt(
 2. 根据仓库事实判断 `CREATE_DEVICE` / `EVOLVE_DEVICE`，但分类不得阻塞可自动发现的信息检索。
 3. 先形成简洁 PLAN；如果 Gap 能从仓库、项目参考资料或允许的外部 SDK 头文件/通用示例中自行确认，继续搜索并补齐。
 4. PLAN 达到 R1/R2 条件后直接 APPLY，不等待用户回复。PLAN 中仍有真正 blocking Gap 时才停止。
+5. 上述读取必须是定向、可解释、上下文节制的读取；大型 Memory、状态文档或日志只读取匹配记录/章节/行段，不要整文件吞入上下文。
 
 本轮已授权：
 - R1 仓库代码修改；
@@ -531,7 +536,8 @@ def _write_prompt(
 
 cloud-gateway profile 额外要求：
 - 生产 Gateway 以 `gateway/iot_gateway` 为准，Node 模拟参考只能作为 E1 参考；
-- 先运行华为云只读 inventory/plan，列出产品、设备、服务、路由、受影响设备和拟执行 mutation；
+- 先运行 bounded 华为云只读 inventory/plan，列出产品、设备、服务、路由、受影响设备和拟执行 mutation；
+- 如果当前仓库已有生产函数和测试均满足目标，必须明确说出“不需要仓库改动”的依据，并仍完成云端 readback 与证据记录；
 - 注册或更新云设备后必须 readback，并把 cloud device identity 与仓库 logical_device_id、Gateway config/schema、state store、command/readback 函数对齐；
 - Gateway 函数必须有单元测试覆盖：配置解析、设备映射、状态分区、命令目标选择、shadow/readback、Agent API admission；
 - 如果 R3 或 Gateway 改写失败且两次没有新判断，停止重复尝试，清理已创建的临时云资源或记录残留状态，然后开启新一轮。
