@@ -110,6 +110,7 @@ dependencies:
     expected_version: null
     missing_behavior: MISSING_INFORMATION
     status: UNKNOWN
+    note: R3 轮次可读取本机凭据 CSV 或环境变量并注入子进程环境，但不得把凭据值写入仓库、prompt、日志、EngineeringTask/Result 或 Memory。
 
   - id: wifi_and_device_credentials
     required: false
@@ -153,3 +154,27 @@ reference_assets:
       attribution: external SDK/manual facts must be recorded as Reference-extracted unless CodeArts independently derives them from current repository code
       repository_boundary: do not copy external SDK samples into this repository; extract only minimal cited facts needed for the task
     provenance_note: External SDK and manuals may guide API discovery, but they are not repository implementation evidence and cannot by themselves verify board behavior.
+
+  - id: cloud_gateway_policy
+    repository_policy: IN_REPOSITORY
+    locator: engineering/README.md#cloud-gateway-profile
+    status: PARTIAL
+    facts:
+      allowed_when:
+        - current user explicitly authorizes R3 Huawei Cloud / IoTDA mutation
+        - active EngineeringTask records the exact device, product/service scope and Gateway impact
+        - credentials are injected through environment variables or CredentialDir
+      required_order:
+        - validate repository assets
+        - collect read-only cloud inventory
+        - create mutation plan and affected-device diff
+        - apply minimal scoped cloud mutation
+        - read back cloud state
+        - update gateway/iot_gateway production code, config/schema and tests
+        - run Gateway tests and relevant builds
+      forbidden:
+        - storing AK/SK, app access key, app access code, passwords or device secrets in repository files
+        - treating Node gateway simulation as the production implementation
+        - declaring R4 physical success from R3 cloud readback or R2 build evidence
+        - retrying the same failed mutation without cleanup or new diagnosis
+    provenance_note: This policy constrains CodeArts cloud-gateway supervision only; actual credentials remain SECRET_EXTERNAL.

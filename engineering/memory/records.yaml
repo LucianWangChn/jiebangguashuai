@@ -430,7 +430,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: 3516a215fb93dcf9e16fe239622004db28d69557
-          content_sha256: e33de6383732b34bf7372db03c04c406a6722f6c6e3f2c65217c1259f166b139
+          content_sha256: 583111be630f3cde3dab45ff049b0af37222ca8662c5174ee165ef6c4ebdb8c2
         artifact: null
     limitations:
       - 本记忆只约束 CodeArts 盲测流程，不提供任何具体设备、传感器、GPIO、协议或 SDK API 事实

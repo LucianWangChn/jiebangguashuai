@@ -76,6 +76,16 @@ interfaces:
         - shadow readback
       exact_model_manifest: gateway/cloud/smarthome-capabilities.json
       cloud_mutation_risk: R3_CLOUD_MUTATION
+      device_registration:
+        risk: R3_CLOUD_MUTATION
+        required_sequence:
+          - read_only_inventory
+          - mutation_plan_diff
+          - scoped_apply
+          - cloud_readback
+          - gateway_mapping_test
+        credential_boundary: SECRET_EXTERNAL
+        cleanup_required_on_failure: true
     sources:
       - gateway/README.md
       - gateway/iot_gateway
@@ -227,6 +237,11 @@ constraints:
     status: VERIFIED
     detail: GatewayConfig 只有一组 cloud/logical device 映射
     evidence: gateway/iot_gateway/config.py
+  - id: cloud_registration_requires_gateway_mapping
+    layer: GATEWAY
+    status: VERIFIED
+    detail: 华为云设备注册必须同步 Gateway 配置、状态分区、命令目标和 shadow/readback 测试；单独创建设备不构成工程完成
+    evidence: gateway/README.md、gateway/iot_gateway/config.py、gateway/iot_gateway/state.py、gateway/iot_gateway/command.py
   - id: singleton_state_store
     layer: GATEWAY
     status: VERIFIED

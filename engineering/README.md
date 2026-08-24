@@ -57,6 +57,26 @@ pwsh -NoProfile -File .\.local\codearts_r1r2_runs\<run-id>\run_codearts.ps1
 
 本地运行 CodeArts 时使用 `codearts run --format json --auto <message>` 或准备器生成的 `run_codearts.ps1`；不要使用不存在的 `--prompt` 参数。Windows 下 `rg.exe` 可能因应用包权限失败，遇到 `拒绝访问` 时应改用 PowerShell `Get-ChildItem` / `Select-String` 或 Git 原生命令继续搜索。日志管道、`Tee-Object` 和筛选命令不得吞掉 CodeArts 或构建命令的真实退出码；EngineeringTask plan 状态必须使用 schema 枚举 `PENDING`、`READY`、`BLOCKED`、`COMPLETED` 或 `SKIPPED`。
 
+克隆到另一台电脑后，先执行 `python engineering/scripts/validate_engineering.py` 验证仓库资产，再执行 `python engineering/scripts/project_doctor.py` 检查本机 Python/Git/Cangjie 等依赖。外部 WS63 SDK、BurnTool、华为云凭据和运行配置仍按 `engineering/registry/environments.yaml` 在本机重新发现或注入；仓库不会保存这些绝对路径或秘密。
+
+需要监督 CodeArts 完成华为云设备注册、Gateway 函数敲定、代码改写和编译时，使用同一个准备器的 cloud-gateway profile。该 profile 会显式放开 R3，但仍禁止 R4：
+
+```powershell
+python .\engineering\scripts\prepare_codearts_r1r2.py `
+  --goal "注册/对齐华为云设备并敲定 Gateway 生产函数，完成代码改写、测试和编译" `
+  --target-device room_node_01 `
+  --task-id cloud-gateway-device-registration `
+  --requested-capability cloud.device.registration `
+  --requested-capability gateway.device.mapping `
+  --profile cloud-gateway `
+  --allow-r3-cloud `
+  --bind-active-task `
+  --replace-examples
+pwsh -NoProfile -File .\.local\codearts_r1r2_runs\<run-id>\run_codearts.ps1
+```
+
+cloud-gateway 轮次必须先做只读 Huawei Cloud / IoTDA inventory 和 mutation diff，再执行最小写操作并 readback。Gateway 生产代码以 `gateway/iot_gateway` 为准，Node 模拟参考只能作为 E1 辅助；失败后若已创建云资源，必须清理或记录残留状态后再开启下一轮。
+
 EngineeringResult 必须记录 `execution_mode`、目标设备、请求能力、结构化拓扑/云快照和授权证据。`PLAN_ONLY` 不能宣称完成或记录 R3/R4 副作用；`COMPLETED` 的 build/test/software/cloud/physical 与验收行只允许 `PASS` 或 `NOT_APPLICABLE`，并且至少有一项真实 `PASS`。`BUILD_TEST` 结果必须包含退出码、构建 evidence 目录和日志路径；未记录 `FLASH` 或 `PHYSICAL_INTERACTION` 时不得声明 physical `PASS`。`files_changed` 只记录仓库相对改动路径，不记录 `.local/`、绝对路径或本机证据；盲测结果一旦使用 CodeArts/Supervisor 归因，就必须同时区分 CodeArts-discovered、Supervisor-provided、Repository-existing 和 Reference-extracted 事实。
 
 Engineering Memory 与 `agent/src/memory/` 的运行期事件记忆不同。已脱敏且问题边界明确、但根因或解决办法尚待验证的观察可以进入隔离态 `CANDIDATE`；只有根因成立并具有通过或已观察的 E1+ 证据才能晋升 `ACTIVE`。它低于新鲜实测、现行源码、活动 Manifest、Registry 和当前状态，只能提示检查项，不能补写设备事实、提升能力状态或授予 R3/R4 权限。

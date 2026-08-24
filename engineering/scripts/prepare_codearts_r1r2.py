@@ -149,18 +149,29 @@ def _make_capability_snapshot(capability_id: str, lifecycle: str, target_device:
     }
 
 
-def _impact_rows() -> list[dict[str, str]]:
-    return [
+def _impact_rows(profile: str, allow_r3_cloud: bool) -> list[dict[str, str]]:
+    cloud_level = "CHANGE" if allow_r3_cloud else "NONE"
+    gateway_level = "CHANGE" if profile == "cloud-gateway" else "UNKNOWN"
+    rows = [
         {"layer": "DEVICE_MANIFEST", "level": "REVIEW", "reason": "CodeArts must decide whether R1/R2 changes alter registry facts."},
         {"layer": "DEVICE_CONTRACT", "level": "UNKNOWN", "reason": "CodeArts must inspect whether the requested ability crosses firmware-only boundaries."},
         {"layer": "FIRMWARE", "level": "CHANGE", "reason": "R1 implementation is expected to change device firmware or directly related build files."},
-        {"layer": "CLOUD_MODEL", "level": "NONE", "reason": "R3 cloud mutation is not authorized in this prepared run."},
-        {"layer": "GATEWAY", "level": "UNKNOWN", "reason": "CodeArts must confirm whether Gateway is in scope; default R1/R2 prompt forbids unrelated expansion."},
+        {"layer": "CLOUD_MODEL", "level": cloud_level, "reason": "R3 cloud mutation is explicitly authorized only when --allow-r3-cloud is set."},
+        {"layer": "GATEWAY", "level": gateway_level, "reason": "Gateway is required for cloud-gateway profile; otherwise CodeArts must confirm whether Gateway is in scope."},
         {"layer": "AGENT", "level": "UNKNOWN", "reason": "CodeArts must confirm whether Agent is in scope; default R1/R2 prompt forbids unrelated expansion."},
         {"layer": "HARMONY", "level": "UNKNOWN", "reason": "CodeArts must confirm whether Harmony is in scope; default R1/R2 prompt forbids unrelated expansion."},
         {"layer": "TEST", "level": "CHANGE", "reason": "R2 requires software/static verification and build evidence."},
         {"layer": "DOCUMENTATION", "level": "CHANGE", "reason": "EngineeringTask/Result evidence must capture the run."},
     ]
+    if profile == "cloud-gateway":
+        rows.append(
+            {
+                "layer": "GATEWAY",
+                "level": "CHANGE",
+                "reason": "Cloud device registration must be reflected in gateway/iot_gateway config, inventory/readback, state routing and tests.",
+            }
+        )
+    return rows
 
 
 def _bind_active_task(
@@ -169,6 +180,8 @@ def _bind_active_task(
     target_device: str,
     requested_capabilities: list[str],
     replace_examples: bool,
+    profile: str,
+    allow_r3_cloud: bool,
 ) -> dict[str, Any]:
     if replace_examples and EXAMPLES_ROOT.is_dir():
         for path in EXAMPLES_ROOT.iterdir():
@@ -183,6 +196,52 @@ def _bind_active_task(
     manifest_rel = manifest_path.relative_to(REPO_ROOT).as_posix() if is_evolve else None
     now = datetime.now(timezone.utc).isoformat()
     requested = requested_capabilities or ["capability.to.be.discovered"]
+    constraints = [
+        "R1/R2 authorized: repository edits, local build, software tests and static verification.",
+        "Do not read .local raw/session/evidence, old answer worktrees or known solution code as implementation sources.",
+    ]
+    approval_required = ["R4_FLASH_OR_PHYSICAL"]
+    if allow_r3_cloud:
+        constraints.extend(
+            [
+                "R3 authorized: Huawei Cloud / IoTDA mutation is allowed only for the exact current task scope after read-only inventory and plan diff.",
+                "R3 credentials are SECRET_EXTERNAL and may only be injected through environment variables or CredentialDir; do not print or persist secrets.",
+                "Every cloud mutation must record sanitized request/response summary, cloud readback, affected devices and cleanup/rollback status.",
+            ]
+        )
+    else:
+        constraints.append(
+            "R3/R4 forbidden: no cloud mutation, IoTDA modification, flash, RESET, serial hardware operation or physical stimulus."
+        )
+        approval_required.insert(0, "R3_CLOUD_MUTATION")
+    if profile == "cloud-gateway":
+        constraints.extend(
+            [
+                "Cloud-gateway profile: finalize gateway/iot_gateway production functions, not only Node simulation reference.",
+                "Registering a cloud device is incomplete until Gateway config/schema/mapping/readback/tests agree with the cloud identity.",
+                "If a cloud mutation or Gateway rewrite fails without a new diagnosis, clean up or document the residual cloud state before starting a new CodeArts round.",
+            ]
+        )
+
+    cloud_model_plan = {
+        "status": "UNKNOWN" if allow_r3_cloud else "NOT_APPLICABLE",
+        "strategy": None if allow_r3_cloud else "NO_CLOUD",
+        "products": [],
+        "exact_apply": {
+            "mode": "UNKNOWN" if allow_r3_cloud else "NONE",
+            "affected_devices": [],
+            "model_manifest": None,
+            "compatibility_status": "UNKNOWN" if allow_r3_cloud else "NOT_APPLICABLE",
+            "evidence": [],
+        },
+        "source": "R3 explicitly authorized for current task" if allow_r3_cloud else "R3 not authorized for this prepared run",
+        "note": (
+            "CodeArts must inventory Huawei Cloud / IoTDA, plan the exact mutation, apply the minimal scoped change, read back cloud state and record cleanup status."
+            if allow_r3_cloud
+            else "CodeArts may report future cloud impact but must not mutate cloud resources."
+        ),
+    }
+
     task = {
         "schema_version": "1.1",
         "task_id": task_id,
@@ -227,15 +286,15 @@ def _bind_active_task(
                 "detail": "CodeArts must inspect current sources before implementation; the prepared task intentionally contains no hardware answer.",
             }
         ],
-        "constraints": [
-            "R1/R2 authorized: repository edits, local build, software tests and static verification.",
-            "R3/R4 forbidden: no cloud mutation, IoTDA modification, flash, RESET, serial hardware operation or physical stimulus.",
-            "Do not read .local raw/session/evidence, old answer worktrees or known solution code as implementation sources.",
-            "Do not guess sensor model, pins, bus, address, commands, formulas or SDK APIs; extract facts from allowed sources and attribute them.",
-        ],
+        "constraints": constraints,
         "known_facts": [
             {"id": "current-user-goal", "value": goal, "source": "prepare_codearts_r1r2.py --goal", "status": "VERIFIED"},
-            {"id": "r1-r2-authorization", "value": "R1 repository edit and R2 build/software verification only", "source": "current run preparation", "status": "VERIFIED"},
+            {
+                "id": "authorization-scope",
+                "value": "R1/R2 plus scoped R3 cloud mutation" if allow_r3_cloud else "R1 repository edit and R2 build/software verification only",
+                "source": "current run preparation",
+                "status": "VERIFIED",
+            },
         ],
         "missing_information": [
             {
@@ -265,32 +324,38 @@ def _bind_active_task(
             "source": "prepared task; CodeArts must resolve from current facts",
             "note": "R1/R2 prompt forbids unapproved cloud or physical side effects.",
         },
-        "cloud_model_plan": {
-            "status": "NOT_APPLICABLE",
-            "strategy": "NO_CLOUD",
-            "products": [],
-            "exact_apply": {
-                "mode": "NONE",
-                "affected_devices": [],
-                "model_manifest": None,
-                "compatibility_status": "NOT_APPLICABLE",
-                "evidence": [],
-            },
-            "source": "R3 not authorized for this prepared run",
-            "note": "CodeArts may report future cloud impact but must not mutate cloud resources.",
-        },
-        "impact": _impact_rows(),
+        "cloud_model_plan": cloud_model_plan,
+        "impact": _impact_rows(profile, allow_r3_cloud),
         "plan": [
             {"id": "inspect", "action": "Read Rule, Skill, Registry, Manifest, book state and applicable ACTIVE Engineering Memory.", "risk": "R0_READ_ONLY", "status": "READY"},
             {"id": "discover", "action": "Find task-specific facts from allowed repository/reference sources without guessing.", "risk": "R0_READ_ONLY", "status": "READY"},
             {"id": "implement", "action": "Apply only directly related R1 repository changes after facts are traceable.", "risk": "R1_REPO_EDIT", "status": "PENDING"},
             {"id": "verify", "action": "Run R2 software/static validation and build, then record evidence.", "risk": "R2_BUILD_TEST", "status": "PENDING"},
+            *(
+                [
+                    {"id": "cloud-plan", "action": "Run read-only Huawei Cloud / IoTDA inventory and produce exact mutation diff.", "risk": "R0_READ_ONLY", "status": "PENDING"},
+                    {"id": "cloud-apply", "action": "Apply only the planned scoped Huawei Cloud / IoTDA mutation and read back result.", "risk": "R3_CLOUD_MUTATION", "status": "PENDING"},
+                ]
+                if allow_r3_cloud
+                else []
+            ),
         ],
-        "approval_required": ["R3_CLOUD_MUTATION", "R4_FLASH_OR_PHYSICAL"],
+        "approval_required": approval_required,
         "verification_plan": [
             {"level": "STATIC", "method": "Check fact attribution, forbidden-source boundary and modified file scope.", "expected": "No guessed API or hidden answer source."},
             {"level": "SOFTWARE_TEST", "method": "Run relevant repository software/static tests.", "expected": "Tests exit 0."},
             {"level": "BUILD", "method": "Run the target build workflow for changed firmware.", "expected": "Build exits 0 and records evidence."},
+            *(
+                [
+                    {
+                        "level": "CLOUD_READBACK",
+                        "method": "Read back Huawei Cloud / IoTDA device, product/service and Gateway mapping after scoped R3 apply.",
+                        "expected": "Cloud state matches planned mutation, secrets redacted and cleanup status recorded.",
+                    }
+                ]
+                if allow_r3_cloud
+                else []
+            ),
         ],
         "acceptance_matrix": [
             {
@@ -315,6 +380,23 @@ def _bind_active_task(
                 "status": "PENDING",
                 "evidence": [],
             },
+            *(
+                [
+                    {
+                        "id": "r3-cloud-registration-readback",
+                        "dimension": "CLOUD_MAPPING_ISOLATION",
+                        "subject_devices": [target_device],
+                        "unaffected_devices": [],
+                        "stimulus": "Register or update the planned Huawei Cloud / IoTDA device and Gateway mapping.",
+                        "expected": "Cloud readback and Gateway tests agree with the target logical device without affecting unrelated devices.",
+                        "level": "CLOUD_READBACK",
+                        "status": "PENDING",
+                        "evidence": [],
+                    }
+                ]
+                if allow_r3_cloud
+                else []
+            ),
         ],
         "status": "IN_PROGRESS",
     }
@@ -333,6 +415,8 @@ def _write_prompt(
     target_device: str,
     task_summary: dict[str, Any],
     forbidden_paths: list[str],
+    profile: str,
+    allow_r3_cloud: bool,
 ) -> None:
     forbidden_text = "\n".join(f"- `{item}`" for item in forbidden_paths) or "- previous answer worktrees and known solution code"
     task_text = (
@@ -340,6 +424,12 @@ def _write_prompt(
         if task_summary.get("task_id") and task_summary.get("task_path")
         else "- active_task is not bound; create or request one before APPLY"
     )
+    r3_authorized_line = (
+        "- R3 华为云 / IoTDA 最小范围写操作：仅限当前任务的设备注册、必要模型/路由/Gateway 云映射，并且必须先 read-only inventory + plan diff，再 apply + readback。"
+        if allow_r3_cloud
+        else ""
+    )
+    r3_forbidden_lines = "" if allow_r3_cloud else "- 云端资源创建或修改；\n- IoTDA 修改；\n- 其他 R3 操作。"
     prompt = f"""你是 CodeArts，本轮目标是完成一个真实仓库内设备能力的 R1/R2 开发，不是只读审计。
 
 用户目标：
@@ -357,15 +447,15 @@ def _write_prompt(
 
 本轮已授权：
 - R1 仓库代码修改；
-- R2 本地构建、软件测试、静态验证。
+- R2 本地构建、软件测试、静态验证；
+{r3_authorized_line}
 
 本轮禁止：
-- 云端资源创建或修改；
-- IoTDA 修改；
 - 烧录；
 - RESET；
 - 串口硬件操作；
-- 实体刺激或其他 R3/R4 操作。
+- 实体刺激或其他 R4 操作；
+{r3_forbidden_lines}
 
 独立性边界：
 - 不得把以下内容作为实现来源或事实来源：
@@ -384,12 +474,20 @@ def _write_prompt(
 
 实现要求：
 - 集成当前工程，不生成孤立示例；
+- 当前 profile：`{profile}`；
 - 周期性执行目标能力；
 - 对失败/非法数据输出明确状态；
 - 避免使用目标平台不支持的输出格式；
 - 只改与本能力直接相关的文件；
 - 完成构建并修复由本次改动引入的问题；
 - 增加或运行合理的软件测试/静态验证。
+
+cloud-gateway profile 额外要求：
+- 生产 Gateway 以 `gateway/iot_gateway` 为准，Node 模拟参考只能作为 E1 参考；
+- 先运行华为云只读 inventory/plan，列出产品、设备、服务、路由、受影响设备和拟执行 mutation；
+- 注册或更新云设备后必须 readback，并把 cloud device identity 与仓库 logical_device_id、Gateway config/schema、state store、command/readback 函数对齐；
+- Gateway 函数必须有单元测试覆盖：配置解析、设备映射、状态分区、命令目标选择、shadow/readback、Agent API admission；
+- 如果 R3 或 Gateway 改写失败且两次没有新判断，停止重复尝试，清理已创建的临时云资源或记录残留状态，然后开启新一轮。
 
 构建前置：
 - 本地 R2 可使用 `.local/ws63/runtime.json` 中的 dummy build config；
@@ -435,6 +533,17 @@ def main() -> int:
         action="append",
         default=[],
         help="Requested capability id for generated active EngineeringTask; repeat as needed",
+    )
+    parser.add_argument(
+        "--profile",
+        choices=["device-r1r2", "cloud-gateway"],
+        default="device-r1r2",
+        help="Prompt/task profile. cloud-gateway adds scoped R3 cloud and Gateway constraints.",
+    )
+    parser.add_argument(
+        "--allow-r3-cloud",
+        action="store_true",
+        help="Authorize scoped Huawei Cloud / IoTDA mutation for the current prepared task.",
     )
     parser.add_argument(
         "--bind-active-task",
@@ -492,13 +601,23 @@ def main() -> int:
             args.target_device,
             args.requested_capability,
             args.replace_examples,
+            args.profile,
+            args.allow_r3_cloud,
         )
         if args.bind_active_task
         else _active_task_summary()
     )
     prompt_path = run_dir / "codearts_prompt.md"
     commands_path = run_dir / "run_codearts.ps1"
-    _write_prompt(prompt_path, args.goal, args.target_device, task_summary, args.forbid_path)
+    _write_prompt(
+        prompt_path,
+        args.goal,
+        args.target_device,
+        task_summary,
+        args.forbid_path,
+        args.profile,
+        args.allow_r3_cloud,
+    )
     _write_commands(commands_path, prompt_path)
 
     manifest = {
@@ -506,6 +625,8 @@ def main() -> int:
         "run_id": run_id,
         "goal": args.goal,
         "target_device": args.target_device,
+        "profile": args.profile,
+        "allow_r3_cloud": args.allow_r3_cloud,
         "created_at": datetime.now(timezone.utc).isoformat(),
         "baseline": baseline,
         "active_task": task_summary,
@@ -513,6 +634,11 @@ def main() -> int:
             "path": ".local/ws63/runtime.json",
             "created": dummy_created,
             "credential_policy": "dummy build values only; real credentials stay outside the repository",
+        },
+        "r3_cloud": {
+            "authorized": args.allow_r3_cloud,
+            "credential_policy": "SECRET_EXTERNAL via environment variables or CredentialDir only; never write secrets to repository, prompt, logs, task/result or memory",
+            "cleanup_policy": "On failed mutation, clean up created temporary resources or record residual cloud state before restarting CodeArts.",
         },
         "prompt": prompt_path.relative_to(REPO_ROOT).as_posix(),
         "commands": commands_path.relative_to(REPO_ROOT).as_posix(),
