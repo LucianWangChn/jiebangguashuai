@@ -1,5 +1,5 @@
 schema_version: '1.1'
-task_id: cloud-gateway-registration-r1-r3-20260824
+task_id: cloud-gateway-registration-r1-r3-20260825-0147
 type: EVOLVE_DEVICE
 classification:
   status: RESOLVED
@@ -123,23 +123,17 @@ execution_mode: APPLY
 repository_baseline:
   status: VERIFIED
   branch: codearts/cloud-gateway-supervision-20260824-2
-  commit: 0e128d594f202f2522b26cdd3a32e9fdb1bc4cf6
+  commit: e1f3117f2c6562ae3014eef0f8620902164aa262
   dirty: true
   dirty_paths:
-  - ' M .codeartsdoer/rule/aiot-engineering.mdc'
-  - ' M .codeartsdoer/rule/metadata.properties'
-  - ' M .codeartsdoer/skills/evolve-device/SKILL.md'
-  - ' M book/project.json'
-  - D  engineering/examples/env_node_01.cloud-change-plan.json
-  - D  engineering/examples/env_node_01.device-deployment-preflight.json
-  - D  engineering/examples/env_node_01.result.yaml
-  - D  engineering/examples/env_node_01.task.yaml
+  - ' M README.md'
+  - ' M engineering/README.md'
+  - D  engineering/examples/cloud-gateway-registration-r1-r3-20260824.task.yaml
   - ' M engineering/memory/records.yaml'
-  - ?? engineering/examples/cloud-gateway-registration-r1-r3-20260824.task.yaml
-  - ?? engineering/memory/incidents/codearts-blind-run-source-and-secret-boundaries.md
-  - ?? engineering/scripts/prepare_codearts_r1r2.py
+  - ' M engineering/scripts/prepare_codearts_r1r2.py'
+  - ' M engineering/tests/test_prepare_codearts_r1r2.py'
   scope_overlap: []
-  captured_at: '2026-08-24T15:24:03.549289+00:00'
+  captured_at: '2026-08-24T18:02:18.220154+00:00'
   source: prepare_codearts_r1r2.py git branch/rev-parse/status
 source_consistency:
 - id: cloud-gateway-registration-and-api-facts

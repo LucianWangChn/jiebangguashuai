@@ -5,10 +5,30 @@ import unittest
 import subprocess
 from pathlib import Path
 
-from engineering.scripts.prepare_codearts_r1r2 import REPO_ROOT, _write_commands, _write_prompt
+from engineering.scripts.prepare_codearts_r1r2 import (
+    REPO_ROOT,
+    _split_repeated_csv,
+    _write_commands,
+    _write_prompt,
+)
 
 
 class CodeArtsR1R2PrepareTests(unittest.TestCase):
+    def test_array_arguments_accept_repeated_or_comma_separated_values(self) -> None:
+        self.assertEqual(
+            _split_repeated_csv(
+                [
+                    "cloud.iotda.device.registration,gateway.device.routing",
+                    " gateway.command.readback ",
+                ]
+            ),
+            [
+                "cloud.iotda.device.registration",
+                "gateway.device.routing",
+                "gateway.command.readback",
+            ],
+        )
+
     def test_r1r2_launcher_script_parses_in_windows_powershell(self) -> None:
         launcher = REPO_ROOT / "engineering" / "tools" / "codearts-r1r2-launcher.ps1"
 

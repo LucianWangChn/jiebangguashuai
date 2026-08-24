@@ -53,6 +53,16 @@ def _slug(value: str) -> str:
     return slug[:60] or "r1r2-task"
 
 
+def _split_repeated_csv(values: list[str]) -> list[str]:
+    result: list[str] = []
+    for value in values:
+        for item in value.split(","):
+            stripped = item.strip()
+            if stripped:
+                result.append(stripped)
+    return result
+
+
 def _load_json(path: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
 
@@ -670,13 +680,15 @@ def main() -> int:
     if not args.no_dummy_runtime:
         dummy_created = _ensure_dummy_runtime(DEFAULT_RUNTIME, args.target_device)
 
+    requested_capabilities = _split_repeated_csv(args.requested_capability)
+    forbidden_paths = _split_repeated_csv(args.forbid_path)
     baseline = _collect_baseline()
     task_summary = (
         _bind_active_task(
             args.goal,
             args.task_id or _slug(args.goal),
             args.target_device,
-            args.requested_capability,
+            requested_capabilities,
             args.replace_examples,
             args.profile,
             args.allow_r3_cloud,
@@ -691,7 +703,7 @@ def main() -> int:
         args.goal,
         args.target_device,
         task_summary,
-        args.forbid_path,
+        forbidden_paths,
         args.profile,
         args.allow_r3_cloud,
     )
@@ -724,7 +736,7 @@ def main() -> int:
             "previous answer worktrees",
             "known solution code for the current blind task",
             "vendor SDK task-specific complete examples for the current blind capability",
-            *args.forbid_path,
+            *forbidden_paths,
         ],
         "next_step": f"pwsh -NoProfile -File {commands_path.relative_to(REPO_ROOT).as_posix()}",
     }

@@ -254,8 +254,8 @@
     }
   ],
   "active_task": {
-    "task_id": "cloud-gateway-registration-r1-r3-20260824",
-    "task_path": "engineering/examples/cloud-gateway-registration-r1-r3-20260824.task.yaml"
+    "task_id": "cloud-gateway-registration-r1-r3-20260825-0147",
+    "task_path": "engineering/examples/cloud-gateway-registration-r1-r3-20260825-0147.task.yaml"
   },
   "conditional_evolution_demo": {
     "path": "engineering/scenarios/actuator-evolution-demo.md",

@@ -44,7 +44,7 @@ pwsh -NoProfile -File .\engineering\tools\codearts-r1r2-launcher.ps1 `
   -TaskId cloud-gateway-registration-r1-r3-<日期>
 ```
 
-`-RequestedCapability` 和 `-ForbidPath` 是 PowerShell 数组参数；多个值用逗号数组传入，不要重复写同一个参数名。
+`-RequestedCapability` 和 `-ForbidPath` 支持重复传参，也支持逗号分隔字符串；准备器会规范成独立条目。
 
 ## 模块
 
