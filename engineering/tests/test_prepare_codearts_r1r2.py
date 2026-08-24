@@ -118,6 +118,8 @@ class CodeArtsR1R2PrepareTests(unittest.TestCase):
             self.assertIn("只提取最小事实和接口签名", text)
             self.assertIn("不得用 `echo $env:...`", text)
             self.assertIn("fresh clone probe directories", text)
+            self.assertIn("不能通过 `Select-Object -First`", text)
+            self.assertIn("检查原始命令退出码", text)
 
     def test_replace_examples_preserves_registry_examples_and_replaces_old_active_task(self) -> None:
         with tempfile.TemporaryDirectory(prefix="prepare-codearts-replace-") as directory:

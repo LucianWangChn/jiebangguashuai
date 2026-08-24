@@ -403,3 +403,95 @@ capabilities:
         - agent/src/main.cj
         - agent/build.ps1
       note: 仅为 loopback 诊断兼容能力，不是 OpenHarmony 正式产品路径；入口自检验证默认拒绝、显式开关和非 loopback 拒绝，既有 localhost 冒烟覆盖 health/snapshot/commands/SSE 转发与 501 语义；请求级 Token/授权、正式 Gateway 与实体设备链路仍待验
+
+  - capability_id: cloud.iotda.device.registration
+    provider: gateway
+    kind: RUNTIME
+    lifecycle: CURRENT
+    inputs:
+      product_id: string
+      cloud_device_id: string
+      device_name: string
+    outputs:
+      status: OK|ERROR
+      cloud_device_id: string
+    source_manifest: engineering/registry/devices/room_node_01.yaml
+    contract_path: null
+    related_command: null
+    related_tool: null
+    preconditions:
+      - 华为云凭据已注入到 Gateway 进程环境
+      - product_id 对应产品已存在且模型与 smarthome-capabilities.json 对齐
+    verification:
+      claim: PRESENCE
+      status: VERIFIED
+      scope: SOFTWARE
+      evidence_level: E1
+      sources:
+        - gateway/iot_gateway/cloud.py
+        - gateway/iot_gateway/iotda.py
+        - gateway/cloud/smarthome-capabilities.json
+      note: 产品模型 exact apply 与路由规则激活已通过软件测试；云端设备注册 readback 需 R3 验证
+
+  - capability_id: gateway.device.routing
+    provider: gateway
+    kind: RUNTIME
+    lifecycle: CURRENT
+    inputs:
+      logical_device_id: string
+      cloud_device_id: string
+      product_id: string
+      schema_version: string
+    outputs:
+      status: OK|ERROR
+      route: DeviceRoute
+    source_manifest: engineering/registry/devices/room_node_01.yaml
+    contract_path: null
+    related_command: null
+    related_tool: null
+    preconditions:
+      - Gateway 配置已加载且 routes 已验证
+      - 每个 logical_device_id 必须显式配置
+    verification:
+      claim: PRESENCE
+      status: VERIFIED
+      scope: SOFTWARE
+      evidence_level: E1
+      sources:
+        - gateway/iot_gateway/config.py
+        - gateway/iot_gateway/routing.py
+        - gateway/iot_gateway/device_registry.py
+        - gateway/tests/test_gateway_routing.py
+        - gateway/tests/test_config.py
+      note: 多设备路由、异构 Schema 分发、桥接归属和状态分区已通过 Gateway 90 项 Python 测试
+
+  - capability_id: gateway.command.readback
+    provider: gateway
+    kind: RUNTIME
+    lifecycle: CURRENT
+    inputs:
+      logical_device_id: string
+      command_name: string
+      command_args: dict
+    outputs:
+      status: SUCCESS|FAILED|UNKNOWN
+      result: dict
+      shadow_reported: dict
+    source_manifest: engineering/registry/devices/room_node_01.yaml
+    contract_path: null
+    related_command: set_light|set_control_mode
+    related_tool: null
+    preconditions:
+      - 设备 ONLINE 且 cloud_device_id 已注册
+      - Gateway 控制模式为 REMOTE（presence_policy）或 agent 模式
+    verification:
+      claim: PRESENCE
+      status: VERIFIED
+      scope: SOFTWARE
+      evidence_level: E1
+      sources:
+        - gateway/iot_gateway/command.py
+        - gateway/iot_gateway/iotda.py
+        - gateway/tests/test_command.py
+        - gateway/tests/test_runtime.py
+      note: 命令执行、幂等、影子回读、STALE/OFFLINE 拒绝和超时 UNKNOWN 已通过软件测试；真实设备命令回读需 R4 验证

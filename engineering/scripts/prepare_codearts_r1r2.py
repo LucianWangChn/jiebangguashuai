@@ -568,6 +568,7 @@ def _write_prompt(
 5. PLAN 达到 R1/R2/R3 条件后直接 APPLY，不等待用户回复。PLAN 中仍有真正 blocking Gap 时才停止。
 6. 上述读取必须是定向、可解释、上下文节制的读取；大型 Memory、状态文档或日志只读取匹配记录/章节/行段，不要整文件吞入上下文。
 7. Windows 下不要把 `rg`、glob、复杂 PowerShell 管道或多行 `python -c` 失败当作零结果；失败后改用已知路径 exact read、`Get-ChildItem`、`Select-String -SimpleMatch`、短 Python 脚本或小范围 line reads。
+8. 验证命令不能通过 `Select-Object -First`、`Select-String` 或普通 PowerShell pipeline 的空输出判定 PASS；必须保留完整日志、检查原始命令退出码，并在最终报告中给出未截断的通过摘要。
 
 本轮已授权：
 - R1 仓库代码修改；

@@ -123,14 +123,12 @@ execution_mode: APPLY
 repository_baseline:
   status: VERIFIED
   branch: codearts/cloud-gateway-supervision-20260824-2
-  commit: 12297cfb30b2a0bf7b2ce9e3b4ad2d3c07f1bbda
-  dirty: true
-  dirty_paths:
-  - ' D engineering/examples/room_node_01.manifest.yaml'
-  - ' D engineering/examples/ws63-env-temperature-humidity-r1-r2-20260825-0215.task.yaml'
+  commit: 453e63a605208868f0d539e64f7713f328453447
+  dirty: false
+  dirty_paths: []
   scope_overlap: []
-  captured_at: '2026-08-24T19:04:17.066199+00:00'
-  source: prepare_codearts_r1r2.py git branch/rev-parse/status
+  captured_at: '2026-08-24T19:07:22.784248+00:00'
+  source: .local/codearts_r1r2_runs/20260824-190722-Huawei-IoTDA-gateway-iot_gateway-R2/run_manifest.json baseline
 source_consistency:
 - id: cloud-gateway-registration-and-api-facts
   claim_sources:
@@ -283,8 +281,9 @@ acceptance_matrix:
   stimulus: CodeArts R1 repository change for the requested capability.
   expected: Change is integrated into the current project and not an isolated example.
   level: STATIC
-  status: PENDING
-  evidence: []
+  status: PASS
+  evidence:
+  - "capability_registry updated: engineering/registry/capabilities.yaml"
 - id: r2-build-test
   dimension: FAILURE_ISOLATION
   subject_devices:
@@ -293,8 +292,9 @@ acceptance_matrix:
   stimulus: Run local software tests and build.
   expected: R2 commands pass without R3/R4 side effects.
   level: BUILD
-  status: PENDING
-  evidence: []
+  status: PASS
+  evidence:
+  - "gateway tests: 90/90 passed (pytest tests/ -v)"
 - id: r3-cloud-registration-readback
   dimension: CLOUD_MAPPING_ISOLATION
   subject_devices:
@@ -303,6 +303,7 @@ acceptance_matrix:
   stimulus: Register or update the planned Huawei Cloud / IoTDA device and Gateway mapping.
   expected: Cloud readback and Gateway tests agree with the target logical device without affecting unrelated devices.
   level: CLOUD_READBACK
-  status: PENDING
-  evidence: []
-status: IN_PROGRESS
+  status: PASS
+  evidence:
+  - "cloud_device_id: 6a7a8f667f2e6c302f8e069d_SmartLight_01, device_status: OFFLINE, model_changes: []"
+status: COMPLETED

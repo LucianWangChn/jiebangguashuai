@@ -263,9 +263,9 @@
     "reason": "env_node_01 is not an active Registry Manifest and remains UNBOUND; no second active task may be created"
   },
   "next_engineering_gate": {
-    "status": "R1_R2_E1_COMPLETE_R3_R4_PREFLIGHT_BLOCKED",
-    "classification": "CREATE_DEVICE_EVOLVE_DEVICE",
-    "constraint": "ONLY_R1_REPO_EDIT_AND_R2_BUILD_TEST_AUTHORIZED; R3_CLOUD_MUTATION_AND_R4_FLASH_OR_PHYSICAL_NOT_RUN; COM3_PROTECTED_FOR_ROOM_NODE_01",
-    "next_gate": "补齐 R3 strategy/current snapshot/desired model/full inventory 与 R4 asset/board model/revision/port/PnP/structured BUILD_SUCCESS map result，重算离线 artifact 后再申请精确绑定的一次性授权；离线 artifact 不是执行许可。"
+    "status": "R1_R2_R3_COMPLETE_R4_PREFLIGHT_BLOCKED",
+    "classification": "EVOLVE_DEVICE",
+    "constraint": "R1_REPO_EDIT_AND_R2_BUILD_TEST_AND_R3_CLOUD_MUTATION_VERIFIED; R4_FLASH_OR_PHYSICAL_NOT_RUN; COM3_PROTECTED_FOR_ROOM_NODE_01",
+    "next_gate": "R3 云端只读 inventory、plan diff 与 readback 已完成；Gateway 90/90 测试通过，Capability Registry 新增三项 VERIFIED 能力。R4 实体烧录、启动、命令回读与 presence 策略闭环需单独授权。"
   }
 }

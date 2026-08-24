@@ -17,6 +17,10 @@ The session was interrupted before using those credentials for cloud mutation. T
 - When a Python credential wrapper starts CodeArts on Windows, passing the bare `codearts` command can fail if PATH resolves to an extensionless shim; resolve `codearts.cmd` or an explicit executable path before entering the wrapper.
 - A cloud-gateway run can spend its context and time budget on large state or Engineering Memory reads, then keep consuming CPU without new raw JSONL output, source changes or cloud readback. Whole-file ingestion of large `CURRENT_STATE`, `records.yaml`, raw logs or exports is not an acceptable substitute for targeted discovery.
 - A stdout-redacting Python credential wrapper can still fail before evidence is useful if its own stdout uses the Windows legacy code page and CodeArts emits Unicode such as arrows or mojibake repair characters. The wrapper must configure UTF-8 output with replacement before streaming child output.
+- A replacement Huawei user key can satisfy IoTDA API calls but still fail CodeArts CLI auth unless the wrapper maps `用户key.csv` to `CODEARTS_CLI_AK` and `CODEARTS_CLI_SK` for that child process.
+- CodeArts model discovery can list a model that later returns `InferHub.ModelArts.81112.403`; treat that as a model resource failure, switch to another listed model once, and do not rewrite repository facts before a real session starts.
+- On Windows, `python validate_engineering.py 2>&1 | Select-Object -First ...` or `Select-String -SimpleMatch` can mask failures or truncate the only decisive lines. Empty filtered output and a pipeline exit code are not PASS evidence.
+- CodeArts can make schema-invalid YAML/Registry edits while trying to summarize evidence. The supervisor must run the full validator and inspect the diff before accepting the run.
 
 ## Required Guardrails
 
@@ -26,6 +30,10 @@ The session was interrupted before using those credentials for cloud mutation. T
 - Cloud credentials may only be used in a task whose current prompt explicitly authorizes scoped R3 cloud mutation.
 - Keep generated `.ps1` helpers ASCII-only; put the full natural-language task body in attached Markdown prompt files.
 - For cloud-gateway runs, inject Huawei IoTDA credentials into the same short-lived CodeArts child process via `HUAWEI_CREDENTIAL_DIR` and `tools/run_with_huawei_env.py`; never commit the directory path or values.
+- When `用户key.csv` is the authorized key source, map its AK/SK into CodeArts CLI variables only inside the short-lived child environment; preserve any explicit caller-provided `CODEARTS_CLI_AK/SK` and redact both forms from output.
+- If the default CodeArts model returns `InferHub.ModelArts.81112.403`, run `codearts models` through the same redacted wrapper and restart with one explicit listed model before treating the run as blocked.
+- Verification commands must keep full logs and check original command exit codes. Do not use truncated `Select-Object` or filtered `Select-String` output as the basis for `PASS`.
+- After CodeArts writes task, Registry or book state, run the full Engineering Validator, the relevant complete tests, and a human diff review; repair only task-scoped schema or evidence issues before committing.
 - If a session crosses the task boundary, interrupt it, freeze Git status/diff, sanitize local logs, record the incident, and restart from a clean baseline.
 - Keep CodeArts discovery bounded: use targeted search, schema parsing and line-limited reads for large state/Memory files; require a short phase completion marker after discovery, plan, cloud apply, gateway edit, tests and build. If two attempts at the same phase produce no new evidence or diagnosis, stop the loop and restart with a narrower prompt.
 - Credential output wrappers must redact secret-like values and configure stdout to UTF-8 with replacement before writing streamed CodeArts output; add a Unicode child-output regression test when this boundary changes.
