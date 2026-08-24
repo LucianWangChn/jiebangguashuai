@@ -1440,37 +1440,37 @@ memories:
         level: E1
         source: engineering/scripts/prepare_codearts_r1r2.py
         locator: def _write_prompt
-        assertion: 准备器生成附件式 CodeArts prompt，并写入 Skill 顺序、forbidden-source、R3 凭据、禁止 echo secret、失败重开、cloud-gateway 约束、Windows 搜索 fallback、数组参数规范化、ASCII-only PowerShell helper、路径安全的可选 CredentialDir env wrapper 和 codearts.cmd 解析
+        assertion: 准备器生成附件式 CodeArts prompt，并写入 Skill 顺序、forbidden-source、R3 凭据、禁止 echo secret、失败重开、fresh clone probe 禁止源、cloud-gateway 约束、Windows 搜索 fallback、数组参数规范化、ASCII-only PowerShell helper、路径安全的可选 CredentialDir env wrapper 和 codearts.cmd 解析
         result: PASS
         verified_at: "2026-08-25T01:50:00+08:00"
         repository_revision:
           kind: WORKTREE
           commit: 0e128d594f202f2522b26cdd3a32e9fdb1bc4cf6
-          content_sha256: eba1eb69e8712107f5b69a6bd799b6d3879127809bc51754554599750827746f
+          content_sha256: be9a9c4a6b8f67a0ca202a9ee5996202fae6fad21a7fcdeb2a81ad21fad8af6c
         artifact: null
       - kind: SOURCE_REVIEW
         level: E1
         source: engineering/scripts/prepare_codearts_r1r2.py
         locator: DEFAULT_FORBIDDEN_SOURCES =
-        assertion: 准备器默认禁止旧 blind worktree、邻近 clean run 和 .local 作为实现来源，并在 replace-examples 时保留 Registry 仍引用的 example 文件
+        assertion: 准备器默认禁止旧 blind worktree、邻近 clean run、fresh clone probe 和 .local 作为实现来源，并在 replace-examples 时保留 Registry 仍引用的 example 文件
         result: PASS
         verified_at: "2026-08-25T03:05:00+08:00"
         repository_revision:
           kind: WORKTREE
           commit: f2dc951eafeb63d2a02d9f6ad1547b9f6f0c29eb
-          content_sha256: eba1eb69e8712107f5b69a6bd799b6d3879127809bc51754554599750827746f
+          content_sha256: be9a9c4a6b8f67a0ca202a9ee5996202fae6fad21a7fcdeb2a81ad21fad8af6c
         artifact: null
       - kind: TEST
         level: E1
         source: engineering/tests/test_prepare_codearts_r1r2.py
-        locator: test_replace_examples_preserves_registry_examples_and_replaces_old_active_task
-        assertion: 回归测试验证 replace-examples 创建新 active task 时会替换旧 task，同时不会删除 Registry 引用的 example Manifest
+        locator: test_cloud_gateway_prompt_contains_bounded_phase_guardrails
+        assertion: 回归测试验证 cloud-gateway prompt 包含 bounded 阶段守卫、secret 禁打、fresh clone probe 禁止源，并验证 replace-examples 创建新 active task 时会替换旧 task，同时不会删除 Registry 引用的 example Manifest
         result: PASS
         verified_at: "2026-08-25T03:05:00+08:00"
         repository_revision:
           kind: WORKTREE
           commit: f2dc951eafeb63d2a02d9f6ad1547b9f6f0c29eb
-          content_sha256: d4f1e747467724d596e452b995b33a9d3c01145a426ce353ee56b2f026e05bf6
+          content_sha256: 9deebb40a6bb4caf313bc0456ad17771598d7234ad0da6989708614020c70647
         artifact: null
     limitations:
       - 该记忆只约束监督流程，不保存或恢复任何凭据

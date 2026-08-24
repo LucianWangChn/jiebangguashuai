@@ -22,6 +22,7 @@ DEFAULT_FORBIDDEN_SOURCES = (
     "known solution code for the current blind task",
     "E:/develop/jbg-codearts-blind",
     "E:/develop/codearts_clean_runs",
+    "fresh clone probe directories such as E:/develop/xingshan/_fresh_clone_probe_*",
 )
 REQUIRED_REPO_FILES = (
     "AGENTS.md",
