@@ -251,6 +251,7 @@ def _bind_active_task(
     profile: str,
     allow_r3_cloud: bool,
 ) -> dict[str, Any]:
+    baseline = _collect_baseline()
     if replace_examples and EXAMPLES_ROOT.is_dir():
         protected_examples = _collect_protected_example_paths(include_active_task=False)
         for path in EXAMPLES_ROOT.iterdir():
@@ -259,7 +260,6 @@ def _bind_active_task(
                     continue
                 path.unlink()
 
-    baseline = _collect_baseline()
     manifest_path = REPO_ROOT / "engineering" / "registry" / "devices" / f"{target_device}.yaml"
     is_evolve = manifest_path.is_file()
     task_path = EXAMPLES_ROOT / f"{_slug(task_id)}.task.yaml"
