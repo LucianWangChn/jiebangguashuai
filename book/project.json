@@ -206,18 +206,18 @@
       "target": "E5"
     },
     "env_temperature_read": {
-      "status": "ABSENT",
-      "note": "0.2-env-draft1、Gateway Runtime 和 Agent env Tool 保留通用 E1 软件路径；旧具体传感器答案实现已从默认 clone 移除，真实温度采集需后续盲测重新发现并实现",
+      "status": "PARTIAL",
+      "note": "AHT20 驱动已实现并构建通过 E1，换算逻辑 16/16 软件测试通过；真实温度采集需 R4 实体刺激验证",
       "target": "E4"
     },
     "env_humidity_read": {
-      "status": "ABSENT",
-      "note": "0.2-env-draft1、Gateway Runtime 和 Agent env Tool 保留通用 E1 软件路径；旧具体传感器答案实现已从默认 clone 移除，真实湿度采集需后续盲测重新发现并实现",
+      "status": "PARTIAL",
+      "note": "AHT20 驱动已实现并构建通过 E1，换算逻辑 16/16 软件测试通过；真实湿度采集需 R4 实体刺激验证",
       "target": "E4"
     },
     "sle_bridge_uplink": {
-      "status": "TARGET",
-      "note": "sle_env_client、sle_gateway_server 与 env_wire_codec 保留为 ENV/ROOM 骨架；旧传感器答案已移除，需重新构建后才能恢复 ENV/ROOM build 证据，T/G 仍未烧录、配对、传帧或执行断链恢复实测",
+      "status": "PARTIAL",
+      "note": "ENV_NODE AHT20 驱动与 SLE Client 已构建通过 E1，链接图验证 aht20_sensor.c.obj 存在；T/G 仍未烧录、配对、传帧或执行断链恢复实测",
       "target": "E4"
     },
     "multi_device_gateway_partition": {
@@ -254,8 +254,8 @@
     }
   ],
   "active_task": {
-    "task_id": "cloud-gateway-registration-r1-r3-20260825-0147",
-    "task_path": "engineering/examples/cloud-gateway-registration-r1-r3-20260825-0147.task.yaml"
+    "task_id": "ws63-env-temperature-humidity-r1-r2-20260825-0215",
+    "task_path": "engineering/examples/ws63-env-temperature-humidity-r1-r2-20260825-0215.task.yaml"
   },
   "conditional_evolution_demo": {
     "path": "engineering/scenarios/actuator-evolution-demo.md",

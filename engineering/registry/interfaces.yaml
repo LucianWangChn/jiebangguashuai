@@ -78,9 +78,9 @@ interfaces:
       reference_direction: ENV_NODE_SSAP_CLIENT_TO_ROOM_NODE_SSAP_SERVER
       reference_direction_status: SDK_CLEAN_BUILD_VERIFIED_E1
       build_verification:
-        ENV_NODE: PLACEHOLDER_PENDING_REBUILD
+        ENV_NODE: BUILD_SUCCESS_MAP_ISOLATED_E1
         ROOM_NODE: BUILD_SUCCESS_MAP_ISOLATED_E1
-      note: ENV_NODE 的旧传感器答案实现已移除，只保留占位入口与 SLE Client 骨架；尚未重新构建、烧录、配对或观察真实 SLE 帧、断链与重连，因此传输能力仍为 PARTIAL
+      note: ENV_NODE AHT20 驱动与 SLE Client 已构建通过 E1，链接图验证 aht20_sensor.c.obj 存在；尚未烧录、配对或观察真实 SLE 帧、断链与重连，因此传输能力仍为 PARTIAL
     sources:
       - hardware/ws63/firmware/connectivity/sle_env_client.h
       - hardware/ws63/firmware/connectivity/sle_env_client.c

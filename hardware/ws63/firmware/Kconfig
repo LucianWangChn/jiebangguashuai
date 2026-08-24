@@ -118,3 +118,20 @@ config SMART_ROOM_OLED_PIN_MODE
     int "OLED I2C pin mode"
     range 0 8
     default 2
+
+config ENV_NODE_AHT20_SCL_PIN
+    int "AHT20 I2C SCL pin"
+    default 15
+
+config ENV_NODE_AHT20_SDA_PIN
+    int "AHT20 I2C SDA pin"
+    default 16
+
+config ENV_NODE_AHT20_PIN_MODE
+    int "AHT20 I2C pin mode"
+    range 0 8
+    default 2
+
+config ENV_NODE_AHT20_I2C_BAUDRATE
+    int "AHT20 I2C baudrate"
+    default 400000

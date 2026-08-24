@@ -3,8 +3,10 @@ from __future__ import annotations
 import tempfile
 import unittest
 import subprocess
+from unittest import mock
 from pathlib import Path
 
+import engineering.scripts.prepare_codearts_r1r2 as prepare
 from engineering.scripts.prepare_codearts_r1r2 import (
     REPO_ROOT,
     _split_repeated_csv,
@@ -115,6 +117,49 @@ class CodeArtsR1R2PrepareTests(unittest.TestCase):
             self.assertIn("幂等依据", text)
             self.assertIn("只提取最小事实和接口签名", text)
             self.assertIn("不得用 `echo $env:...`", text)
+
+    def test_replace_examples_preserves_registry_examples_and_replaces_old_active_task(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="prepare-codearts-replace-") as directory:
+            root = Path(directory)
+            examples = root / "engineering" / "examples"
+            registry = root / "engineering" / "registry"
+            (root / "book").mkdir(parents=True)
+            examples.mkdir(parents=True)
+            registry.mkdir(parents=True)
+            (root / "book" / "project.json").write_text(
+                '{"active_task":{"task_id":"old","task_path":"engineering/examples/active.task.yaml"}}\n',
+                encoding="utf-8",
+            )
+            (registry / "capabilities.yaml").write_text(
+                "capabilities:\n"
+                "  - capability_id: bridge.sle_uplink\n"
+                "    source_manifest: engineering/examples/keep.manifest.yaml\n",
+                encoding="utf-8",
+            )
+            keep = examples / "keep.manifest.yaml"
+            active = examples / "active.task.yaml"
+            stale = examples / "stale.task.yaml"
+            stale_json = examples / "stale.json"
+            for path in (keep, active, stale, stale_json):
+                path.write_text("x: y\n", encoding="utf-8")
+
+            with mock.patch.object(prepare, "REPO_ROOT", root), mock.patch.object(
+                prepare, "EXAMPLES_ROOT", examples
+            ):
+                prepare._bind_active_task(
+                    goal="new task",
+                    task_id="new-task",
+                    target_device="env_node_01",
+                    requested_capabilities=["sensor.temperature.read"],
+                    replace_examples=True,
+                    profile="device-r1r2",
+                    allow_r3_cloud=False,
+                )
+
+            self.assertTrue(keep.exists())
+            self.assertFalse(active.exists())
+            self.assertFalse(stale.exists())
+            self.assertFalse(stale_json.exists())
 
 
 if __name__ == "__main__":

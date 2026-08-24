@@ -1224,7 +1224,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: fcce0f580a95b2371263d4ce91e69b9562b38bf1
-          content_sha256: 2c69653c04d4f6454f6422841e5cae86ee7e23270a82f094af768a2a8573c07b
+          content_sha256: 87ae810e8793640a8923762ddf889e5237da561830489b2146b02e1d5f04e14a
         artifact: null
       - kind: INCIDENT_REPORT
         level: E1
@@ -1408,6 +1408,9 @@ memories:
         - 云凭据只在当前 prompt 显式授权 scoped R3 cloud mutation 时可用；否则读取凭据即视为越界
         - 对大型 Memory、状态文档、raw log 和 session export 只做定向检索、结构化解析或小范围行读；执行阶段用 `PHASE_DONE` / `RESTART_RECOMMENDED` 标记进展与止损
         - PowerShell launcher 参数不得重复写同名 `-RequestedCapability` 或 `-ForbidPath`；应在单个参数后使用逗号数组或逗号分隔字符串，底层 Python prepare 层才支持重复 flag
+        - "`--replace-examples` 只能删除未受保护的旧样例；凡被当前 `book/project.json` 或 Registry 引用的 example Manifest/task 必须保留，否则会制造 dirty baseline 和 validator drift"
+        - "外部 SDK / tools 只能从当前仓库环境注册、`.local/ws63/environment.json`、`WS63_SDK_ROOT`/`WS63_TOOLS_ROOT` 或本轮显式输入定位；不得搜索邻近 clone 或旧 blind worktree 来补 API 头文件"
+        - "定点传感器换算要按目标 C 整数宽度审查；20 位 AHT20 原始值乘以 100000/200000 会溢出 32 位，必须用 64 位中间值并用边界测试覆盖"
         - 会话越界后先中断、冻结 Git status/diff、脱敏本地日志、记录 incident，再从干净 baseline 重开
       stop_conditions:
         - 无法证明旧答案实现已离开默认 clone 路径时，不得声明盲测有效
@@ -1443,7 +1446,31 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: 0e128d594f202f2522b26cdd3a32e9fdb1bc4cf6
-          content_sha256: 147595988d3e10b08285ab44aa9692095407c03b6c3c500374f8ed2fea8ff83f
+          content_sha256: eba1eb69e8712107f5b69a6bd799b6d3879127809bc51754554599750827746f
+        artifact: null
+      - kind: SOURCE_REVIEW
+        level: E1
+        source: engineering/scripts/prepare_codearts_r1r2.py
+        locator: DEFAULT_FORBIDDEN_SOURCES =
+        assertion: 准备器默认禁止旧 blind worktree、邻近 clean run 和 .local 作为实现来源，并在 replace-examples 时保留 Registry 仍引用的 example 文件
+        result: PASS
+        verified_at: "2026-08-25T03:05:00+08:00"
+        repository_revision:
+          kind: WORKTREE
+          commit: f2dc951eafeb63d2a02d9f6ad1547b9f6f0c29eb
+          content_sha256: eba1eb69e8712107f5b69a6bd799b6d3879127809bc51754554599750827746f
+        artifact: null
+      - kind: TEST
+        level: E1
+        source: engineering/tests/test_prepare_codearts_r1r2.py
+        locator: test_replace_examples_preserves_registry_examples_and_replaces_old_active_task
+        assertion: 回归测试验证 replace-examples 创建新 active task 时会替换旧 task，同时不会删除 Registry 引用的 example Manifest
+        result: PASS
+        verified_at: "2026-08-25T03:05:00+08:00"
+        repository_revision:
+          kind: WORKTREE
+          commit: f2dc951eafeb63d2a02d9f6ad1547b9f6f0c29eb
+          content_sha256: d4f1e747467724d596e452b995b33a9d3c01145a426ce353ee56b2f026e05bf6
         artifact: null
     limitations:
       - 该记忆只约束监督流程，不保存或恢复任何凭据

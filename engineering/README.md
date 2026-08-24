@@ -201,6 +201,12 @@ python -m unittest engineering.tests.test_codearts_env_launcher -v
 它不提供 OS 级隔离；约束由项目 Rule/Skill、prompt、短生命周期环境、日志脱敏和事后 Git diff
 共同提供。
 
+fresh clone 后的最小路径是：确认本机已有 CodeArts CLI、Python 依赖、外部 WS63 SDK/tools
+或 `.local/ws63/environment.json`，然后从仓库根目录运行下面的 launcher。准备器默认禁止
+`.local/`、旧 blind worktree、`E:/develop/jbg-codearts-blind`、`E:/develop/codearts_clean_runs`
+和同任务已知答案作为实现来源；外部 SDK/API 只能通过 `engineering/registry/environments.yaml`、
+`.local/ws63/environment.json`、`WS63_SDK_ROOT`/`WS63_TOOLS_ROOT` 或本轮显式输入定位。
+
 普通 R1/R2 设备能力任务：
 
 ```powershell
@@ -228,6 +234,8 @@ pwsh -NoProfile -File .\engineering\tools\codearts-r1r2-launcher.ps1 `
 需要只生成 prompt/manifest 而不启动 CodeArts 时加 `-PrepareOnly`。需要创建新的 active
 EngineeringTask 时使用 `-BindActiveTask -TaskId <id>`，并可在同一个 `-RequestedCapability`
 后用逗号数组或逗号分隔字符串声明目标能力。准备器不会预置硬件答案、云端答案或本机凭据。
+`-ReplaceExamples` 在创建新 active task 时会删除旧 task 样例，但会保留仍被 Registry 引用的
+example Manifest，避免制造 validator drift。
 PowerShell launcher 不能重复写同名参数；`-RequestedCapability` 与 `-ForbidPath`
 必须以 `-ForbidPath "previous answer worktrees","known solution directories"` 或
 `-RequestedCapability capability.a,capability.b` 的形式传入。底层 `prepare_codearts_r1r2.py`
