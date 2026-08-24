@@ -136,6 +136,16 @@ class CodeArtsR1R2PrepareTests(unittest.TestCase):
             self.assertIn("python ./tools/run_with_huawei_env.py --cred-dir $env:HUAWEI_CREDENTIAL_DIR", text)
             self.assertIn("最终 Git diff 摘要不得把 `.local` 文件列为仓库修改", text)
             self.assertIn("active task、book gate、Registry 三者是否已一致收口", text)
+            self.assertIn("不得直接枚举", text)
+            self.assertIn("`Get-Content`", text)
+            self.assertIn("`Select-String`", text)
+            self.assertIn("`HTTP连接信息.txt`", text)
+            self.assertIn("`MQTT连接信息.txt`", text)
+            self.assertIn("`项目ID.txt`", text)
+            self.assertIn("`用户key.csv`", text)
+            self.assertIn("`MaasKey.txt`", text)
+            self.assertIn("`wifi密码.txt`", text)
+            self.assertIn("即使 wrapper 会脱敏", text)
 
     def test_replace_examples_preserves_registry_examples_and_replaces_old_active_task(self) -> None:
         with tempfile.TemporaryDirectory(prefix="prepare-codearts-replace-") as directory:

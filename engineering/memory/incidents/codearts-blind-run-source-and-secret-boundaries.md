@@ -21,6 +21,8 @@ The session was interrupted before using those credentials for cloud mutation. T
 - CodeArts model discovery can list a model that later returns `InferHub.ModelArts.81112.403`; treat that as a model resource failure, switch to another listed model once, and do not rewrite repository facts before a real session starts.
 - On Windows, `python validate_engineering.py 2>&1 | Select-Object -First ...` or `Select-String -SimpleMatch` can mask failures or truncate the only decisive lines. Empty filtered output and a pipeline exit code are not PASS evidence.
 - CodeArts can make schema-invalid YAML/Registry edits while trying to summarize evidence. The supervisor must run the full validator and inspect the diff before accepting the run.
+- A cloud-gateway R3 run that receives a credential directory can still violate scope by enumerating or reading non-task files such as `MaasKey.txt` or `wifi密码.txt`; wrapper redaction reduces log damage but does not make that run acceptable.
+- Child output can contain secret-like values that were not loaded into the wrapper environment, such as generic `sk-...` API keys. The wrapper needs shape-based fallback redaction in addition to exact current-environment markers.
 
 ## Required Guardrails
 
@@ -30,6 +32,8 @@ The session was interrupted before using those credentials for cloud mutation. T
 - Cloud credentials may only be used in a task whose current prompt explicitly authorizes scoped R3 cloud mutation.
 - Keep generated `.ps1` helpers ASCII-only; put the full natural-language task body in attached Markdown prompt files.
 - For cloud-gateway runs, inject Huawei IoTDA credentials into the same short-lived CodeArts child process via `HUAWEI_CREDENTIAL_DIR` and `tools/run_with_huawei_env.py`; never commit the directory path or values.
+- Do not let CodeArts itself enumerate or read the credential directory. The only accepted credential-file reads are the wrapper's fixed current-task files: `HTTP连接信息.txt`, `MQTT连接信息.txt`, `项目ID.txt`, and `用户key.csv`.
+- Treat direct reads of `MaasKey.txt`, `wifi密码.txt`, main-account keys, old credential copies, or any non-current-task credential file as an immediate failed run, even if the visible output was redacted.
 - When `用户key.csv` is the authorized key source, map its AK/SK into CodeArts CLI variables only inside the short-lived child environment; preserve any explicit caller-provided `CODEARTS_CLI_AK/SK` and redact both forms from output.
 - If the default CodeArts model returns `InferHub.ModelArts.81112.403`, run `codearts models` through the same redacted wrapper and restart with one explicit listed model before treating the run as blocked.
 - Verification commands must keep full logs and check original command exit codes. Do not use truncated `Select-Object` or filtered `Select-String` output as the basis for `PASS`.
@@ -37,6 +41,11 @@ The session was interrupted before using those credentials for cloud mutation. T
 - If a session crosses the task boundary, interrupt it, freeze Git status/diff, sanitize local logs, record the incident, and restart from a clean baseline.
 - Keep CodeArts discovery bounded: use targeted search, schema parsing and line-limited reads for large state/Memory files; require a short phase completion marker after discovery, plan, cloud apply, gateway edit, tests and build. If two attempts at the same phase produce no new evidence or diagnosis, stop the loop and restart with a narrower prompt.
 - Credential output wrappers must redact secret-like values and configure stdout to UTF-8 with replacement before writing streamed CodeArts output; add a Unicode child-output regression test when this boundary changes.
+- Credential output wrappers must also redact generic secret shapes such as `sk-...`, `token=...`, and `api_key=...`, because not every leaked secret-like value is necessarily present in the current child environment.
+
+### Cloud Gateway Retest 2026-08-25 04:50
+
+A one-shot cloud-gateway retest was interrupted after CodeArts directly read non-current-task files from the Huawei credential directory and raw output contained a generic API-key shaped value that was not part of the wrapper's loaded environment markers. The Git worktree remained clean, but the run is invalid as blind-development evidence. Future runs must use the fixed-file wrapper boundary and shape-based fallback redaction before restarting from a clean baseline.
 
 ## Verification Notes
 

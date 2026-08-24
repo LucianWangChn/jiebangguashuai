@@ -620,6 +620,8 @@ cloud-gateway profile 额外要求：
 - dummy config 只用于编译，不代表真实 Wi-Fi、IoTDA 或设备凭据；
 - 真实 key 只能由当前进程环境注入，不得写入仓库、prompt、日志或 Engineering Memory。
 - cloud-gateway R3 如需华为云凭据，优先使用启动 helper 通过 `HUAWEI_CREDENTIAL_DIR` 注入到同一短生命周期子进程的环境变量；报告中的云端验证命令必须显式使用 `python ./tools/run_with_huawei_env.py --cred-dir $env:HUAWEI_CREDENTIAL_DIR -- ...` 或等价仓库 wrapper；不要把凭据目录、值或本机 `.local/` 文件作为仓库事实、实现来源或 Git diff 产物。
+- CodeArts 本体不得直接枚举、`Get-Content`、`Select-String` 或逐文件读取 `$env:HUAWEI_CREDENTIAL_DIR`；凭据目录只允许由 `tools/run_with_huawei_env.py` wrapper 读取固定任务文件：`HTTP连接信息.txt`、`MQTT连接信息.txt`、`项目ID.txt`、`用户key.csv`。
+- 不得读取 `MaasKey.txt`、`wifi密码.txt`、主账号 key、旧凭据副本或任意非 Huawei IoTDA/Gateway 当前任务文件；即使 wrapper 会脱敏，也不得打印凭据目录文件内容。
 - 不得用 `echo $env:...`、打印环境变量、打印配置原文等方式检查 secret 值；只能输出 `present/missing`、`[SET]` 或脱敏摘要。
 - `.local/` 只能保存忽略的本机运行证据或临时配置；最终 Git diff 摘要不得把 `.local` 文件列为仓库修改，且 clone 可复用能力必须来自提交的 Rule/Skill/Registry/代码/文档。
 

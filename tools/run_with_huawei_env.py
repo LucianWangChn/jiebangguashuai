@@ -9,6 +9,17 @@ import sys
 from pathlib import Path
 
 
+GENERIC_SECRET_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"\bsk-[A-Za-z0-9_-]{16,}\b"), "[REDACTED:GENERIC_SK]"),
+    (
+        re.compile(
+            r"(?i)\b((?:api[_-]?key|access[_-]?key|secret[_-]?key|token|password)\s*[:=]\s*)[^\s,;'\"`]+"
+        ),
+        r"\1[REDACTED:GENERIC_SECRET]",
+    ),
+)
+
+
 def load_environment(root: Path) -> dict[str, str]:
     env = dict(os.environ)
     http = _read_kv(root / "HTTP连接信息.txt")
@@ -70,6 +81,8 @@ def redact(text: str, markers: dict[str, str]) -> str:
     redacted = text
     for value, name in markers.items():
         redacted = redacted.replace(value, f"[REDACTED:{name}]")
+    for pattern, replacement in GENERIC_SECRET_PATTERNS:
+        redacted = pattern.sub(replacement, redacted)
     return redacted
 
 

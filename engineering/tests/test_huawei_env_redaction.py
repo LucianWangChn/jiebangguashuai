@@ -72,6 +72,19 @@ class HuaweiEnvRedactionTests(unittest.TestCase):
         self.assertIn("https://example.invalid", output)
         self.assertIn("instance-id", output)
 
+    def test_redact_covers_generic_secret_shapes_not_loaded_from_env(self) -> None:
+        output = redact(
+            "external sk-abcdefghijklmnopqrstuvwxyz012345 token=plain-token api_key=plain-api-key",
+            {},
+        )
+
+        self.assertNotIn("sk-abcdefghijklmnopqrstuvwxyz012345", output)
+        self.assertNotIn("plain-token", output)
+        self.assertNotIn("plain-api-key", output)
+        self.assertIn("[REDACTED:GENERIC_SK]", output)
+        self.assertIn("token=[REDACTED:GENERIC_SECRET]", output)
+        self.assertIn("api_key=[REDACTED:GENERIC_SECRET]", output)
+
     def test_wrapper_redacts_streamed_unicode_child_output(self) -> None:
         with tempfile.TemporaryDirectory(prefix="huawei-env-redaction-") as directory:
             root = Path(directory)

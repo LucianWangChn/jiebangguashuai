@@ -1387,7 +1387,7 @@ memories:
   - memory_id: codearts.blind-run-source-and-secret-boundaries
     title: CodeArts 盲测必须同时隔离旧答案来源和云凭据边界
     status: ACTIVE
-    status_reason: 已观察到旧温湿度 R1/R2 会话在后续云端授权语境中读取云凭据文件，cloud-gateway run 可因整文件吞入大型状态/Memory 后长时间无产物，Windows 验证管道可能掩盖失败，PowerShell pipeline stdout 会污染函数返回值并阻断模型 fallback，且 CodeArts 可能用截断日志和未收口 task/book 的 Registry-only 修改冒充完成；仓库已增加附件式 prompt 准备器、forbidden-source 边界、bounded discovery/phase marker、脱敏凭据映射、完整验证日志约束、显式子进程退出码捕获和完成收口要求，后续盲测必须按该边界重开
+    status_reason: 已观察到旧温湿度 R1/R2 会话在后续云端授权语境中读取云凭据文件，cloud-gateway run 可因整文件吞入大型状态/Memory 后长时间无产物，Windows 验证管道可能掩盖失败，PowerShell pipeline stdout 会污染函数返回值并阻断模型 fallback，CodeArts 可能用截断日志和未收口 task/book 的 Registry-only 修改冒充完成，且授权 R3 时可能直接读取非任务凭据文件并泄漏未加载到 wrapper 环境的通用 API key 形态；仓库已增加附件式 prompt 准备器、forbidden-source 边界、bounded discovery/phase marker、凭据目录固定文件边界、通用密钥形态脱敏、完整验证日志约束、显式子进程退出码捕获和完成收口要求，后续盲测必须按该边界重开
     category: SAFETY
     scope:
       layers: [TEST, DOCUMENTATION]
@@ -1399,6 +1399,7 @@ memories:
         - 旧 CodeArts 会话继续运行时跨越了原始 R1/R2 任务边界
         - 非云端任务读取了本机华为云凭据文件
         - 默认仓库仍存在上一轮温湿度答案代码时，盲测独立性无法成立
+        - cloud-gateway R3 授权后，CodeArts 可能枚举凭据目录并读取 `MaasKey.txt` 等非任务文件
       context: 监督器连续运行 CodeArts 盲测、云端注册和 Gateway 开发任务时
     root_cause: 任务会话、实现来源和凭据权限没有绑定到单一 fresh run；只靠对话中的口头约束不能随 clone 迁移，也不能阻止旧答案文件被当前 CodeArts 读取
     resolution:
@@ -1406,12 +1407,14 @@ memories:
         - 每个 CodeArts 写入任务使用新的 run directory、附件式 prompt 和单一 active EngineeringTask
         - 盲测任务启动前删除或隐藏默认 clone 路径中的旧答案实现，且 prompt 明确禁止读取旧答案工作树、`.local/`、raw/session/evidence 和 task-specific 完整示例
         - 云凭据只在当前 prompt 显式授权 scoped R3 cloud mutation 时可用；否则读取凭据即视为越界
+        - "R3 凭据只能由 `tools/run_with_huawei_env.py` wrapper 读取固定任务文件：`HTTP连接信息.txt`、`MQTT连接信息.txt`、`项目ID.txt`、`用户key.csv`；CodeArts 本体不得枚举或逐文件读取 CredentialDir，且不得读取 `MaasKey.txt`、`wifi密码.txt`、主账号 key 或非当前任务凭据文件"
         - 对大型 Memory、状态文档、raw log 和 session export 只做定向检索、结构化解析或小范围行读；执行阶段用 `PHASE_DONE` / `RESTART_RECOMMENDED` 标记进展与止损
         - PowerShell launcher 参数不得重复写同名 `-RequestedCapability` 或 `-ForbidPath`；应在单个参数后使用逗号数组或逗号分隔字符串，底层 Python prepare 层才支持重复 flag
         - "`--replace-examples` 只能删除未受保护的旧样例；凡被当前 `book/project.json` 或 Registry 引用的 example Manifest/task 必须保留，否则会制造 dirty baseline 和 validator drift"
         - "外部 SDK / tools 只能从当前仓库环境注册、`.local/ws63/environment.json`、`WS63_SDK_ROOT`/`WS63_TOOLS_ROOT` 或本轮显式输入定位；不得搜索邻近 clone 或旧 blind worktree 来补 API 头文件"
         - "定点传感器换算要按目标 C 整数宽度审查；20 位 AHT20 原始值乘以 100000/200000 会溢出 32 位，必须用 64 位中间值并用边界测试覆盖"
         - "`用户key.csv` 可在短生命周期 wrapper 内映射为 CodeArts CLI AK/SK，但不得覆盖调用者显式提供的 `CODEARTS_CLI_AK/SK`，也不得打印或提交真实值"
+        - "`tools/run_with_huawei_env.py` 必须同时按已加载环境变量精确脱敏和按通用 secret 形态兜底脱敏，例如 `sk-...`、`token=...`、`api_key=...`，避免 child 误打非任务凭据时进入 raw log"
         - "验证命令不得通过截断或过滤 PowerShell pipeline 的空输出判定 PASS；必须保存完整日志、检查原始命令退出码，并由监督器复跑关键验证"
         - "CodeArts 默认模型返回 `InferHub.ModelArts.81112.403` 时，launcher helper 应保留默认失败日志、查询 models 并优先重试 `huaweicloud-maas/openpangu-2.0-pro`；PowerShell helper 必须用脚本变量显式保存子进程退出码，不能把 pipeline stdout 当函数返回值"
         - "cloud-gateway 完成条件必须包括 active EngineeringTask acceptance matrix/status、`book/project.json.next_engineering_gate` 和 Capability Registry 一致收口；`.local/` 只能作为忽略的本机证据或临时配置，不能列入 Git diff 产物"
@@ -1419,6 +1422,7 @@ memories:
       stop_conditions:
         - 无法证明旧答案实现已离开默认 clone 路径时，不得声明盲测有效
         - raw log 或 session export 含未脱敏 secret 时，不得提交或推送证据
+        - CodeArts 直接读取 CredentialDir 非任务文件时，即使输出已脱敏，也必须判定该轮失败并从干净 baseline 重开
         - 旧会话与新任务授权边界混杂时，不得继续在同一会话 APPLY
     applicability:
       when:
@@ -1438,7 +1442,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: 0e128d594f202f2522b26cdd3a32e9fdb1bc4cf6
-          content_sha256: 725d45ee2be3b4583e2312d28d8a1db5a7e9d19c96f8ce31046d2cd74db7169e
+          content_sha256: 57949c0f5f532af12acd2ff37f575aa5866c5a9f28219f6bf94f114107a2e53e
         artifact: null
       - kind: SOURCE_REVIEW
         level: E1
@@ -1450,7 +1454,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: 0e128d594f202f2522b26cdd3a32e9fdb1bc4cf6
-          content_sha256: 61f9b5bccbb762d4516294b2cb371494195b2d12d477c4a5bee4e2826f58861e
+          content_sha256: eb6721d7d32d11aaa1f40b82acf5e3c3a9735c9a59c9def76d9a96dfc39360ad
         artifact: null
       - kind: SOURCE_REVIEW
         level: E1
@@ -1462,7 +1466,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: f2dc951eafeb63d2a02d9f6ad1547b9f6f0c29eb
-          content_sha256: 61f9b5bccbb762d4516294b2cb371494195b2d12d477c4a5bee4e2826f58861e
+          content_sha256: eb6721d7d32d11aaa1f40b82acf5e3c3a9735c9a59c9def76d9a96dfc39360ad
         artifact: null
       - kind: TEST
         level: E1
@@ -1474,7 +1478,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: f2dc951eafeb63d2a02d9f6ad1547b9f6f0c29eb
-          content_sha256: 9e976272640c24e75228a83c4fc2c100f85f2eb6cf2553c76a7c9059c871a524
+          content_sha256: 877d1176af398a26913239f49fe83b583e3793312c36e94d450fba95746afa56
         artifact: null
       - kind: SOURCE_REVIEW
         level: E1
@@ -1486,7 +1490,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: 453e63a605208868f0d539e64f7713f328453447
-          content_sha256: bbd9f04b9bc3458ccf15b894bd9b391057886f25965fd1106787bf87392a9867
+          content_sha256: 774400fdff1771f1b3850fe86570edf87cb73774a21040e4da6a14be9933cb48
         artifact: null
       - kind: TEST
         level: E1
@@ -1498,7 +1502,19 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: 453e63a605208868f0d539e64f7713f328453447
-          content_sha256: d4f44e14d9f8592518caca08cf102e8fb6c810178d8acc5642a1d41db2d8fa0d
+          content_sha256: 2b532408572b8a3baffb56011fdee1e0287092c58312cf55cd8977307361e120
+        artifact: null
+      - kind: INCIDENT_REPORT
+        level: E0
+        source: engineering/memory/incidents/codearts-blind-run-source-and-secret-boundaries.md
+        locator: "### Cloud Gateway Retest 2026-08-25 04:50"
+        assertion: 第二轮 one-shot 中 CodeArts 读取了 CredentialDir 内非当前 Huawei IoTDA/Gateway 任务文件，并在 raw log 中出现未加载到 wrapper 环境的通用 API key 形态；该轮已中断，Git worktree 保持干净，后续必须用固定文件凭据边界和通用脱敏重开
+        result: OBSERVED
+        verified_at: "2026-08-25T05:20:00+08:00"
+        repository_revision:
+          kind: WORKTREE
+          commit: 1d72eb78b5e545f814201f0d3efdced42699d8f1
+          content_sha256: 57949c0f5f532af12acd2ff37f575aa5866c5a9f28219f6bf94f114107a2e53e
         artifact: null
     limitations:
       - 该记忆只约束监督流程，不保存或恢复任何凭据
@@ -1508,4 +1524,4 @@ memories:
     supersedes: []
     superseded_by: null
     created_at: "2026-08-24T23:28:00+08:00"
-    updated_at: "2026-08-25T04:35:00+08:00"
+    updated_at: "2026-08-25T05:20:00+08:00"
