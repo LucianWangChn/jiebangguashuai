@@ -1010,6 +1010,14 @@ git status --short | Tee-Object -FilePath (Join-Path $RunDir "git-status.after.t
 git diff | Out-File -FilePath (Join-Path $RunDir "git-diff.after.patch") -Encoding utf8
 if (Test-Path -LiteralPath $RawLog) {{
     $GuardText = Get-Content -LiteralPath $RawLog -Raw -Encoding UTF8
+    $EngineeringValidationLastStatus = ""
+    foreach ($GuardLine in ($GuardText -split "`r?`n")) {{
+        if ($GuardLine -match 'ENGINEERING_VALIDATION_OK') {{
+            $EngineeringValidationLastStatus = "OK"
+        }} elseif ($GuardLine -match 'ENGINEERING_VALIDATION_FAILED') {{
+            $EngineeringValidationLastStatus = "FAILED"
+        }}
+    }}
     $GuardFailures = @()
     if ($GuardText -match 'Select-Object\s+-(First|Last|Skip)\b') {{
         $GuardFailures += "FORBIDDEN_TRUNCATED_VERIFICATION_COMMAND"
@@ -1032,7 +1040,10 @@ if (Test-Path -LiteralPath $RawLog) {{
     if ($GuardText -match '(Get-ChildItem|Get-Content|Select-String|dir|ls|cat|type)[^`r`n]*\.local[\\/]+codearts_r1r2_runs') {{
         $GuardFailures += "FORBIDDEN_LOCAL_EVIDENCE_READ"
     }}
-    if ($GuardText -match '(ENGINEERING_VALIDATION_FAILED|Traceback|yaml\.scanner\.ScannerError)') {{
+    if ($GuardText -match '(Traceback|yaml\.scanner\.ScannerError)') {{
+        $GuardFailures += "VERIFICATION_STDOUT_FAILURE"
+    }}
+    if ($EngineeringValidationLastStatus -eq "FAILED") {{
         $GuardFailures += "VERIFICATION_STDOUT_FAILURE"
     }}
     if ($GuardText -match '(ENVIRONMENT_INVALID|Cannot find path[^`r`n]*\.local[\\/]+ws63[\\/]+environment\.json)') {{

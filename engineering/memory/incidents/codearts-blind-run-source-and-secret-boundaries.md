@@ -119,6 +119,10 @@ After the final4 preparer fix, CodeArts completed the canonical cloud-gateway ch
 
 A fresh cloud-gateway run failed before useful apply because the prepared active EngineeringTask preserved already registered `CURRENT` capability snapshots identically in `capabilities_before[]` and `capabilities_after[]`. The Engineering Validator correctly reported that an `EVOLVE_DEVICE` task must record an observable requested capability change. CodeArts then tried to patch the task by hand and wrote invalid acceptance statuses, so the run was interrupted and its worktree must not be merged. Future cloud-gateway preparation must keep `capabilities_before[]` immutable while seeding `capabilities_after[]` with a distinct, schema-valid target verification state for the current R2/R3 readback goal.
 
+### Cloud Gateway Final7 2026-08-25 07:45
+
+A fresh cloud-gateway run completed the canonical Gateway check, corrected its schema-invalid task edits after `validate_engineering.py` reported failures, and reran Engineering Validator to `ENGINEERING_VALIDATION_OK`. The launcher still returned `CODEARTS_GUARD_FAIL VERIFICATION_STDOUT_FAILURE` because the raw-log guard treated any earlier `ENGINEERING_VALIDATION_FAILED` token as final failure. The run must not be merged because the launcher verdict is failed, but the next helper revision should distinguish recovered intermediate validation failures from a final failed validation by checking the last Engineering Validator marker in raw output. `Traceback`, YAML scanner errors, credential boundary violations and unresolved build failures remain hard guard failures.
+
 ## Verification Notes
 
 This incident is a supervision-process boundary. It does not prove any cloud mutation, device behavior, firmware build, or CodeArts product defect by itself.
