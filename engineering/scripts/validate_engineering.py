@@ -1663,6 +1663,9 @@ def _custom_checks() -> tuple[list[str], list[str]]:
         SCHEMA_ROOT / "device-deployment-preflight.schema.json",
         ENGINEERING_ROOT / "scripts" / "plan_cloud_change.py",
         ENGINEERING_ROOT / "scripts" / "prepare_device_preflight.py",
+        REPO_ROOT / "references" / "ws63" / "README.md",
+        REPO_ROOT / "references" / "ws63" / "1-3-时空气候窗实验手册.docx",
+        REPO_ROOT / "tools" / "extract_docx_text.py",
     ):
         record(required_path)
 

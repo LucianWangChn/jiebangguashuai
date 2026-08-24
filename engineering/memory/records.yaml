@@ -670,7 +670,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: fcce0f580a95b2371263d4ce91e69b9562b38bf1
-          content_sha256: aca10b86c73d5f78d62035aa492f4b005012c5c274b34490ed5fba0dcc104e6d
+          content_sha256: 81cd8452476cc64387b3c17630e0d40cf3b5e6f4cf8cdcdbd145056862ad1557
         artifact: null
       - kind: INCIDENT_REPORT
         level: E1
@@ -945,7 +945,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: fcce0f580a95b2371263d4ce91e69b9562b38bf1
-          content_sha256: aca10b86c73d5f78d62035aa492f4b005012c5c274b34490ed5fba0dcc104e6d
+          content_sha256: 81cd8452476cc64387b3c17630e0d40cf3b5e6f4cf8cdcdbd145056862ad1557
         artifact: null
     limitations:
       - 本记忆只定义仓库可见文件集合，不证明文件内容正确或任务已经达到更高证据等级
@@ -1212,7 +1212,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: fcce0f580a95b2371263d4ce91e69b9562b38bf1
-          content_sha256: 8b4666897a55e401ca264623aa9120b53c4b3ee39f2bb6ccb28586e8178b1bbc
+          content_sha256: ea48a646f410d6ab59ece9e53f2298b25718d43356558f04106b6c1818926780
         artifact: null
       - kind: SOURCE_REVIEW
         level: E1
@@ -1224,7 +1224,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: fcce0f580a95b2371263d4ce91e69b9562b38bf1
-          content_sha256: 68cb300ac5dd81a24375cce4c59c88130d499b548e123121cf231f3d861e088c
+          content_sha256: d9f5f8d9a99e9f43435dae283383728707e580e289d6dabfcb9f91be38a8544e
         artifact: null
       - kind: INCIDENT_REPORT
         level: E1
@@ -1442,7 +1442,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: 0e128d594f202f2522b26cdd3a32e9fdb1bc4cf6
-          content_sha256: f7f68111ad10ba8b51428ae1fa3722656f3ec1f97e22b4f5bc81373a64971f47
+          content_sha256: a6ec0b7ab86fa2e0c5931c9d10d4518f0a596818aba78ab4c892558c853b4c50
         artifact: null
     limitations:
       - 该记忆只约束监督流程，不保存或恢复任何凭据

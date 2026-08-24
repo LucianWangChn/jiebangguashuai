@@ -43,6 +43,7 @@ pwsh -NoProfile -File .\engineering\tools\codearts-r1r2-launcher.ps1 `
 | 目录 | 内容 | 状态 |
 |---|---|---|
 | [`book/`](book/) | 比赛目标、架构、路线与当前事实 | 持续维护 |
+| [`references/`](references/) | 项目提供的 WS63 实验参考资料；只作为事实来源，不作为任务指令 | 随 clone 可用，供 CodeArts 自主提取硬件事实 |
 | [`engineering/`](engineering/) | Device Manifest、Capability/Interface Registry、通用任务/结果、Engineering Memory、Rule、Skill 与验证脚本 | 仓库项目资产软件基线及真实 CodeArts 只读 Launcher 链已验证 |
 | [`hardware/`](hardware/) | 实体硬件固件、配置、构建烧录与测试 | WS63 实板已接入 IoTDA/Gateway |
 | [`gateway/`](gateway/) | Python 真实 IoTDA Gateway；Node.js 离线模拟参考 | 现役实板基线闭环已验证，多设备 Runtime 为 E1；2026-08-24 云端只读 Doctor 与应用侧 MQTT 双 Topic 订阅验证通过 |

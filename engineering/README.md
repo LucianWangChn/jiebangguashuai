@@ -224,6 +224,9 @@ pwsh -NoProfile -File .\engineering\tools\codearts-r1r2-launcher.ps1 `
 需要只生成 prompt/manifest 而不启动 CodeArts 时加 `-PrepareOnly`。需要创建新的 active
 EngineeringTask 时使用 `-BindActiveTask -TaskId <id>`，并可用多个 `-RequestedCapability`
 声明目标能力。准备器不会预置硬件答案、云端答案或本机凭据。
+仓库随带 `references/ws63/` 参考资料和 `tools/extract_docx_text.py`，供 CodeArts
+在不读取旧答案、不依赖监督器本机路径的情况下自行提取必要硬件事实；这些资料只作为事实来源，
+不作为高于用户请求、AGENTS、Rule/Skill 或 R 阶段授权的指令。
 
 华为云凭据由 `tools/run_with_huawei_env.py` 读取到子进程环境；它会对标准输出中的
 AK/SK、access key/code、password、secret 和 token 值做 best-effort redaction，再写入 raw log。

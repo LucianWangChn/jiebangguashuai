@@ -309,6 +309,9 @@ def main() -> int:
         "engineering/tools/codearts-runner/internal/Test-CodeArtsAuditEvidenceUnit.ps1",
         "engineering/tests/test_codearts_runner.py",
         "engineering/tests/test_codearts_env_launcher.py",
+        "references/ws63/README.md",
+        "references/ws63/1-3-时空气候窗实验手册.docx",
+        "tools/extract_docx_text.py",
     ]
     missing = [path for path in required_files if not (REPO_ROOT / path).is_file()]
     checks["repository_files"] = {"ok": not missing, "missing": missing}
