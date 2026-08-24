@@ -25,7 +25,9 @@ class StateStore:
         self._command_results: dict[str, dict[str, Any]] = {}
 
     def ingest(self, message: ContractMessage) -> bool:
-        payload = message.payload
+        return self.ingest_payload(message.payload)
+
+    def ingest_payload(self, payload: dict[str, Any]) -> bool:
         message_type = str(payload.get("type", ""))
         callbacks: list[Callable[[dict[str, Any]], None]] = []
         with self._lock:

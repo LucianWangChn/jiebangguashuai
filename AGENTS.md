@@ -19,7 +19,12 @@
 17. 本机绝对路径、原始日志、密码、Secret、Token、Cookie、账号资料和临时产物只能进入被忽略的 `.local/` 或外部环境，不得提交或写入 Registry。
 18. 保持模块唯一公共入口和既有模板风格；保留其他人的并行改动，不重写已通过的 Schema、Registry 或验证脚本。
 19. 只有新证据成立后才把能力从 `ABSENT/TARGET/PARTIAL/UNKNOWN` 提升为 `CURRENT/VERIFIED`，并同步 `engineering/`、`book/CURRENT_STATE.md` 与 `book/project.json`。
-20. 在用户提交具体设备或能力目标前，不得预置下一任务的设备名、能力、硬件、候选接口、拓扑或云映射，也不得保存针对未来目标的 task/manifest/result fixture。`book/project.json.active_task` 为 null 时，`engineering/examples/` 下不得存在任何具体任务文件；通用性只用模板和内存 synthetic 自测证明。
+20. 在用户提交具体设备或能力目标前，不得预置下一任务的设备名、能力、硬件、候选接口、拓扑或云映射，也不得保存针对未来目标的 task/manifest/result fixture。`book/project.json.active_task` 为 null 时，`engineering/examples/` 下不得存在任何具体任务文件；通用性只用模板和确定性的内存语义单元测试证明。
 21. `engineering/memory/records.yaml` 可隔离保存已脱敏、范围明确但根因尚待验证的 `CANDIDATE`，但只在具体任务和当前事实已知后检索匹配的 `ACTIVE`。记忆低于新鲜实测、现行源码、活动 Manifest、Registry 和当前状态文档，不能填充 UNKNOWN、提升能力或授予权限。
 22. 非显然问题使用 `record-engineering-memory` Skill 去重和沉淀。每项证据必须绑定仓库内文件、精确 locator、校验时间和提交或 WORKTREE 内容哈希；E2+ 另绑定脱敏 evidence ID 或固件哈希。聊天、附件、原始日志、`engineering/examples/`、运行期 Agent Memory、当前状态文件、普通常识和无边界猜测不得作为工程记忆证据。
 23. 只有根因成立且至少有通过或已观察的 E1+ 证据时才能晋升 `ACTIVE`。失效、推翻和替代必须显式标为 `STALE/INVALIDATED/SUPERSEDED`；替代关系必须双向一致，历史记录不得静默覆盖。
+24. headless CodeArts 只读验收优先使用 `engineering/tools/codearts-env-launcher.ps1`：它从 ignored `.local/secrets/codearts.env` 严格读取且只读取三项 `CODEARTS_CLI_*`，校验当前用户独占 ACL/Git ignore，先跑严格 Doctor，再以显式最小子进程环境调用固定 canonical prompt/allowlist 的 `engineering/tools/codearts-runner.ps1`，并在 `finally` 清除 Launcher 与受控子进程副本。不得从聊天、session export、终端历史或旧日志恢复凭据，也不得向 CodeArts 子进程透传 IoTDA、Wi-Fi 或其他服务凭据；调用者长期 Shell 中的值必须由调用者另行清除。raw JSONL、stderr、session export 和隔离 workspace 只进入 ignored `.local/`。
+25. CodeArts 提示词和 post-run checker 不是操作系统级执行权限边界。通用审计默认使用 sandbox；isolated auto 只能作为显式 R2 例外且不得携带 R3/R4 或任意外部副作用命令。每轮必须用唯一 nonce/session 绑定精确任务和 canonical 附件，并独立检查 Skill/工具/命令/read path 白名单、全部终态、CLI/worker 退出、session export、最终 sentinel 和 Git before/after；`status=completed` 且 `metadata.truncated=true` 的 read 不构成完整读取。
+26. 除非当前写入引擎已有单独验证的事务回滚证据，否则 APPLY 按非事务处理并保持单写者。出现 stale-read、未知 dirty 变化或中断时先冻结 `git status --porcelain=v1 -uall`、binary diff、tracked + 非忽略 untracked tree/hash，再决定重放或修正；不得假设自动回滚，也不得把监督器修正归因给原 CodeArts 会话。
+27. EngineeringResult `files_changed` 必须与任务范围内展开后的 Git 可见路径集合精确相等。默认短 status 会折叠 untracked 目录，`git diff` 不包含 untracked，二者都不能单独作为完整清单；活动 Result 使用 VERIFIED clean baseline 且 baseline commit 仍等于当前 HEAD 时，Validator 必须执行 expanded worktree 集合等值门。
+28. 搜索工具启动失败、权限错误、无效正则或 PowerShell 非终止错误不等于零匹配。已知路径优先 exact read；否则使用成功退出且无错误流的 `Get-ChildItem`、`Select-String -SimpleMatch` 或显式转义 regex。确定性 fallback 成功前保持存在性 `UNKNOWN`，不得据此分类 `CREATE_DEVICE` 或宣称接口缺失。

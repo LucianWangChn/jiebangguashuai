@@ -1,0 +1,7 @@
+# Canonical HARNESS_AUDIT command allowlist. The public runner does not accept replacements.
+git branch --show-current
+git rev-parse HEAD
+git -c core.quotepath=false status --porcelain=v1 -uall
+git -c core.quotepath=false ls-files --cached --others --exclude-standard -- "engineering/registry/devices/*.yaml"
+python engineering/scripts/validate_engineering.py
+python engineering/scripts/project_doctor.py

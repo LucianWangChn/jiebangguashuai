@@ -1,6 +1,6 @@
 # Agent 运行说明
 
-本目录包含仓颉 Agent 的契约模型、Mock 设备、Planner/Tool/Memory 运行链，以及连接本机正式 Gateway 的 `RealGatewayAdapter`。
+本目录包含仓颉 Agent 的契约模型、Mock 设备、Planner/Tool/Memory 运行链、连接 Gateway 的 `RealGatewayAdapter`，以及供 OpenHarmony 使用的 Product Agent HTTP 服务。
 
 ## 构建与测试
 
@@ -10,7 +10,7 @@ powershell -ExecutionPolicy Bypass -File .\agent\build.ps1 -Tests
 
 构建依赖仓颉 1.0.0 和 stdx 1.0.0.1。`build.ps1` 优先读取 `CANGJIE_STDX_PATH`，也会尝试发现工作区旁的 CangjieMagic stdx 包；它会校验并链接 HTTP、TLS、URL、日志和密码学依赖。stdx DLL 只在运行构建产物期间临时加入 `PATH`，不会复制进仓库。
 
-`-Tests` 会启动一个仅绑定随机 localhost 端口的假 Gateway，验证 Bearer Header、GET、碎片 SSE、并发退订、跨进程 request_id、异常 HTTP 状态，以及完整的 Planner → Tool → stdx HTTP → 状态回读链。它不连接正式 Gateway、串口、云端或实体设备。
+`-Tests` 会启动仅绑定随机 localhost 端口的假 Gateway，验证 Bearer Header、GET、碎片 SSE、并发退订、跨进程 request_id、异常 HTTP 状态，以及完整的 Planner → Tool → stdx HTTP → 状态回读链。它还会启动正式 Cangjie `--serve` 入口做 localhost 黑盒测试，独立核对错误 Agent Token、未授权/拒绝动作、主体不匹配、原始 Gateway Command、重复/冲突 request_id、UNKNOWN 和异构快照边界。测试不连接正式 Gateway、串口、云端或实体设备。
 
 ## 运行入口
 
@@ -29,6 +29,33 @@ powershell -ExecutionPolicy Bypass -File .\agent\run.ps1 --real-command 开灯 [
 powershell -ExecutionPolicy Bypass -File .\agent\run.ps1 --real-command 关灯 [device_id]
 ```
 
+Product Agent 服务入口：
+
+```powershell
+$env:JBG_AGENT_API_TOKEN = "<OpenHarmony-to-Agent token>"
+$env:GATEWAY_API_TOKEN = "<Agent-to-Gateway token>"
+$env:JBG_GATEWAY_BASE_URL = "http://127.0.0.1:8787"
+powershell -ExecutionPolicy Bypass -File .\agent\run.ps1 --serve
+```
+
+默认绑定 `127.0.0.1:8790`。可用 `JBG_AGENT_BIND_HOST`、`JBG_AGENT_PORT`，或 `--serve <host> <port>` 覆盖部署地址。两个 Token 必须非空且不同，均只通过环境进入进程。
+
+HTTP MVP 固定为：
+
+- `GET /health`；
+- `POST /api/v1/requests`；
+- `POST /api/v1/authorizations`；
+- `GET /api/v1/tasks?request_id=...`；
+- `GET /api/v1/snapshot?device_id=...`。
+
+除 `/health` 外均要求 `Authorization: Bearer <JBG_AGENT_API_TOKEN>`。实体动作先进入 `PENDING_AUTHORIZATION`；授权后才执行 `Planner → Policy → ToolRegistry → RealGatewayAdapter → Gateway → 回读`。相同 `request_id` 与相同内容返回缓存结果，不同内容返回 409；原始 Gateway Command JSON 直接返回 400。当前 TaskStore 为进程内存储，支持服务进程存活期间的重试恢复，尚未提供跨进程持久化。
+
+有副作用的自然语言只接受共享白名单能够精确解析的开灯、关灯和
+`将灯光控制模式切换为 AUTO|REMOTE`。否定句（如“不要开灯”）返回
+`NEEDS_INPUT`，灯光疑问句（如“灯开了吗”）只读取快照；无法精确解析的
+`ExplicitCommand` 会在生成任务图前失败关闭，绝不默认解释为开灯。模式切换使用
+`get_state → set_control_mode → verify_control_mode`，同样必须经过授权、Tool 和回读。
+
 `run.ps1` 会发现外部 stdx，并只在 Agent 子进程运行期间把其目录放到 `PATH` 最前，
 避免系统中其他同名 DLL 抢先加载。不要绕过包装器直接运行 `agent.exe`。
 
@@ -43,6 +70,8 @@ powershell -ExecutionPolicy Bypass -File .\agent\run.ps1 --real-command 关灯 [
 - `JBG_GATEWAY_BASE_URL`：默认 `http://127.0.0.1:8787`；只接受 `http://127.0.0.1[:port]` 或 `http://localhost[:port]`。
 - `JBG_DEVICE_ID`：默认 `room_node_01`。Bootstrap 优先读取 `physical_devices[].logical_device_id`，不会把资产编号当作 Gateway 路由 ID。
 - `GATEWAY_API_TOKEN`：仅在内存中作为 Bearer Header 发送，不写文件、不进入命令行参数。
+- `JBG_AGENT_API_TOKEN`：OpenHarmony 调 Product Agent 的独立 Bearer Token；不得与 `GATEWAY_API_TOKEN` 相同。
+- `JBG_AGENT_BIND_HOST` / `JBG_AGENT_PORT`：Product Agent 服务部署地址，默认 `127.0.0.1:8790`。
 
 POST 已尝试发送后的传输异常、HTTP 5xx、非法响应或 `request_id` 错配一律返回 `UNKNOWN / RESULT_TIMEOUT`，不得推断命令成功或失败。上层保留原 `request_id`，并通过 `getState()` 回读 `reported` 状态确认；仍无法确认时显式保留不确定性。
 

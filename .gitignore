@@ -2,6 +2,12 @@
 .local/
 .codegraph/
 .cache/
+.hvigor/
+
+# 本机环境与 CodeArts 凭据；仅空值模板可提交。
+.env
+.local/secrets/codearts.env
+!.env.example
 
 # CodeArts 只提交项目 Rule 与 Skill；索引、MCP、Agent Team 和运行缓存继续忽略。
 .codeartsdoer/*

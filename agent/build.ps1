@@ -8,8 +8,8 @@
 #
 # Package build order (dependencies first):
 #   agent.internal -> agent.contract -> agent.adapter
-#                 -> agent.memory / agent.failure -> agent.tool -> agent.planner
-#   link order (dependents first): planner, tool, failure, memory, adapter, contract, internal
+#                 -> agent.memory / agent.failure -> agent.tool -> agent.planner -> agent.runtime -> agent.service
+#   link order (dependents first): service, runtime, planner, tool, failure, memory, adapter, contract, internal
 #
 # NOTE: this file intentionally contains only ASCII characters. PowerShell 5.1
 # parses .ps1 files without a BOM using the system ANSI codepage (GBK), and
@@ -117,11 +117,17 @@ Invoke-Cjc "-p $root\src\tool --output-type staticlib -o $root\build\cjo --impor
 # 7) agent.planner (depends on agent.tool / agent.failure / agent.memory / agent.contract / agent.internal)
 Invoke-Cjc "-p $root\src\planner --output-type staticlib -o $root\build\cjo --import-path $root\build\cjo --import-path $stdxPath"
 
-# 8) entry + link (static libs in dependency order: dependents first)
-Invoke-Cjc "$root\src\main.cj --import-path $root\build\cjo --import-path $stdxPath -L $root\build\cjo -L $stdxPath -l agent.planner -l agent.tool -l agent.failure -l agent.memory -l agent.adapter -l agent.contract -l agent.internal $stdxLinkArgs -o $root\build\bin\agent.exe"
+# 8) agent.runtime (reusable assembly used by CLI and Product Agent service)
+Invoke-Cjc "-p $root\src\runtime --output-type staticlib -o $root\build\cjo --import-path $root\build\cjo --import-path $stdxPath"
 
-# 9) agent tests (package agent.test, executable; DEVICE_CONTRACT section 18 scenarios)
-Invoke-Cjc "-p $root\tests --output-type exe -o $root\build\bin\agent_tests.exe --import-path $root\build\cjo --import-path $stdxPath -L $root\build\cjo -L $stdxPath -l agent.planner -l agent.tool -l agent.failure -l agent.memory -l agent.adapter -l agent.contract -l agent.internal $stdxLinkArgs"
+# 9) agent.service (OpenHarmony-facing Product Agent application + HTTP server)
+Invoke-Cjc "-p $root\src\service --output-type staticlib -o $root\build\cjo --import-path $root\build\cjo --import-path $stdxPath"
+
+# 10) entry + link (static libs in dependency order: dependents first)
+Invoke-Cjc "$root\src\main.cj --import-path $root\build\cjo --import-path $stdxPath -L $root\build\cjo -L $stdxPath -l agent.service -l agent.runtime -l agent.planner -l agent.tool -l agent.failure -l agent.memory -l agent.adapter -l agent.contract -l agent.internal $stdxLinkArgs -o $root\build\bin\agent.exe"
+
+# 11) agent tests (package agent.test, executable; DEVICE_CONTRACT section 18 scenarios)
+Invoke-Cjc "-p $root\tests --output-type exe -o $root\build\bin\agent_tests.exe --import-path $root\build\cjo --import-path $stdxPath -L $root\build\cjo -L $stdxPath -l agent.service -l agent.runtime -l agent.planner -l agent.tool -l agent.failure -l agent.memory -l agent.adapter -l agent.contract -l agent.internal $stdxLinkArgs"
 
 if ($SkipRun) {
     Write-Host "build OK (skip run)"
@@ -304,6 +310,16 @@ try {
                 Remove-Item -LiteralPath $fixtureProxyCaptureFile -Force
             }
         }
+
+        Write-Host "==> run Product Agent localhost HTTP black-box tests"
+        $python = Get-Command python -ErrorAction Stop
+        & $python.Source "$root\tests\test_product_agent_http.py" `
+            "--agent-exe" "$root\build\bin\agent.exe" `
+            "--stdx-path" $stdxPath
+        if ($LASTEXITCODE -ne 0) {
+            throw "Product Agent localhost HTTP black-box tests failed (exit $LASTEXITCODE)"
+        }
+        Write-Host "Product Agent localhost HTTP black-box tests OK"
     }
 } finally {
     $env:PATH = $originalPath

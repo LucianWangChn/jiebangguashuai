@@ -1,0 +1,96 @@
+[CmdletBinding()]
+param(
+    [switch]$Clean
+)
+
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+
+$harmonyRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
+$studioCandidates = [System.Collections.Generic.List[string]]::new()
+
+if (-not [string]::IsNullOrWhiteSpace($env:DEVECO_STUDIO_HOME)) {
+    $studioCandidates.Add($env:DEVECO_STUDIO_HOME)
+}
+
+$registryRoots = @(
+    'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
+    'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*',
+    'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*'
+)
+foreach ($registryRoot in $registryRoots) {
+    Get-ItemProperty -Path $registryRoot -ErrorAction SilentlyContinue |
+        Where-Object {
+            $null -ne $_.PSObject.Properties['DisplayName'] -and
+            $_.PSObject.Properties['DisplayName'].Value -like '*DevEco Studio*'
+        } |
+        ForEach-Object {
+            $locationProperty = $_.PSObject.Properties['InstallLocation']
+            if ($null -ne $locationProperty -and
+                -not [string]::IsNullOrWhiteSpace([string]$locationProperty.Value)) {
+                $studioCandidates.Add([string]$locationProperty.Value)
+            }
+        }
+}
+
+if (-not [string]::IsNullOrWhiteSpace($env:ProgramFiles)) {
+    $studioCandidates.Add((Join-Path $env:ProgramFiles 'Huawei\DevEco Studio'))
+    $studioCandidates.Add((Join-Path $env:ProgramFiles 'DevEco Studio'))
+}
+$studioCandidates.Add('E:\Program Files\DevEco Studio')
+
+$studioRoot = $null
+foreach ($candidate in $studioCandidates) {
+    if ([string]::IsNullOrWhiteSpace($candidate)) {
+        continue
+    }
+    $hvigorCandidate = Join-Path $candidate 'tools\hvigor\bin\hvigorw.bat'
+    $sdkCandidate = Join-Path $candidate 'sdk'
+    if ((Test-Path -LiteralPath $hvigorCandidate) -and (Test-Path -LiteralPath $sdkCandidate)) {
+        $studioRoot = (Resolve-Path -LiteralPath $candidate).Path
+        break
+    }
+}
+
+if ($null -eq $studioRoot) {
+    throw 'DevEco Studio was not found. Set DEVECO_STUDIO_HOME to its installation directory.'
+}
+
+$hvigor = Join-Path $studioRoot 'tools\hvigor\bin\hvigorw.bat'
+$nodeHome = Join-Path $studioRoot 'tools\node'
+$sdkHome = Join-Path $studioRoot 'sdk'
+$javaHome = Join-Path $studioRoot 'jbr'
+
+$previousSdkHome = $env:DEVECO_SDK_HOME
+$previousJavaHome = $env:JAVA_HOME
+$env:DEVECO_SDK_HOME = $sdkHome
+$env:JAVA_HOME = $javaHome
+
+Push-Location $harmonyRoot
+try {
+    if ($Clean) {
+        & $hvigor --node-home $nodeHome clean --no-daemon
+        if ($LASTEXITCODE -ne 0) {
+            throw "Harmony clean failed with exit code $LASTEXITCODE"
+        }
+    }
+
+    & $hvigor --node-home $nodeHome --mode module -p module=entry@default assembleHap --no-daemon
+    if ($LASTEXITCODE -ne 0) {
+        throw "Harmony build failed with exit code $LASTEXITCODE"
+    }
+
+    $hap = Get-ChildItem -LiteralPath (Join-Path $harmonyRoot 'entry\build') -Recurse -File -Filter '*.hap' |
+        Sort-Object LastWriteTimeUtc -Descending |
+        Select-Object -First 1
+    if ($null -eq $hap) {
+        throw 'Hvigor reported success but no HAP artifact was found.'
+    }
+    $sha256 = (Get-FileHash -LiteralPath $hap.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+    Write-Host "HARMONY_BUILD_SUCCESS hap=$($hap.FullName) sha256=$sha256"
+}
+finally {
+    Pop-Location
+    $env:DEVECO_SDK_HOME = $previousSdkHome
+    $env:JAVA_HOME = $previousJavaHome
+}

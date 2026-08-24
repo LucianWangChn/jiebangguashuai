@@ -245,9 +245,21 @@ public class StaleSnapshotAdapter <: DeviceAdapter {
         this.inner = inner
     }
 
+    public func getProfileState(deviceId: String): ProfileDeviceSnapshot {
+        return ProfileDeviceSnapshot.Lighting(getState(deviceId))
+    }
+
     public func getState(deviceId: String): DeviceSnapshot {
         let snap = inner.getState(deviceId)
         return DeviceSnapshot(snap.device, GatewayState(Availability.STALE, 18420, None))
+    }
+
+    public func getEnvState(deviceId: String): EnvDeviceSnapshot {
+        return inner.getEnvState(deviceId)
+    }
+
+    public func requireCommandAdmission(): Unit {
+        inner.requireCommandAdmission()
     }
 
     public func setLight(deviceId: String, power: Power, requestId: String): ToolExecutionResult {

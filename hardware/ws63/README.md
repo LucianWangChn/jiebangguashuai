@@ -86,6 +86,12 @@ pwsh -File .\hardware\ws63\workflow.ps1 -Action VerifyCloud `
 
 该动作读取仓库外的 IAM、项目和 Instance-Id 文件，不回显凭据；结果写入 `.local/ws63/evidence/cloud/`。
 
+## Windows PowerShell 兼容边界
+
+- 仓库内 JSON 和结构化文本统一按 UTF-8 显式读取；不能依赖 Windows PowerShell 5 对无 BOM 文件的本地代码页默认值。
+- WS63 SDK 会把正常构建进度写入 stderr。`powershell.exe` 5.1 可能把这些行包装成 `ErrorRecord`，构建脚本因此保持它们为非终止输出，并以原生 `$LASTEXITCODE` 判断成功或失败。
+- `tests/utf8-json-input.ps1` 同时在 Windows PowerShell 5.1、PowerShell 7 和复制后的真实 Build workflow 形状上守卫上述语义。
+
 ## 硬件接口
 
 接口来自润和星闪套件课程实验：

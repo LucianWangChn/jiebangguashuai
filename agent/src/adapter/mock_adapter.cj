@@ -570,9 +570,22 @@ public class MockDeviceAdapter <: DeviceAdapter {
         device = MockDevice(deviceId)
     }
 
+    public func getProfileState(deviceId: String): ProfileDeviceSnapshot {
+        return ProfileDeviceSnapshot.Lighting(getState(deviceId))
+    }
+
     public func getState(deviceId: String): DeviceSnapshot {
         ensureKnown(deviceId)
         return device.getState()
+    }
+
+    public func getEnvState(deviceId: String): EnvDeviceSnapshot {
+        ensureKnown(deviceId)
+        throw ContractError("mock device '${deviceId}' uses the lighting profile")
+    }
+
+    public func requireCommandAdmission(): Unit {
+        ()
     }
 
     public func setLight(deviceId: String, power: Power, requestId: String): ToolExecutionResult {

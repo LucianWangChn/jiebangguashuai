@@ -1,7 +1,7 @@
 $ErrorActionPreference = "Stop"
 $moduleRoot = Split-Path $PSScriptRoot -Parent
-$mqttSource = Get-Content -LiteralPath (Join-Path $moduleRoot "firmware\connectivity\iotda_mqtt.c") -Raw
-$codecSource = Get-Content -LiteralPath (Join-Path $moduleRoot "firmware\runtime\device_codec.c") -Raw
+$mqttSource = Get-Content -LiteralPath (Join-Path $moduleRoot "firmware\connectivity\iotda_mqtt.c") -Raw -Encoding UTF8
+$codecSource = Get-Content -LiteralPath (Join-Path $moduleRoot "firmware\runtime\device_codec.c") -Raw -Encoding UTF8
 foreach ($required in @(
     'IOTDA_MQTT_CONNECTED,transport=mqtt,port=1883',
     'strcmp(schema_version->valuestring, DEVICE_SCHEMA_VERSION) == 0',

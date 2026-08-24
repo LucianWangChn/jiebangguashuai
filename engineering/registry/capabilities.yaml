@@ -151,6 +151,92 @@ capabilities:
       sources:
         - hardware/ws63/NOTES.md
 
+  - capability_id: bridge.sle_uplink
+    provider: room_node_01
+    kind: RUNTIME
+    lifecycle: TARGET
+    inputs:
+      sle_frame: SLEFrame
+    outputs:
+      attributed_device_id: string
+    source_manifest: engineering/examples/room_node_01.manifest.yaml
+    contract_path: null
+    related_command: null
+    related_tool: null
+    preconditions:
+      - SLE 桥接固件已烧录至 room_node_01
+      - env_node_01 T 节点已配对
+    verification:
+      claim: TARGET_DESIGN
+      status: PARTIAL
+      scope: BUILD
+      evidence_level: E1
+      sources:
+        - engineering/examples/room_node_01.manifest.yaml
+        - gateway/iot_gateway/sle_attribution.py
+        - gateway/tests/test_sle_attribution.py
+        - hardware/ws63/firmware/connectivity/sle_env_client.c
+        - hardware/ws63/firmware/connectivity/sle_gateway_server.c
+        - hardware/ws63/firmware/runtime/env_wire_codec.c
+        - hardware/ws63/config/device.json
+      note: ENV_NODE/ROOM_NODE 已分别通过真实 SDK clean build 与 map 隔离守卫；尚无烧录、配对、真实 SLE 帧或断链重连证据
+
+  - capability_id: sensor.temperature.read
+    provider: env_node_01
+    kind: SENSING
+    lifecycle: TARGET
+    inputs: {}
+    outputs:
+      temperature: number
+    source_manifest: engineering/examples/env_node_01.manifest.yaml
+    contract_path: sensors.temperature
+    related_command: null
+    related_tool: get_env_state
+    preconditions:
+      - AHT20 驱动已初始化
+      - SLE 桥接链路可用
+    verification:
+      claim: TARGET_DESIGN
+      status: PARTIAL
+      scope: BUILD
+      evidence_level: E1
+      sources:
+        - engineering/examples/env_node_01.manifest.yaml
+        - book/contracts/env-sensing-contract.md
+        - gateway/iot_gateway/aht20.py
+        - hardware/ws63/firmware/drivers/aht20.c
+        - hardware/ws63/firmware/app/env_node.c
+        - hardware/ws63/config/device.json
+      note: AHT20 驱动、ENV_NODE 入口和 SLE Client 已进入真实 SDK clean build；候选器件型号、接线和真实温度读数仍未验证
+
+  - capability_id: sensor.humidity.read
+    provider: env_node_01
+    kind: SENSING
+    lifecycle: TARGET
+    inputs: {}
+    outputs:
+      humidity: number
+    source_manifest: engineering/examples/env_node_01.manifest.yaml
+    contract_path: sensors.humidity
+    related_command: null
+    related_tool: get_env_state
+    preconditions:
+      - AHT20 驱动已初始化
+      - SLE 桥接链路可用
+    verification:
+      claim: TARGET_DESIGN
+      status: PARTIAL
+      scope: BUILD
+      evidence_level: E1
+      sources:
+        - engineering/examples/env_node_01.manifest.yaml
+        - book/contracts/env-sensing-contract.md
+        - gateway/iot_gateway/aht20.py
+        - hardware/ws63/firmware/drivers/aht20.c
+        - hardware/ws63/firmware/app/env_node.c
+        - hardware/ws63/config/device.json
+      note: AHT20 驱动、ENV_NODE 入口和 SLE Client 已进入真实 SDK clean build；候选器件型号、接线和真实湿度读数仍未验证
+
   - capability_id: agent.gateway.device_state
     provider: agent
     kind: AGENT
@@ -222,3 +308,65 @@ capabilities:
         - agent/tests/fixture_gateway.py
         - agent/build.ps1
       note: Planner 到 localhost HTTP fixture 的命令、回读和不确定性语义已验证；尚未对实体设备执行 Agent 真实命令链
+
+  - capability_id: agent.gateway.env_state
+    provider: agent
+    kind: AGENT
+    lifecycle: CURRENT
+    inputs:
+      device_id: string
+    outputs:
+      snapshot: EnvDeviceState
+    source_manifest: null
+    contract_path: EnvDeviceState
+    related_command: null
+    related_tool: get_env_state
+    preconditions:
+      - Gateway API 可达
+      - device_id 为已注册的 env-sensing 节点
+    verification:
+      claim: PRESENCE
+      status: VERIFIED
+      scope: SOFTWARE
+      evidence_level: E1
+      sources:
+        - book/contracts/env-sensing-contract.md
+        - agent/src/contract/env_state.cj
+        - agent/src/tool/get_env_state_tool.cj
+        - agent/src/tool/tool_registry.cj
+        - agent/tests/test_real_adapter.cj
+        - agent/tests/test_product_agent_service.cj
+        - gateway/iot_gateway/env_contract.py
+        - gateway/tests/test_env_contract.py
+      note: Cangjie 构建、ToolRegistry、RealGatewayAdapter environment profile 和 Product Agent 读取路径已通过 E1 fixture/单测；env_node_01 仍未绑定，不能据此宣称真实环境读数
+
+  - capability_id: agent.product.request_lifecycle
+    provider: agent
+    kind: AGENT
+    lifecycle: CURRENT
+    inputs:
+      request_id: string
+      principal: string
+      device_id: string
+      text: string
+    outputs:
+      task_status: RECEIVED|PENDING_AUTHORIZATION|RUNNING|COMPLETED|FAILED|UNKNOWN|DENIED|NEEDS_INPUT
+    source_manifest: null
+    contract_path: book/contracts/openharmony-agent-service-contract.md
+    related_command: null
+    related_tool: null
+    preconditions:
+      - JBG_AGENT_API_TOKEN 已由部署环境注入
+      - 实体动作必须先完成独立授权
+    verification:
+      claim: PRESENCE
+      status: VERIFIED
+      scope: SOFTWARE
+      evidence_level: E1
+      sources:
+        - agent/src/service/http_server.cj
+        - agent/src/service/product_agent_application.cj
+        - agent/src/service/task_store.cj
+        - agent/tests/test_product_agent_service.cj
+        - agent/tests/test_product_agent_http.py
+      note: Cangjie --serve 与 localhost 黑盒已验证 Token、授权、主体、幂等、冲突和 UNKNOWN；TaskStore 仍为进程内，契约仍是 DRAFT，未连接正式 Gateway 或实体设备

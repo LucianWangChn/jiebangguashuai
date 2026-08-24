@@ -10,10 +10,17 @@ from pathlib import Path
 from typing import Any
 
 from .command import CommandExecutor, make_command
-from .config import GatewayConfig, validate_control_owner
+from .config import (
+    LIGHTING_SCHEMA_VERSION,
+    DeviceRoute,
+    GatewayConfig,
+    validate_control_owner,
+)
 from .contract import ContractCodec, ContractError, PropertyReport
+from .device_registry import DeviceStateRegistry
+from .env_contract import EnvContractCodec
 from .mqtt import ApplicationSubscriber
-from .state import StateStore
+from .routing import ContractSchemaRouter
 
 
 class GatewayShutdownError(RuntimeError):
@@ -40,13 +47,30 @@ class GatewayRuntime:
         codec: ContractCodec,
         executor: CommandExecutor,
         local_root: str | Path,
+        env_codec: EnvContractCodec | None = None,
     ) -> None:
         self.config = config
         self.control_owner = validate_control_owner(config.control_owner)
         self.codec = codec
         self.executor = executor
         self.local_root = Path(local_root)
-        self.state = StateStore(config.stale_after_seconds)
+        routes = _routes_for_config(config)
+        self.contracts = ContractSchemaRouter(routes, codec, env_codec)
+        self.primary_route = self.contracts.require_route(config.logical_device_id)
+        self._lighting_command_routes = tuple(
+            route
+            for route in routes
+            if route.schema_version == LIGHTING_SCHEMA_VERSION and route.command_enabled
+        )
+        self._primary_supports_lighting_commands = (
+            self.primary_route.schema_version == LIGHTING_SCHEMA_VERSION
+            and self.primary_route.command_enabled
+        )
+        self.state_registry = DeviceStateRegistry(config.stale_after_seconds)
+        for route in routes:
+            self.state_registry.register(route.logical_device_id)
+        # Compatibility alias for the original single-device Runtime/API/tests.
+        self.state = self.state_registry.register(config.logical_device_id)
         self.evidence = EvidenceWriter(self.local_root / "evidence")
         self.stop_event = threading.Event()
         self._observations: queue.Queue[dict[str, Any]] = queue.Queue(maxsize=32)
@@ -69,6 +93,7 @@ class GatewayRuntime:
             "control_owner": self.control_owner,
             "mqtt_connected": False,
             "restore_result": None,
+            "restore_results_by_device": {},
             "cleanup_errors": [],
             "last_property_at": "",
             "last_contract_at": "",
@@ -80,6 +105,7 @@ class GatewayRuntime:
             "last_contract_violation": "",
             "last_presence": None,
             "last_power": "",
+            "last_properties_by_device": {},
             "last_policy_result": None,
             "presence_roundtrip_verified": False,
             "presence_roundtrip_evidence": "",
@@ -190,51 +216,87 @@ class GatewayRuntime:
                     self._worker = None
 
             restored: dict[str, Any] | None = None
-            should_restore_auto = restore_auto or self.control_owner == "agent"
-            if should_restore_auto:
+            restore_results: dict[str, dict[str, Any]] = {}
+            if self.control_owner == "agent":
+                # Agent may have switched any command-enabled lighting route to
+                # REMOTE. Restore every such route so stopping the shared
+                # Gateway cannot strand a secondary device without local
+                # autonomy.
+                restore_routes = self._lighting_command_routes
+            elif restore_auto and self._primary_supports_lighting_commands:
+                # The built-in presence policy only takes ownership of the
+                # primary route, so it must not mutate unrelated lighting nodes
+                # during shutdown.
+                restore_routes = (self.primary_route,)
+            else:
+                restore_routes = ()
+            for route in restore_routes:
                 request_id = f"gateway-restore-{uuid.uuid4().hex}"
                 try:
                     candidate = self.executor.execute(
                         make_command(
-                            self.config.logical_device_id,
+                            route.logical_device_id,
                             request_id,
                             "set_control_mode",
                             {"mode": "AUTO"},
                         )
                     )
                     if isinstance(candidate, dict):
-                        restored = candidate
+                        route_result = candidate
                     else:
-                        restored = {
+                        route_result = {
                             "request_id": request_id,
                             "status": "UNKNOWN",
                             "error": {
                                 "code": "RESULT_TIMEOUT",
-                                "message": "AUTO restoration returned an invalid result",
+                                "message": (
+                                    "AUTO restoration returned an invalid result for "
+                                    f"{route.logical_device_id}"
+                                ),
                             },
                         }
                 except BaseException as exc:
-                    restored = {
+                    route_result = {
                         "request_id": request_id,
                         "status": "UNKNOWN",
                         "error": {
                             "code": "RESULT_TIMEOUT",
-                            "message": f"AUTO restoration raised {_error_text(exc)}",
+                            "message": (
+                                f"AUTO restoration for {route.logical_device_id} raised "
+                                f"{_error_text(exc)}"
+                            ),
                         },
                     }
+                restore_results[route.logical_device_id] = route_result
+                if route.logical_device_id == self.config.logical_device_id:
+                    restored = route_result
                 try:
-                    self.evidence.write("CONTROL_MODE_AUTO", restored)
-                except BaseException as exc:
-                    cleanup_errors.append(f"AUTO evidence: {_error_text(exc)}")
-                if restored.get("status") != "SUCCESS":
-                    cleanup_errors.append(
-                        f"AUTO restoration was not confirmed: {restored}"
+                    self.evidence.write(
+                        "CONTROL_MODE_AUTO",
+                        {
+                            "logical_device_id": route.logical_device_id,
+                            "result": route_result,
+                        },
                     )
+                except BaseException as exc:
+                    cleanup_errors.append(
+                        f"AUTO evidence for {route.logical_device_id}: {_error_text(exc)}"
+                    )
+                if route_result.get("status") != "SUCCESS":
+                    cleanup_errors.append(
+                        f"AUTO restoration was not confirmed for "
+                        f"{route.logical_device_id}: {route_result}"
+                    )
+            if restored is None and restore_results:
+                # Compatibility alias for configurations whose primary route is
+                # read-only: expose the first attempted lighting restoration.
+                restored = next(iter(restore_results.values()))
 
             with self._status_lock:
                 self._status["mqtt_connected"] = False
                 self._status["stopped_at"] = _utc_now()
                 self._status["restore_result"] = restored
+                self._status["restore_results_by_device"] = dict(restore_results)
                 self._status["cleanup_errors"] = list(cleanup_errors)
 
             try:
@@ -250,6 +312,7 @@ class GatewayRuntime:
                     {
                         "control_owner": self.control_owner,
                         "restore_result": restored,
+                        "restore_results_by_device": restore_results,
                         "cleanup_errors": list(cleanup_errors),
                     },
                 )
@@ -285,13 +348,58 @@ class GatewayRuntime:
         with self._status_lock:
             status = dict(self._status)
         status["snapshot"] = self.state.snapshot()
+        if hasattr(self, "state_registry"):
+            status["snapshots"] = {
+                logical_device_id: self.state_registry.snapshot(logical_device_id)
+                for logical_device_id in self.state_registry.known_devices()
+            }
         return status
 
-    def _on_property(self, raw: bytes) -> None:
+    def route_for_device(self, logical_device_id: str) -> DeviceRoute | None:
+        return self.contracts.route_for_logical(logical_device_id)
+
+    def snapshot(self, logical_device_id: str) -> dict[str, Any] | None:
+        return self.state_registry.snapshot(logical_device_id)
+
+    def subscribe_events(
+        self, logical_device_id: str, callback: Any
+    ) -> Any:
+        route = self.route_for_device(logical_device_id)
+        if route is None:
+            raise ContractError(f"unknown logical device {logical_device_id!r}")
+        return self.state_registry.subscribe_events(logical_device_id, callback)
+
+    def validate_device_snapshot(
+        self, logical_device_id: str, payload: dict[str, Any]
+    ) -> dict[str, Any]:
+        return self.contracts.validate_device_snapshot(logical_device_id, payload)
+
+    def validate_device_event(
+        self, logical_device_id: str, payload: dict[str, Any]
+    ) -> dict[str, Any]:
+        return self.contracts.validate_device_event(logical_device_id, payload)
+
+    def validate_command(
+        self, payload: dict[str, Any]
+    ) -> tuple[DeviceRoute, dict[str, Any]]:
+        return self.contracts.validate_command(payload)
+
+    def validate_tool_execution_result(
+        self, logical_device_id: str, payload: dict[str, Any]
+    ) -> dict[str, Any]:
+        return self.contracts.validate_tool_execution_result(logical_device_id, payload)
+
+    def _on_property(self, raw: bytes, topic: str = "") -> None:
         try:
             report = self.codec.parse_property_report(raw)
-            if not self._matches_property(report):
+            route = self._property_route(report)
+            if route is None:
                 return
+            if topic and route.property_topic != topic:
+                raise ContractError(
+                    f"property topic {topic!r} does not match route for "
+                    f"{route.logical_device_id!r}"
+                )
             if _is_stale_event(report.event_time, self.config.stale_after_seconds):
                 self.evidence.write(
                     "STALE_PROPERTY_DROPPED", {"event_time": report.event_time}
@@ -308,29 +416,49 @@ class GatewayRuntime:
             return
         observed_at = _utc_now()
         with self._status_lock:
-            self._status["last_property_at"] = observed_at
-            self._status["last_presence"] = presence
-            self._status["last_power"] = power
+            by_device = dict(self._status["last_properties_by_device"])
+            by_device[route.logical_device_id] = {
+                "observed_at": observed_at,
+                "event_time": report.event_time,
+                "presence": presence,
+                "power": power,
+            }
+            self._status["last_properties_by_device"] = by_device
+            if route.logical_device_id == self.config.logical_device_id:
+                # Preserve the legacy scalar status as an alias for the primary
+                # lighting route. Secondary routes remain visible only in the
+                # explicitly partitioned per-device map above.
+                self._status["last_property_at"] = observed_at
+                self._status["last_presence"] = presence
+                self._status["last_power"] = power
         observation = {
+            "logical_device_id": route.logical_device_id,
             "presence": presence,
             "power": power,
             "source": "IOTDA_PROPERTY_REPORT",
             "event_time": report.event_time,
         }
         self.evidence.write("PROPERTY_REPORT", observation)
-        if self.control_owner == "presence_policy":
+        if (
+            self.control_owner == "presence_policy"
+            and route.logical_device_id == self.config.logical_device_id
+        ):
             self._enqueue_observation(observation)
         self._write_status()
 
-    def _on_contract(self, raw: bytes) -> None:
+    def _on_contract(self, raw: bytes, topic: str = "") -> None:
         try:
-            message = self.codec.parse_contract_message(raw)
+            routed = self.contracts.parse_contract_message(raw)
         except ContractError as exc:
             self._record_contract_violation(str(exc))
             return
-        if message.cloud_device_id and message.cloud_device_id != self.config.cloud_device_id:
-            return
-        if message.logical_device_id != self.config.logical_device_id:
+        message = routed.message
+        route = routed.route
+        if topic and route.contract_topic != topic:
+            self._record_contract_violation(
+                f"contract topic {topic!r} does not match route for "
+                f"{route.logical_device_id!r}"
+            )
             return
         if _is_stale_event(message.event_time, self.config.stale_after_seconds):
             self.evidence.write(
@@ -338,17 +466,23 @@ class GatewayRuntime:
                 {"event_time": message.event_time, "type": message.type},
             )
             return
-        accepted = self.state.ingest(message)
+        accepted = self.state_registry.ingest(route.logical_device_id, message.payload)
         if not accepted:
             return
         with self._status_lock:
             self._status["last_contract_at"] = _utc_now()
         self.evidence.write("CONTRACT_MESSAGE", message.payload)
-        if message.type == "state" and self.control_owner == "presence_policy":
+        if (
+            message.type == "state"
+            and self.control_owner == "presence_policy"
+            and route.logical_device_id == self.config.logical_device_id
+            and route.schema_version == LIGHTING_SCHEMA_VERSION
+        ):
             sensors = message.payload["sensors"]
             light = message.payload["actuators"]["light"]["reported"]
             self._enqueue_observation(
                 {
+                    "logical_device_id": route.logical_device_id,
                     "presence": sensors["motion_detected"],
                     "power": light["power"],
                     "source": "DEVICE_CONTRACT_STATE",
@@ -358,11 +492,19 @@ class GatewayRuntime:
             )
         self._write_status()
 
-    def _matches_property(self, report: PropertyReport) -> bool:
-        return (
+    def _property_route(self, report: PropertyReport) -> DeviceRoute | None:
+        matcher = getattr(self.config, "match_property_route", None)
+        if callable(matcher):
+            return matcher(report.cloud_device_id, report.service_id)
+        if (
             (not report.cloud_device_id or report.cloud_device_id == self.config.cloud_device_id)
             and report.service_id == self.config.service_id
-        )
+        ):
+            return self.contracts.require_route(self.config.logical_device_id)
+        return None
+
+    def _matches_property(self, report: PropertyReport) -> bool:
+        return self._property_route(report) is not None
 
     def _enqueue_observation(self, observation: dict[str, Any]) -> None:
         try:
@@ -465,7 +607,11 @@ class GatewayRuntime:
         # The Gateway cannot treat cached sensor data as current fact while its
         # application-side MQTT connection is explicitly down.  Reconnection
         # clears OFFLINE; normal age-based ONLINE/STALE calculation then resumes.
-        self.state.set_offline(not connected)
+        if hasattr(self, "state_registry"):
+            for logical_device_id in self.state_registry.known_devices():
+                self.state_registry.set_offline(logical_device_id, not connected)
+        else:
+            self.state.set_offline(not connected)
         with self._status_lock:
             was_connected = bool(self._status["mqtt_connected"])
             self._status["mqtt_connected"] = connected
@@ -525,3 +671,22 @@ def _is_stale_event(event_time: str, maximum_age_seconds: float) -> bool:
         return True
     age = (datetime.now(timezone.utc) - observed).total_seconds()
     return age > maximum_age_seconds or age < -maximum_age_seconds
+
+
+def _routes_for_config(config: GatewayConfig) -> tuple[DeviceRoute, ...]:
+    routes = tuple(getattr(config, "routes", ()))
+    if routes:
+        return routes
+    return (
+        DeviceRoute(
+            logical_device_id=str(config.logical_device_id),
+            cloud_device_id=str(config.cloud_device_id),
+            product_id=str(getattr(config, "product_id", "legacy-product")),
+            service_id=str(getattr(config, "service_id", "smarthome")),
+            schema_version=LIGHTING_SCHEMA_VERSION,
+            property_topic=str(getattr(config, "property_topic", "sensor_data")),
+            contract_topic=str(getattr(config, "contract_topic", "device_contract")),
+            command_enabled=True,
+            primary=True,
+        ),
+    )

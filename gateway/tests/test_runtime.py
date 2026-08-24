@@ -12,6 +12,7 @@ from typing import Any
 from unittest.mock import patch
 
 from iot_gateway.command import make_command
+from iot_gateway.config import DeviceRoute
 from iot_gateway.contract import ContractMessage, PropertyReport
 from iot_gateway.runtime import EvidenceWriter, GatewayRuntime, GatewayShutdownError
 
@@ -64,6 +65,27 @@ class _ModeResultExecutor(_FakeExecutor):
             "request_id": command["request_id"],
             "status": status,
             "error": {"code": "RESULT_TIMEOUT", "message": f"{mode} unconfirmed"},
+        }
+
+
+class _PerDeviceModeResultExecutor(_FakeExecutor):
+    def __init__(self, **device_statuses: str) -> None:
+        super().__init__()
+        self.device_statuses = device_statuses
+
+    def execute(self, command: dict[str, Any]) -> dict[str, Any]:
+        self.commands.append(command)
+        status = self.device_statuses.get(str(command.get("device_id", "")), "SUCCESS")
+        if status == "SUCCESS":
+            return {
+                "request_id": command["request_id"],
+                "status": "SUCCESS",
+                "result": {"reported": {"control_mode": command["args"]["mode"]}},
+            }
+        return {
+            "request_id": command["request_id"],
+            "status": status,
+            "error": {"code": "RESULT_TIMEOUT", "message": "AUTO unconfirmed"},
         }
 
 
@@ -444,6 +466,84 @@ class GatewayRuntimeFileTests(unittest.TestCase):
             self.assertEqual(executor.commands[0]["command"], "set_control_mode")
             self.assertEqual(executor.commands[0]["args"], {"mode": "AUTO"})
 
+    def test_agent_shutdown_restores_every_command_enabled_lighting_route(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            routes = _two_lighting_routes()
+            config = SimpleNamespace(
+                logical_device_id=routes[0].logical_device_id,
+                cloud_device_id=routes[0].cloud_device_id,
+                service_id=routes[0].service_id,
+                stale_after_seconds=15,
+                control_owner="agent",
+                routes=routes,
+                require_device=lambda: None,
+            )
+            executor = _FakeExecutor()
+            with patch("iot_gateway.runtime.ApplicationSubscriber", _PassiveSubscriber):
+                runtime = GatewayRuntime(
+                    config,  # type: ignore[arg-type]
+                    SimpleNamespace(),  # type: ignore[arg-type]
+                    executor,  # type: ignore[arg-type]
+                    Path(temporary),
+                )
+                runtime.start()
+                runtime.stop(restore_auto=False)
+
+            self.assertEqual(
+                [(item["device_id"], item["args"]) for item in executor.commands],
+                [
+                    (routes[0].logical_device_id, {"mode": "AUTO"}),
+                    (routes[1].logical_device_id, {"mode": "AUTO"}),
+                ],
+            )
+            status = json.loads(
+                (Path(temporary) / "status.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(
+                set(status["restore_results_by_device"]),
+                {routes[0].logical_device_id, routes[1].logical_device_id},
+            )
+            self.assertEqual(status["restore_result"]["status"], "SUCCESS")
+
+    def test_agent_shutdown_fails_if_any_lighting_route_auto_is_unconfirmed(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            routes = _two_lighting_routes()
+            config = SimpleNamespace(
+                logical_device_id=routes[0].logical_device_id,
+                cloud_device_id=routes[0].cloud_device_id,
+                service_id=routes[0].service_id,
+                stale_after_seconds=15,
+                control_owner="agent",
+                routes=routes,
+                require_device=lambda: None,
+            )
+            executor = _PerDeviceModeResultExecutor(**{routes[1].logical_device_id: "UNKNOWN"})
+            with patch("iot_gateway.runtime.ApplicationSubscriber", _PassiveSubscriber):
+                runtime = GatewayRuntime(
+                    config,  # type: ignore[arg-type]
+                    SimpleNamespace(),  # type: ignore[arg-type]
+                    executor,  # type: ignore[arg-type]
+                    Path(temporary),
+                )
+                runtime.start()
+                with self.assertRaisesRegex(
+                    GatewayShutdownError,
+                    routes[1].logical_device_id,
+                ):
+                    runtime.stop(restore_auto=False)
+
+            status = json.loads(
+                (Path(temporary) / "status.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(
+                status["restore_results_by_device"][routes[0].logical_device_id]["status"],
+                "SUCCESS",
+            )
+            self.assertEqual(
+                status["restore_results_by_device"][routes[1].logical_device_id]["status"],
+                "UNKNOWN",
+            )
+
     def test_agent_inputs_do_not_enter_presence_policy_queue(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             config = SimpleNamespace(
@@ -551,4 +651,30 @@ def _runtime_config(control_owner: str = "presence_policy") -> SimpleNamespace:
         stale_after_seconds=15,
         control_owner=control_owner,
         require_device=lambda: None,
+    )
+
+
+def _two_lighting_routes() -> tuple[DeviceRoute, DeviceRoute]:
+    return (
+        DeviceRoute(
+            logical_device_id="light_primary",
+            cloud_device_id="cloud-primary",
+            product_id="product",
+            service_id="lighting-primary",
+            schema_version="0.1-rc1",
+            property_topic="properties-primary",
+            contract_topic="contract-primary",
+            command_enabled=True,
+            primary=True,
+        ),
+        DeviceRoute(
+            logical_device_id="light_secondary",
+            cloud_device_id="cloud-secondary",
+            product_id="product",
+            service_id="lighting-secondary",
+            schema_version="0.1-rc1",
+            property_topic="properties-secondary",
+            contract_topic="contract-secondary",
+            command_enabled=True,
+        ),
     )

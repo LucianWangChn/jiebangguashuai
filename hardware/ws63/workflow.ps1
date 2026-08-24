@@ -4,6 +4,8 @@ param(
     [string]$Environment = (Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) ".local\ws63\environment.json"),
     [string]$RuntimeConfig = (Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) ".local\ws63\runtime.json"),
     [string]$DeviceConfig = (Join-Path $PSScriptRoot "config\device.json"),
+    [ValidateSet("ROOM_NODE", "ENV_NODE")]
+    [string]$Profile = "ROOM_NODE",
     [string]$WorkspaceRoot,
     [string]$WifiProfile,
     [string]$IoTdaDeviceFile = $env:WS63_IOTDA_DEVICE_FILE,
@@ -14,6 +16,7 @@ param(
     [switch]$StopOnSuccess,
     [switch]$RunCloudCommands,
     [switch]$PromptReset,
+    [switch]$Clean,
     [switch]$NoPopup
 )
 
@@ -31,6 +34,10 @@ $watcher = Join-Path $internal "watch.ps1"
 $monitor = Join-Path $internal "monitor-serial.ps1"
 $runtimeImporter = Join-Path $internal "import-runtime-config.ps1"
 $cloudVerifier = Join-Path $internal "verify-iotda.ps1"
+
+if ($Profile -eq "ENV_NODE" -and $Action -in @("Preflight", "Flash", "BuildFlash", "Monitor", "VerifyCloud")) {
+    throw "ENV_NODE is still UNBOUND. Hardware, serial and cloud actions require a profile-specific Device Manifest and fresh R3/R4 authorization."
+}
 
 if ($Action -eq "Init") {
     $initParams = @{ OutputPath = $Environment; Force = $true }
@@ -79,8 +86,8 @@ if ($Action -eq "VerifyCloud") {
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 if ($Action -eq "Doctor") { exit 0 }
 
-$envConfig = Get-Content -LiteralPath $Environment -Raw | ConvertFrom-Json
-$device = Get-Content -LiteralPath $DeviceConfig -Raw | ConvertFrom-Json
+$envConfig = Get-Content -LiteralPath $Environment -Raw -Encoding UTF8 | ConvertFrom-Json
+$device = Get-Content -LiteralPath $DeviceConfig -Raw -Encoding UTF8 | ConvertFrom-Json
 $sdkRoot = [string]$envConfig.sdk_root
 $firmware = Join-Path $sdkRoot ([string]$device.firmware.relative_to_sdk)
 $flashParams = @{
@@ -92,7 +99,7 @@ if ($Port) { $flashParams.Port = $Port }
 if ($NoPopup) { $flashParams.NoPopup = $true }
 
 if ($Action -in @("Prepare", "Build", "BuildFlash")) {
-    & $overlay -SdkRoot $sdkRoot -RuntimeConfig $RuntimeConfig -SelectProfile
+    & $overlay -SdkRoot $sdkRoot -RuntimeConfig $RuntimeConfig -Profile $Profile -SelectProfile
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     if ($Action -eq "Prepare") { exit 0 }
 }
@@ -107,7 +114,9 @@ if ($Action -in @("Build", "BuildFlash")) {
         ToolEnv = [string]$envConfig.tool_env
         Firmware = $firmware
         DeviceConfig = $DeviceConfig
+        Profile = $Profile
         BuildOnly = $true
+        Clean = $Clean
     }
     & $builder @buildParams
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

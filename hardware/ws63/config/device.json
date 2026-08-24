@@ -44,6 +44,47 @@
       "smart_home\\.c\\.obj"
     ]
   },
+  "build_profiles": {
+    "ROOM_NODE": {
+      "map_relative_to_sdk": "output\\ws63\\acore\\ws63-liteos-app\\ws63-liteos-app.map",
+      "required_patterns": [
+        "smart_room\\.c\\.obj",
+        "device_runtime\\.c\\.obj",
+        "env_wire_codec\\.c\\.obj",
+        "sle_gateway_server\\.c\\.obj",
+        "iotda_mqtt\\.c\\.obj",
+        "MQTTClient\\.c\\.obj",
+        "Socket\\.c\\.obj"
+      ],
+      "forbidden_patterns": [
+        "env_node\\.c\\.obj",
+        "aht20\\.c\\.obj",
+        "sle_env_client\\.c\\.obj",
+        "room_bridge\\.c\\.obj",
+        "sle_bridge\\.c\\.obj",
+        "yocc_sensor_demo\\.c\\.obj",
+        "smart_home\\.c\\.obj"
+      ]
+    },
+    "ENV_NODE": {
+      "map_relative_to_sdk": "output\\ws63\\acore\\ws63-liteos-app\\ws63-liteos-app.map",
+      "required_patterns": [
+        "env_node\\.c\\.obj",
+        "aht20\\.c\\.obj",
+        "env_wire_codec\\.c\\.obj",
+        "sle_env_client\\.c\\.obj"
+      ],
+      "forbidden_patterns": [
+        "smart_room\\.c\\.obj",
+        "device_runtime\\.c\\.obj",
+        "sle_gateway_server\\.c\\.obj",
+        "iotda_mqtt\\.c\\.obj",
+        "MQTTClient\\.c\\.obj",
+        "room_bridge\\.c\\.obj",
+        "sle_bridge\\.c\\.obj"
+      ]
+    }
+  },
   "provenance": {
     "source_type": "user_report_local_pnp_scan_course_guide_build_flash_and_hil",
     "reported_at": "2026-08-21",

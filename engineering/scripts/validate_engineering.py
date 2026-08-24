@@ -113,7 +113,15 @@ def _example_fixture_binding_errors(
     supported_paths = {
         path
         for path in fixture_paths
-        if path.endswith((".task.yaml", ".manifest.yaml", ".result.yaml"))
+        if path.endswith(
+            (
+                ".task.yaml",
+                ".manifest.yaml",
+                ".result.yaml",
+                ".cloud-change-plan.json",
+                ".device-deployment-preflight.json",
+            )
+        )
     }
     unsupported_paths = sorted(set(fixture_paths) - supported_paths)
     if unsupported_paths:
@@ -157,6 +165,299 @@ def _example_fixture_binding_errors(
             f"{label}: active_task.task_id {task_id!r} does not match "
             f"{task_path} task_id {task_ids_by_path[task_path]!r}"
         )
+    return errors
+
+
+def _canonical_artifact_id(document: dict[str, Any], id_field: str) -> str:
+    payload = copy.deepcopy(document)
+    payload.pop(id_field, None)
+    canonical = json.dumps(
+        payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    ).encode("utf-8")
+    return f"sha256:{hashlib.sha256(canonical).hexdigest()}"
+
+
+def _gate_input_ref_errors(document: dict[str, Any], label: str) -> list[str]:
+    errors: list[str] = []
+    inputs = document.get("inputs", {})
+    if not isinstance(inputs, dict):
+        return errors
+    repository_root = REPO_ROOT.resolve()
+    for input_name, input_ref in inputs.items():
+        if not isinstance(input_ref, dict):
+            continue
+        if input_ref.get("status") != "PRESENT":
+            if input_ref.get("sha256") is not None:
+                errors.append(
+                    f"{label}:inputs.{input_name}: non-PRESENT input must have sha256 null"
+                )
+            continue
+        input_label = f"{label}:inputs.{input_name}"
+        source = input_ref.get("path")
+        if not isinstance(source, str) or not source:
+            errors.append(f"{input_label}: PRESENT input requires a repository-relative path")
+            continue
+        path_invalid = False
+        if "\\" in source:
+            errors.append(f"{input_label}: path must use POSIX separators")
+            path_invalid = True
+        if ABSOLUTE_PATH_RE.search(source) or source.startswith("//") or ":" in source:
+            errors.append(f"{input_label}: absolute or URI-like paths are forbidden")
+            path_invalid = True
+        raw_parts = source.split("/")
+        if any(part in {"", ".", ".."} for part in raw_parts):
+            errors.append(f"{input_label}: path must be canonical and must not contain traversal")
+            path_invalid = True
+        if ".local" in {part.casefold() for part in raw_parts}:
+            errors.append(f"{input_label}: .local inputs are forbidden in saved gate artifacts")
+            path_invalid = True
+        canonical = PurePosixPath(source).as_posix()
+        if canonical != source:
+            errors.append(f"{input_label}: path is not canonical: {source!r}")
+            path_invalid = True
+        if path_invalid:
+            continue
+        candidate = (REPO_ROOT / Path(*PurePosixPath(source).parts)).resolve()
+        try:
+            candidate.relative_to(repository_root)
+        except ValueError:
+            errors.append(f"{input_label}: path escapes the repository")
+            continue
+        if not candidate.is_file():
+            errors.append(f"{input_label}: referenced file does not exist: {source}")
+            continue
+        expected_sha256 = str(input_ref.get("sha256") or "")
+        actual_sha256 = hashlib.sha256(candidate.read_bytes()).hexdigest()
+        if expected_sha256 != actual_sha256:
+            errors.append(
+                f"{input_label}: sha256 mismatch; regenerate the artifact from current inputs"
+            )
+    return errors
+
+
+def _gate_artifact_common_errors(
+    document: dict[str, Any], label: str, id_field: str
+) -> list[str]:
+    errors = _gate_input_ref_errors(document, label)
+    blockers = document.get("blockers", [])
+    if isinstance(blockers, list):
+        codes = [
+            str(item.get("code", ""))
+            for item in blockers
+            if isinstance(item, dict)
+        ]
+        if codes != sorted(codes):
+            errors.append(f"{label}: blocker codes must be sorted")
+        if len(codes) != len(set(codes)):
+            errors.append(f"{label}: blocker codes must be unique")
+    expected_id = _canonical_artifact_id(document, id_field)
+    if document.get(id_field) != expected_id:
+        errors.append(
+            f"{label}: {id_field} must equal the canonical document SHA-256 {expected_id}"
+        )
+    return errors
+
+
+def _task_bound_gate_input_errors(
+    document: dict[str, Any],
+    label: str,
+    task: dict[str, Any],
+    task_path: str | None,
+) -> list[str]:
+    errors: list[str] = []
+    inputs = document.get("inputs", {})
+    inputs = inputs if isinstance(inputs, dict) else {}
+    task_ref = inputs.get("task", {})
+    task_ref = task_ref if isinstance(task_ref, dict) else {}
+    if task_ref.get("status") != "PRESENT" or task_ref.get("path") != task_path:
+        errors.append(f"{label}: inputs.task must bind the active task path {task_path!r}")
+
+    classification = task.get("classification", {})
+    classification = classification if isinstance(classification, dict) else {}
+    expected_manifest_path = classification.get("draft_manifest_path") or classification.get(
+        "registry_manifest_path"
+    )
+    manifest_ref = inputs.get("manifest", {})
+    manifest_ref = manifest_ref if isinstance(manifest_ref, dict) else {}
+    if manifest_ref.get("status") != "PRESENT":
+        errors.append(f"{label}: inputs.manifest must be PRESENT")
+    elif isinstance(expected_manifest_path, str) and manifest_ref.get("path") != expected_manifest_path:
+        errors.append(
+            f"{label}: inputs.manifest must bind the task target Manifest {expected_manifest_path!r}"
+        )
+    return errors
+
+
+def _cloud_change_plan_semantic_errors(
+    document: dict[str, Any],
+    path: Path,
+    task: dict[str, Any] | None,
+    task_path: str | None = None,
+) -> list[str]:
+    label = str(path.relative_to(REPO_ROOT)).replace("\\", "/")
+    errors = _gate_artifact_common_errors(document, label, "plan_id")
+    if task is None:
+        errors.append(f"{label}: cloud plan is not bound to the unique active EngineeringTask")
+        return errors
+    errors.extend(_task_bound_gate_input_errors(document, label, task, task_path))
+
+    task_id = str(task.get("task_id", ""))
+    target_device = str(task.get("target_device", ""))
+    if document.get("task_id") != task_id:
+        errors.append(f"{label}: task_id must match the active EngineeringTask {task_id!r}")
+    if document.get("target_device") != target_device:
+        errors.append(f"{label}: target_device must match the active task target {target_device!r}")
+    expected_name = f"{target_device}.cloud-change-plan.json"
+    if path.name != expected_name:
+        errors.append(f"{label}: filename must equal {expected_name!r}")
+
+    observed = document.get("observed", {})
+    selected_strategy = observed.get("selected_strategy") if isinstance(observed, dict) else None
+    task_cloud = task.get("cloud_model_plan", {})
+    task_cloud = task_cloud if isinstance(task_cloud, dict) else {}
+    expected_task_cloud_status = str(task_cloud.get("status", "UNKNOWN"))
+    expected_task_strategy = task_cloud.get("strategy")
+    if isinstance(observed, dict):
+        if observed.get("task_cloud_status") != expected_task_cloud_status:
+            errors.append(f"{label}: observed.task_cloud_status must match the active task")
+        if observed.get("task_strategy") != expected_task_strategy:
+            errors.append(f"{label}: observed.task_strategy must match the active task")
+    explicit_strategy = (
+        expected_task_strategy
+        if expected_task_cloud_status == "RESOLVED"
+        else None
+    )
+    if explicit_strategy is None:
+        if selected_strategy is not None:
+            errors.append(
+                f"{label}: unresolved task cloud representation must not be auto-selected"
+            )
+        if document.get("decision") != "NEEDS_DECISION" or document.get("status") != "BLOCKED":
+            errors.append(
+                f"{label}: unresolved task cloud representation requires NEEDS_DECISION/BLOCKED"
+            )
+    elif selected_strategy != explicit_strategy:
+        errors.append(
+            f"{label}: selected_strategy must equal the task's explicit strategy {explicit_strategy!r}"
+        )
+    if selected_strategy is None and (
+        document.get("decision") != "NEEDS_DECISION" or document.get("status") != "BLOCKED"
+    ):
+        errors.append(f"{label}: null selected_strategy requires NEEDS_DECISION/BLOCKED")
+    if document.get("decision") == "NEEDS_DECISION" and document.get("status") != "BLOCKED":
+        errors.append(f"{label}: NEEDS_DECISION cannot be READY_FOR_AUTHORIZATION")
+
+    exact_apply = document.get("exact_apply", {})
+    model_diff = document.get("model_diff", {})
+    if document.get("status") == "READY_FOR_AUTHORIZATION":
+        mode = exact_apply.get("mode") if isinstance(exact_apply, dict) else None
+        if document.get("decision") != "RESOLVED" or selected_strategy is None:
+            errors.append(f"{label}: READY cloud plan requires an explicit resolved strategy")
+        if mode == "UNKNOWN":
+            errors.append(f"{label}: READY cloud plan cannot keep exact apply mode UNKNOWN")
+        if mode == "EXACT_REPLACE":
+            affected = exact_apply.get("affected_devices", [])
+            inventory = exact_apply.get("inventory_devices", [])
+            inputs = document.get("inputs", {})
+            required_inputs = ("current_snapshot", "desired_model", "affected_inventory")
+            if any(inputs.get(name, {}).get("status") != "PRESENT" for name in required_inputs):
+                errors.append(f"{label}: READY EXACT_REPLACE requires all sanitized plan inputs")
+            if not affected or affected != inventory:
+                errors.append(
+                    f"{label}: READY EXACT_REPLACE requires affected_devices to equal full inventory"
+                )
+            if exact_apply.get("compatibility_status") != "VERIFIED" or not exact_apply.get("evidence"):
+                errors.append(
+                    f"{label}: READY EXACT_REPLACE requires VERIFIED compatibility evidence"
+                )
+            if not isinstance(model_diff, dict) or model_diff.get("status") != "COMPUTED":
+                errors.append(f"{label}: READY EXACT_REPLACE requires a computed model diff")
+    return errors
+
+
+def _device_preflight_semantic_errors(
+    document: dict[str, Any],
+    path: Path,
+    task: dict[str, Any] | None,
+    task_path: str | None = None,
+) -> list[str]:
+    label = str(path.relative_to(REPO_ROOT)).replace("\\", "/")
+    errors = _gate_artifact_common_errors(document, label, "preflight_id")
+    if task is None:
+        errors.append(f"{label}: preflight is not bound to the unique active EngineeringTask")
+        return errors
+    errors.extend(_task_bound_gate_input_errors(document, label, task, task_path))
+
+    task_id = str(task.get("task_id", ""))
+    target_device = str(task.get("target_device", ""))
+    if document.get("task_id") != task_id:
+        errors.append(f"{label}: task_id must match the active EngineeringTask {task_id!r}")
+    target = document.get("target", {})
+    target = target if isinstance(target, dict) else {}
+    logical_device = target.get("logical_device_id", {})
+    logical_device = logical_device if isinstance(logical_device, dict) else {}
+    if logical_device.get("value") != target_device:
+        errors.append(
+            f"{label}: target.logical_device_id.value must match the active task target {target_device!r}"
+        )
+    expected_name = f"{target_device}.device-deployment-preflight.json"
+    if path.name != expected_name:
+        errors.append(f"{label}: filename must equal {expected_name!r}")
+
+    if document.get("status") == "READY_FOR_AUTHORIZATION":
+        inputs = document.get("inputs", {})
+        inputs = inputs if isinstance(inputs, dict) else {}
+        for field in (
+            "logical_device_id",
+            "asset_id",
+            "board_family",
+            "board_model",
+            "hardware_revision",
+        ):
+            fact_value = target.get(field, {})
+            if not isinstance(fact_value, dict) or fact_value.get("status") != "VERIFIED" or fact_value.get("value") is None:
+                errors.append(f"{label}: READY preflight requires VERIFIED target.{field}")
+        if target.get("binding_status") != "BOUND":
+            errors.append(f"{label}: READY preflight requires target binding_status BOUND")
+        firmware = document.get("firmware", {})
+        firmware = firmware if isinstance(firmware, dict) else {}
+        profile = firmware.get("profile", {})
+        if (
+            not isinstance(profile, dict)
+            or profile.get("status") != "VERIFIED"
+            or profile.get("value") is None
+        ):
+            errors.append(f"{label}: READY preflight requires a VERIFIED firmware profile")
+        if (
+            firmware.get("build_status") != "VERIFIED_BUILD_E1"
+            or firmware.get("map_valid") is not True
+            or not firmware.get("sha256")
+        ):
+            errors.append(
+                f"{label}: READY preflight requires a map-validated E1 build and firmware SHA-256"
+            )
+        if inputs.get("build_result", {}).get("status") != "PRESENT":
+            errors.append(f"{label}: READY preflight requires a PRESENT structured build result")
+        physical = document.get("physical_binding", {})
+        physical = physical if isinstance(physical, dict) else {}
+        if physical.get("unresolved_components"):
+            errors.append(f"{label}: READY preflight cannot contain unresolved hardware components")
+        for field in ("serial_port", "pnp_id_regex"):
+            fact_value = physical.get(field, {})
+            if not isinstance(fact_value, dict) or fact_value.get("value") is None:
+                errors.append(f"{label}: READY preflight requires target-specific {field}")
+        if inputs.get("device_config", {}).get("status") != "PRESENT":
+            errors.append(f"{label}: READY preflight requires a PRESENT target device config")
+        peer = document.get("peer_binding", {})
+        peer = peer if isinstance(peer, dict) else {}
+        if peer.get("required") and (
+            not peer.get("logical_device_id")
+            or peer.get("status") != "VERIFIED"
+            or peer.get("binding_status") != "BOUND"
+        ):
+            errors.append(f"{label}: READY SLE preflight requires a VERIFIED BOUND peer")
+        if peer.get("required") and inputs.get("peer_manifest", {}).get("status") != "PRESENT":
+            errors.append(f"{label}: READY SLE preflight requires a PRESENT peer Manifest")
     return errors
 
 
@@ -881,7 +1182,12 @@ def _example_fixture_binding_self_test() -> list[str]:
     }
     if _example_fixture_binding_errors(
         active_project,
-        [active_path, "engineering/examples/synthetic_current_device.manifest.yaml"],
+        [
+            active_path,
+            "engineering/examples/synthetic_current_device.manifest.yaml",
+            "engineering/examples/synthetic_current_device.cloud-change-plan.json",
+            "engineering/examples/synthetic_current_device.device-deployment-preflight.json",
+        ],
         {active_path: "synthetic-current-task"},
         "active-control",
     ):
@@ -905,6 +1211,78 @@ def _git_head() -> str:
         text=True,
     )
     return completed.stdout.strip() if completed.returncode == 0 else ""
+
+
+def _git_expanded_dirty_paths() -> tuple[set[str], str | None]:
+    completed = subprocess.run(
+        [
+            "git",
+            "-c",
+            "core.quotepath=false",
+            "status",
+            "--porcelain=v1",
+            "-z",
+            "-uall",
+        ],
+        cwd=REPO_ROOT,
+        check=False,
+        capture_output=True,
+    )
+    if completed.returncode != 0:
+        stderr = completed.stderr.decode("utf-8", errors="replace").strip()
+        return set(), f"expanded git status failed with exit {completed.returncode}: {stderr}"
+
+    fields = completed.stdout.decode("utf-8", errors="surrogateescape").split("\0")
+    paths: set[str] = set()
+    index = 0
+    while index < len(fields):
+        record = fields[index]
+        index += 1
+        if not record:
+            continue
+        if len(record) < 4 or record[2] != " ":
+            return set(), f"malformed porcelain -z record: {record!r}"
+        status = record[:2]
+        path = record[3:].replace("\\", "/")
+        if not path:
+            return set(), f"empty path in porcelain -z record: {record!r}"
+        paths.add(path)
+        if "R" in status or "C" in status:
+            if index >= len(fields) or not fields[index]:
+                return set(), f"rename/copy record is missing its source path: {record!r}"
+            index += 1
+    return paths, None
+
+
+def _files_changed_inventory_errors(
+    declared_paths: list[str], actual_paths: set[str], label: str
+) -> list[str]:
+    declared = set(declared_paths)
+    missing = sorted(actual_paths - declared)
+    extra = sorted(declared - actual_paths)
+    if not missing and not extra and len(declared_paths) == len(declared):
+        return []
+    return [
+        f"{label}: files_changed must equal expanded current Git-visible paths "
+        f"(declared={len(declared)} actual={len(actual_paths)} "
+        f"missing={missing} extra={extra})"
+    ]
+
+
+def _result_files_changed_inventory_self_test() -> list[str]:
+    errors: list[str] = []
+    actual = {"tracked.txt", "nested/one.txt", "nested/two.txt"}
+    if _files_changed_inventory_errors(sorted(actual), actual, "positive-control"):
+        errors.append("EngineeringResult files_changed inventory self-test rejected exact equality")
+    if not _files_changed_inventory_errors(
+        ["tracked.txt", "nested/one.txt"], actual, "missing-control"
+    ):
+        errors.append("EngineeringResult files_changed inventory self-test accepted a missing path")
+    if not _files_changed_inventory_errors(
+        sorted(actual | {"stale.txt"}), actual, "extra-control"
+    ):
+        errors.append("EngineeringResult files_changed inventory self-test accepted an extra path")
+    return errors
 
 
 def _memory_source_path_errors(source: str, label: str) -> tuple[list[str], Path | None]:
@@ -1280,6 +1658,14 @@ def _custom_checks() -> tuple[list[str], list[str]]:
             checked.append(relative)
         return True
 
+    for required_path in (
+        SCHEMA_ROOT / "cloud-change-plan.schema.json",
+        SCHEMA_ROOT / "device-deployment-preflight.schema.json",
+        ENGINEERING_ROOT / "scripts" / "plan_cloud_change.py",
+        ENGINEERING_ROOT / "scripts" / "prepare_device_preflight.py",
+    ):
+        record(required_path)
+
     example_root = ENGINEERING_ROOT / "examples"
     all_example_paths = sorted(path for path in example_root.rglob("*") if path.is_file())
     task_fixture_paths = [path for path in all_example_paths if path.name.endswith(".task.yaml")]
@@ -1287,18 +1673,41 @@ def _custom_checks() -> tuple[list[str], list[str]]:
         path for path in all_example_paths if path.name.endswith(".manifest.yaml")
     ]
     result_fixture_paths = [path for path in all_example_paths if path.name.endswith(".result.yaml")]
+    cloud_plan_fixture_paths = [
+        path for path in all_example_paths if path.name.endswith(".cloud-change-plan.json")
+    ]
+    preflight_fixture_paths = [
+        path
+        for path in all_example_paths
+        if path.name.endswith(".device-deployment-preflight.json")
+    ]
     all_example_relative = [str(path.relative_to(REPO_ROOT)).replace("\\", "/") for path in all_example_paths]
-    task_ids_by_path = {
-        str(path.relative_to(REPO_ROOT)).replace("\\", "/"): str(_load(path).get("task_id", ""))
+    task_documents_by_path = {
+        str(path.relative_to(REPO_ROOT)).replace("\\", "/"): _load(path)
         for path in task_fixture_paths
     }
+    task_ids_by_path = {
+        path: str(document.get("task_id", ""))
+        for path, document in task_documents_by_path.items()
+    }
     project_path = REPO_ROOT / "book" / "project.json"
+    active_task_document: dict[str, Any] | None = None
+    active_task_fixture_path: str | None = None
     if record(project_path):
+        project_document = _load(project_path)
         errors.extend(
             _example_fixture_binding_errors(
-                _load(project_path), all_example_relative, task_ids_by_path, "book/project.json"
+                project_document, all_example_relative, task_ids_by_path, "book/project.json"
             )
         )
+        active_task = project_document.get("active_task")
+        if isinstance(active_task, dict):
+            active_task_path = active_task.get("task_path")
+            if isinstance(active_task_path, str):
+                candidate = task_documents_by_path.get(active_task_path)
+                if isinstance(candidate, dict):
+                    active_task_document = candidate
+                    active_task_fixture_path = active_task_path
 
     manifest_paths = sorted((ENGINEERING_ROOT / "registry" / "devices").glob("*.yaml"))
     manifests = {path.stem: _load(path) for path in manifest_paths}
@@ -1607,6 +2016,42 @@ def _custom_checks() -> tuple[list[str], list[str]]:
         document = _load(path)
         relative = str(path.relative_to(REPO_ROOT))
         errors.extend(_result_semantic_errors(document, relative))
+        baseline = document.get("repository_baseline", {})
+        if (
+            active_task_document is not None
+            and document.get("task_id") == active_task_document.get("task_id")
+            and isinstance(baseline, dict)
+            and baseline.get("status") == "VERIFIED"
+            and baseline.get("dirty") is False
+            and baseline.get("commit") == _git_head()
+        ):
+            actual_paths, inventory_error = _git_expanded_dirty_paths()
+            if inventory_error:
+                errors.append(f"{relative}: {inventory_error}")
+            else:
+                errors.extend(
+                    _files_changed_inventory_errors(
+                        [str(item) for item in document.get("files_changed", [])],
+                        actual_paths,
+                        relative,
+                    )
+                )
+
+    for path in cloud_plan_fixture_paths:
+        document = _load(path)
+        errors.extend(
+            _cloud_change_plan_semantic_errors(
+                document, path, active_task_document, active_task_fixture_path
+            )
+        )
+
+    for path in preflight_fixture_paths:
+        document = _load(path)
+        errors.extend(
+            _device_preflight_semantic_errors(
+                document, path, active_task_document, active_task_fixture_path
+            )
+        )
 
     memory_path = ENGINEERING_ROOT / "memory" / "records.yaml"
     if record(memory_path):
@@ -1650,6 +2095,20 @@ def _custom_checks() -> tuple[list[str], list[str]]:
         errors.append(
             "engineering/registry/interfaces.yaml: codearts_engineering_harness.engineering_memory is required"
         )
+    for required_fact in (
+        "public_runner",
+        "runner_status",
+        "supported_modes",
+        "runner_evidence_policy",
+        "runner_secret_policy",
+        "runner_result_semantics",
+        "runner_remaining_gaps",
+    ):
+        if required_fact not in harness_interface.get("facts", {}):
+            errors.append(
+                "engineering/registry/interfaces.yaml: "
+                f"codearts_engineering_harness.{required_fact} is required"
+            )
     for entry in interface_document["interfaces"]:
         for source in entry["sources"]:
             source_path = str(source).split("#", 1)[0]
@@ -1723,6 +2182,33 @@ def _custom_checks() -> tuple[list[str], list[str]]:
             if token not in agents_text:
                 errors.append(f"AGENTS.md: missing required engineering rule token {token!r}")
 
+    root_readme_path = REPO_ROOT / "README.md"
+    if record(root_readme_path):
+        root_readme_text = root_readme_path.read_text(encoding="utf-8")
+        launcher_validation_command = "codearts-env-launcher.ps1 -ValidateOnly"
+        launcher_execute_command = "codearts-env-launcher.ps1 -Execute"
+        if launcher_validation_command not in root_readme_text:
+            errors.append("README.md: CodeArts Launcher validation command is missing")
+        if launcher_execute_command not in root_readme_text:
+            errors.append("README.md: CodeArts Launcher execute command is missing")
+        elif root_readme_text.find(launcher_validation_command) > root_readme_text.find(launcher_execute_command):
+            errors.append("README.md: CodeArts Launcher validation must appear before execution")
+
+    engineering_readme_path = ENGINEERING_ROOT / "README.md"
+    if record(engineering_readme_path):
+        engineering_readme_text = engineering_readme_path.read_text(encoding="utf-8")
+        for token in (
+            "Python 3.10+",
+            "Cangjie SDK/stdx",
+            "PowerShell 7",
+            "ProjectSkillStatus.txt",
+            "CRLF",
+            "长度至少为 8",
+            "不回退 PATH",
+        ):
+            if token not in engineering_readme_text:
+                errors.append(f"engineering/README.md: missing fresh-clone readiness token {token!r}")
+
     doctor_path = ENGINEERING_ROOT / "scripts" / "project_doctor.py"
     if record(doctor_path):
         doctor_text = doctor_path.read_text(encoding="utf-8")
@@ -1732,6 +2218,19 @@ def _custom_checks() -> tuple[list[str], list[str]]:
             "engineering/memory/records.yaml",
             "engineering/schemas/engineering-memory.schema.json",
             ".codeartsdoer/skills/record-engineering-memory/SKILL.md",
+            "engineering/tools/codearts-runner.ps1",
+            "CODEARTS_CLI_PATH",
+            "credentials_present",
+            "pwsh_ready",
+            "project_skill_status",
+            "--codearts-runner",
+            "MINIMUM_PYTHON_VERSION",
+            "MINIMUM_PWSH_MAJOR",
+            "MINIMUM_CODEARTS_SECRET_LENGTH",
+            "_sanitized_child_environment",
+            "CODEARTS_CLI_PATH_INVALID",
+            "format_compatible",
+            "_exact_codearts_version",
         ):
             if token not in doctor_text:
                 errors.append(f"engineering/scripts/project_doctor.py: must require {token}")
@@ -1833,6 +2332,23 @@ def _custom_checks() -> tuple[list[str], list[str]]:
             errors.append(
                 f"{skill_path.relative_to(REPO_ROOT)}: must use book/ROADMAP.md for E0-E5 definitions"
             )
+        if skill_name == "verify-engineering-change":
+            for token in (
+                "MODE=HARNESS_AUDIT",
+                "same command",
+                "--sandbox",
+                "--auto",
+                "isolated worktree copy",
+                "AUDIT_ENVIRONMENT_LIMITATION",
+                "raw JSONL",
+                "-Encoding UTF8",
+                "Windows PowerShell 5",
+                "$LASTEXITCODE",
+            ):
+                if token not in text:
+                    errors.append(
+                        f"{skill_path.relative_to(REPO_ROOT)}: missing CodeArts audit runner token {token!r}"
+                    )
         if skill_name == "record-engineering-memory":
             for token in (
                 "engineering-memory.schema.json",
@@ -1846,6 +2362,203 @@ def _custom_checks() -> tuple[list[str], list[str]]:
                     errors.append(
                         f"{skill_path.relative_to(REPO_ROOT)}: missing memory workflow token {token!r}"
                     )
+
+    runner_paths = [
+        REPO_ROOT / "engineering" / "tools" / "codearts-runner.ps1",
+        REPO_ROOT / "engineering" / "tools" / "codearts-runner" / "internal" / "Harness.Common.ps1",
+        REPO_ROOT / "engineering" / "tools" / "codearts-runner" / "internal" / "Invoke-CodeArtsWorker.ps1",
+        REPO_ROOT / "engineering" / "tools" / "codearts-runner" / "internal" / "Test-CodeArtsAuditEvidence.ps1",
+        REPO_ROOT / "engineering" / "tools" / "codearts-runner" / "internal" / "Test-CodeArtsAuditEvidenceUnit.ps1",
+        REPO_ROOT / "engineering" / "templates" / "codearts-readonly-audit-prompt.md",
+        REPO_ROOT / "engineering" / "templates" / "codearts-readonly-allowed-bash.txt",
+        REPO_ROOT / "engineering" / "tests" / "test_codearts_runner.py",
+        REPO_ROOT / "engineering" / "tools" / "codearts-env-launcher.ps1",
+        REPO_ROOT / "engineering" / "tests" / "test_codearts_env_launcher.py",
+        REPO_ROOT / ".env.example",
+    ]
+    runner_texts: dict[Path, str] = {}
+    for runner_path in runner_paths:
+        if record(runner_path):
+            runner_texts[runner_path] = runner_path.read_text(encoding="utf-8")
+
+    public_runner = runner_texts.get(runner_paths[0], "")
+    for token in (
+        "Explicit -Execute is required",
+        "AllowIsolatedAuto",
+        "CODEARTS_CLI_PATH",
+        "CODEARTS_CLI_AK",
+        "CODEARTS_CLI_SK",
+        "READ_ONLY_AUDIT",
+        "RUN_NONCE",
+        "RunnerManifestFile",
+        "POST_RUN_DETECTION_ONLY_NOT_A_SECURITY_BOUNDARY",
+        "integrity-map.json",
+        "EVIDENCE_INPUT_ONLY_NO_AUTOMATIC_TASK_COMPLETION",
+        "'todowrite'",
+        "Join-Path $runDirectory 'ws'",
+    ):
+        if public_runner and token not in public_runner:
+            errors.append(f"engineering/tools/codearts-runner.ps1: missing portability token {token!r}")
+    if public_runner and re.search(r"(?i)\b[A-Z]:[\\/]Users[\\/]", public_runner):
+        errors.append("engineering/tools/codearts-runner.ps1: local user absolute path is forbidden")
+    if public_runner:
+        param_block_match = re.search(
+            r"(?s)\A\[CmdletBinding\(\)\]\s*param\((.*?)\)\s*\$ErrorActionPreference",
+            public_runner,
+        )
+        if not param_block_match:
+            errors.append("engineering/tools/codearts-runner.ps1: public parameter block was not recognized")
+        else:
+            param_block = param_block_match.group(1)
+            for forbidden_parameter in (
+                "$PromptFile",
+                "$AllowedBashFile",
+                "$Attachment",
+                "$Message",
+                "$Title",
+            ):
+                if forbidden_parameter in param_block:
+                    errors.append(
+                        "engineering/tools/codearts-runner.ps1: "
+                        f"caller-controlled parameter is forbidden: {forbidden_parameter}"
+                    )
+
+    common_runner = runner_texts.get(runner_paths[1], "")
+    for token in ("--porcelain=v1", "-uall", "ls-files", "--exclude-standard", "diff", "--binary"):
+        if common_runner and token not in common_runner:
+            errors.append(f"engineering/tools/codearts-runner/internal/Harness.Common.ps1: missing Git inventory token {token!r}")
+
+    worker_runner = runner_texts.get(runner_paths[2], "")
+    for token in ("'run'", "$Message", "'-f'", "export $sessionId", "CODEARTS_CLI_AK", "CODEARTS_CLI_SK"):
+        if worker_runner and token not in worker_runner:
+            errors.append(f"engineering/tools/codearts-runner/internal/Invoke-CodeArtsWorker.ps1: missing worker boundary token {token!r}")
+
+    checker_runner = runner_texts.get(runner_paths[3], "")
+    for token in (
+        "task_message_received",
+        "cli_version",
+        "workspace_binding",
+        "canonical_attachments",
+        "RunnerManifestFile",
+        "POST_RUN_DETECTION_ONLY_NOT_A_SECURITY_BOUNDARY",
+        "skills_completed",
+        "bash_allowlist",
+        "read_completion",
+        "final_sentinel",
+        "credential_value_scan",
+        "git_visible_integrity",
+        "$_ -ne 'todowrite'",
+        "'todowrite'",
+    ):
+        if checker_runner and token not in checker_runner:
+            errors.append(f"engineering/tools/codearts-runner/internal/Test-CodeArtsAuditEvidence.ps1: missing checker token {token!r}")
+
+    audit_evidence_unit_test = runner_texts.get(runner_paths[4], "")
+    for token in (
+        "extra-tool",
+        "extra-command",
+        "outside-read",
+        "wrong-skill",
+        "failed-read",
+        "truncated-read",
+        "prompt-mismatch",
+        "session-mismatch",
+        "attachment-name-mismatch",
+        "attachment-hash-mismatch",
+        "tree-drift",
+        "credential-marker",
+        "tool = 'todowrite'",
+        "optional-todowrite-absent",
+        "directory-read-1",
+        "CODEARTS_AUDIT_EVIDENCE_UNIT_TEST_PASS",
+    ):
+        if audit_evidence_unit_test and token not in audit_evidence_unit_test:
+            errors.append(f"engineering/tools/codearts-runner/internal/Test-CodeArtsAuditEvidenceUnit.ps1: missing checker unit case {token!r}")
+
+    python_runner_test = runner_texts.get(runner_paths[7], "")
+    for token in (
+        "test_skill_status_requires_crlf_and_all_six_true",
+        "test_runtime_versions_credentials_and_child_environment_fail_closed",
+        "test_invalid_explicit_cli_path_never_falls_back_to_path",
+        "test_public_runner_rejects_credential_surrounding_whitespace",
+    ):
+        if python_runner_test and token not in python_runner_test:
+            errors.append(f"engineering/tests/test_codearts_runner.py: missing Doctor regression {token!r}")
+
+    credential_launcher = runner_texts.get(runner_paths[8], "")
+    for token in (
+        "Assert-CodeArtsPathIsGitIgnored",
+        "Assert-CodeArtsCurrentUserOnlyAcl",
+        "New-CodeArtsSanitizedChildEnvironment",
+        "$psi.Environment.Clear()",
+        "ConvertTo-CodeArtsRedactedText",
+        "Clear-CodeArtsProcessEnvironment",
+        "parent_environment_inherited = $false",
+        "strict_doctor_completed",
+        "runner_completed",
+        ".Substring(0, 12)",
+    ):
+        if credential_launcher and token not in credential_launcher:
+            errors.append(
+                "engineering/tools/codearts-env-launcher.ps1: "
+                f"missing credential boundary token {token!r}"
+            )
+    if credential_launcher and re.search(r"(?i)\b[A-Z]:[\\/]Users[\\/]", credential_launcher):
+        errors.append("engineering/tools/codearts-env-launcher.ps1: local user absolute path is forbidden")
+
+    launcher_test = runner_texts.get(runner_paths[9], "")
+    for token in (
+        "test_initialize_validate_acl_and_refuse_overwrite_without_executing_cli",
+        "test_validation_rejects_acl_with_another_reader",
+        "test_unrelated_secret_sentinels_do_not_reach_a_sanitized_child",
+        "test_execute_stops_before_doctor_when_secret_is_invalid_and_writes_receipt",
+        'receipt["credentials_cleared"]',
+    ):
+        if launcher_test and token not in launcher_test:
+            errors.append(
+                "engineering/tests/test_codearts_env_launcher.py: "
+                f"missing credential boundary regression {token!r}"
+            )
+
+    environment_template = runner_texts.get(runner_paths[10], "")
+    expected_environment_template = (
+        "CODEARTS_CLI_PATH=\n"
+        "CODEARTS_CLI_AK=\n"
+        "CODEARTS_CLI_SK=\n"
+    )
+    if environment_template and environment_template.replace("\r\n", "\n") != expected_environment_template:
+        errors.append(".env.example: must contain only the three empty CodeArts launcher keys")
+
+    prompt_text = runner_texts.get(runner_paths[5], "")
+    for token in (
+        "MODE=HARNESS_AUDIT",
+        "inspect-aiot-project",
+        "verify-engineering-change",
+        "metadata.truncated=true",
+        "READ_ONLY_AUDIT_NO_GIT_VISIBLE_CHANGE",
+        "codearts-env-launcher.ps1",
+        ".env.example",
+        "`todowrite`",
+    ):
+        if prompt_text and token not in prompt_text:
+            errors.append(f"engineering/templates/codearts-readonly-audit-prompt.md: missing audit token {token!r}")
+    if prompt_text and re.search(r"(?i)(?:env_node|AHT20|fan\.control|COM\d+|cloud_device_id)", prompt_text):
+        errors.append("engineering/templates/codearts-readonly-audit-prompt.md: task-specific device facts are forbidden")
+
+    allowed_bash_text = runner_texts.get(runner_paths[6], "")
+    if allowed_bash_text:
+        allowed_lines = [
+            line
+            for line in allowed_bash_text.splitlines()
+            if line.strip() and not line.lstrip().startswith("#")
+        ]
+        if not allowed_lines or len(allowed_lines) != len(set(allowed_lines)):
+            errors.append("engineering/templates/codearts-readonly-allowed-bash.txt: commands must be non-empty and unique")
+        if any("\\n" in line for line in allowed_lines):
+            errors.append("engineering/templates/codearts-readonly-allowed-bash.txt: literal \\n is forbidden")
+        forbidden_command = re.compile(r"(?i)(?:curl|web|cloud|iotda|COM\d+|flash|burn|reset|checkout|push|commit)")
+        if any(forbidden_command.search(line) for line in allowed_lines):
+            errors.append("engineering/templates/codearts-readonly-allowed-bash.txt: external or mutating command is forbidden")
 
     project_path = REPO_ROOT / "book" / "project.json"
     device_config_path = REPO_ROOT / "hardware" / "ws63" / "config" / "device.json"
@@ -1931,6 +2644,16 @@ def main() -> int:
         (path, "engineering-result.schema.json")
         for path in sorted((ENGINEERING_ROOT / "examples").rglob("*.result.yaml"))
     )
+    targets.extend(
+        (path, "cloud-change-plan.schema.json")
+        for path in sorted((ENGINEERING_ROOT / "examples").rglob("*.cloud-change-plan.json"))
+    )
+    targets.extend(
+        (path, "device-deployment-preflight.schema.json")
+        for path in sorted(
+            (ENGINEERING_ROOT / "examples").rglob("*.device-deployment-preflight.json")
+        )
+    )
 
     errors: list[str] = []
     checked: list[str] = []
@@ -1953,6 +2676,8 @@ def main() -> int:
     errors.extend(_example_fixture_binding_self_test())
     checked.append("engineering/schemas/engineering-memory.schema.json#semantic-negative-self-test")
     errors.extend(_memory_semantic_self_test())
+    checked.append("engineering/schemas/engineering-result.schema.json#files-changed-inventory-self-test")
+    errors.extend(_result_files_changed_inventory_self_test())
 
     result = {"ok": not errors, "checked": checked, "errors": errors}
     if args.json:

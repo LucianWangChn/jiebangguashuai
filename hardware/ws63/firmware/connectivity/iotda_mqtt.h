@@ -22,5 +22,6 @@ int iotda_mqtt_enqueue_state(const char *contract_json, const char *boot_id, uin
 int iotda_mqtt_enqueue_event(const char *contract_json, const char *boot_id, uint64_t seq);
 int iotda_mqtt_enqueue_result(const char *contract_json, const char *boot_id,
     const iotda_incoming_command_t *incoming, const device_command_result_t *result);
+int iotda_mqtt_enqueue_bridged_state(const char *contract_json, const char *boot_id, uint64_t seq);
 
 #endif

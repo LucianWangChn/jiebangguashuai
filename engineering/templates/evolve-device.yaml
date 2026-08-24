@@ -59,7 +59,12 @@ repository_baseline:
 source_consistency: []
 constraints:
   - 这是通用模板，不是具体演化草案；只有当前用户提交目标且 book/project.json.active_task 已绑定后才能实例化到 engineering/examples
-  - 先读取目标 Device Manifest 并生成 before/after capability diff
+  - 只有 engineering/registry/devices 中的活动 Manifest 才能分类为 EVOLVE_DEVICE；草案、候选 provider 和 Capability 行不能代替活动记录
+  - 先读取目标 Device Manifest 并生成 before/after capability diff；bridge owner 或命令转发节点不能自动作为被桥接能力的 provider
+  - 新增执行器或给只读/冻结 profile 增加首个命令时必须版本化语义契约与 Schema，不得把硬件或 transport 细节写入应用契约
+  - 变更实体状态的命令必须同时规划关联设备结果和一致的新鲜状态回读；HTTP、云、bridge ACK 或写确认均不足以证明成功
+  - 模糊自治必须声明可检查的阈值、迟滞、目标选择和授权策略；策略缺失或输入 STALE/OFFLINE 时必须失败关闭
+  - 未观测的资产、执行器、电气参数、接线、引脚、极性、反馈、安全状态和云端身份/模型策略保持 null UNKNOWN
   - 未经审批不得执行云端写操作或烧录
 known_facts: []
 missing_information: []

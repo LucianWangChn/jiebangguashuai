@@ -5,7 +5,7 @@ $script = Join-Path $moduleRoot "internal\flash.ps1"
 $tempRoot = Join-Path ([IO.Path]::GetTempPath()) ("ws63-pnp-test-" + [Guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $tempRoot | Out-Null
 try {
-    $scriptText = Get-Content -LiteralPath $script -Raw
+    $scriptText = Get-Content -LiteralPath $script -Raw -Encoding UTF8
     $scriptText = $scriptText.Replace(
         '@(Get-CimInstance Win32_SerialPort -ErrorAction SilentlyContinue | Where-Object DeviceID -eq $TargetPort)',
         '@()'
@@ -42,7 +42,7 @@ try {
     & $testScript -DeviceConfig $configPath -EvidenceRoot $evidence -PreflightOnly -NoPopup
     if ($LASTEXITCODE -ne 0) { throw "Expected exit code 0, got $LASTEXITCODE" }
     $resultFile = Get-ChildItem -LiteralPath $evidence -Recurse -Filter result.json | Select-Object -First 1
-    $result = Get-Content -LiteralPath $resultFile.FullName -Raw | ConvertFrom-Json
+    $result = Get-Content -LiteralPath $resultFile.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
     if ($result.result -ne "PREFLIGHT_OK") { throw "Expected PREFLIGHT_OK, got $($result.result)" }
     Write-Host "PNP_FALLBACK_TEST PASS"
 } finally {

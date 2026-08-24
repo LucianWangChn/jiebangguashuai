@@ -38,7 +38,7 @@ $resolvedConfig = Resolve-Path -LiteralPath $ConfigPath -ErrorAction SilentlyCon
 if (-not $resolvedConfig -or -not (Test-Path -LiteralPath $resolvedConfig.ProviderPath -PathType Leaf)) {
     throw "Runtime config not found: $ConfigPath. Create it from hardware/ws63/config/runtime.example.json."
 }
-$config = Get-Content -LiteralPath $resolvedConfig.ProviderPath -Raw | ConvertFrom-Json
+$config = Get-Content -LiteralPath $resolvedConfig.ProviderPath -Raw -Encoding UTF8 | ConvertFrom-Json
 $schemaVersion = Get-RequiredString $config "schema_version" "runtime"
 if ($schemaVersion -ne "1.0") { throw "Unsupported runtime schema_version: $schemaVersion" }
 $device = Get-RequiredProperty $config "device" "runtime"

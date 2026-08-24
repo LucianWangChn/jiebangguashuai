@@ -10,7 +10,8 @@
 //        - AUTO 模式下不得 set_light（必须已确认 REMOTE，双重校验）。
 //
 // 三种场景图（契约第 18 节）：
-//   A 明确指令：get_state → ensure_remote → set_light → verify
+//   A 明确灯控：get_state → ensure_remote → set_light → verify
+//   A2 明确模式：get_state → set_control_mode → verify_control_mode
 //   B 模糊需求：get_state(新鲜) → decide_brightness → ensure_remote → set_light → verify
 //   C 事件驱动：check_authorization → get_state(新鲜) → decide_motion → ensure_remote → set_light → verify
 // 决策步骤输出 ctx.target；无目标时后续步骤自动跳过（图结构对三条路径统一）。
@@ -19,12 +20,82 @@ package agent.planner
 
 import agent.contract.*
 import agent.failure.*
+import agent.internal.*
 import agent.memory.*
 import agent.tool.*
 import std.collection.*
 import std.random.*
 import std.sync.*
 import std.time.*
+
+/// Product Agent 与 TaskPlanner 共用的显式动作白名单。
+///
+/// 只有这里能够精确解析的文本才能进入有副作用的任务图；否定句、疑问句和
+/// 未注册措辞一律返回 None，调用方必须 fail closed，绝不能猜测为 ON。
+public enum ExplicitDeviceAction {
+    | Light(Power)
+    | ControlModeAction(ControlMode)
+}
+
+public class ExplicitCommandParser {
+    public static func parse(text: String): Option<ExplicitDeviceAction> {
+        let normalized = text.trimAscii()
+        if (hasNegation(normalized) || isQuestion(normalized)) {
+            return None
+        }
+        if (equalsAny(normalized, [
+            "开灯", "打开灯", "把灯打开", "开启灯", "把灯开启", "点亮灯",
+            "请开灯", "请打开灯", "请把灯打开", "open-light"
+        ])) {
+            return Some(ExplicitDeviceAction.Light(Power.ON))
+        }
+        if (equalsAny(normalized, [
+            "关灯", "关掉灯", "把灯关掉", "关闭灯", "把灯关闭",
+            "请关灯", "请关掉灯", "请把灯关掉", "close-light"
+        ])) {
+            return Some(ExplicitDeviceAction.Light(Power.OFF))
+        }
+        if (equalsAny(normalized, [
+            "将灯光控制模式切换为 AUTO", "将灯光控制模式切换为AUTO",
+            "切换到 AUTO 模式", "切换到AUTO模式", "设置为 AUTO 模式", "设置为AUTO模式"
+        ])) {
+            return Some(ExplicitDeviceAction.ControlModeAction(ControlMode.AUTO))
+        }
+        if (equalsAny(normalized, [
+            "将灯光控制模式切换为 REMOTE", "将灯光控制模式切换为REMOTE",
+            "切换到 REMOTE 模式", "切换到REMOTE模式", "设置为 REMOTE 模式", "设置为REMOTE模式"
+        ])) {
+            return Some(ExplicitDeviceAction.ControlModeAction(ControlMode.REMOTE))
+        }
+        return None
+    }
+
+    public static func hasNegation(text: String): Bool {
+        return containsAny(text, ["不要", "别", "不许", "不准", "不必", "不用", "禁止", "莫"])
+    }
+
+    public static func isQuestion(text: String): Bool {
+        return containsAny(text, ["吗", "么", "是否", "是不是", "有没有", "？", "?"])
+    }
+
+    private static func equalsAny(text: String, candidates: Array<String>): Bool {
+        for (candidate in candidates) {
+            if (text == candidate) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private static func containsAny(text: String, keywords: Array<String>): Bool {
+        for (keyword in keywords) {
+            if (text.contains(keyword)) {
+                return true
+            }
+        }
+        return false
+    }
+}
 
 /// 任务步骤类型。
 public enum TaskStepKind <: ToString {
@@ -35,6 +106,8 @@ public enum TaskStepKind <: ToString {
     | EnsureRemote
     | SetLight
     | VerifyLight
+    | SetControlMode
+    | VerifyControlMode
 
     public func toString(): String {
         match (this) {
@@ -45,6 +118,8 @@ public enum TaskStepKind <: ToString {
             case TaskStepKind.EnsureRemote => "EnsureRemote"
             case TaskStepKind.SetLight => "SetLight"
             case TaskStepKind.VerifyLight => "VerifyLight"
+            case TaskStepKind.SetControlMode => "SetControlMode"
+            case TaskStepKind.VerifyControlMode => "VerifyControlMode"
         }
     }
 }
@@ -205,6 +280,7 @@ public class ExecutionContext {
 
     public var snapshot: Option<DeviceSnapshot> = None
     public var target: Option<Power> = None
+    public var target_mode: Option<ControlMode> = None
     public var request_id: String = ""
     public var unknown_occurred: Bool = false
     public var remote_confirmed: Bool = false
@@ -266,20 +342,29 @@ public class TaskPlanner {
         let graph = TaskGraph()
         match (input) {
             case InputClass.ExplicitCommand =>
-                // 明确指令：目标功率从指令文本解析（开灯→ON，关灯→OFF）
-                var target = Power.ON
-                if (containsAny(text, ["关灯", "关掉", "关闭", "关一下", "把灯关掉"])) {
-                    target = Power.OFF
+                match (ExplicitCommandParser.parse(text)) {
+                    case Some(ExplicitDeviceAction.Light(target)) =>
+                        ctx.target = Some(target)
+                        graph.add("get_state", TaskStepKind.GetState, [],
+                            "读取设备快照（判断 AUTO/REMOTE 前置条件）")
+                        graph.add("ensure_remote", TaskStepKind.EnsureRemote, ["get_state"],
+                            "若 AUTO 则 set_control_mode(REMOTE)")
+                        graph.add("set_light", TaskStepKind.SetLight, ["ensure_remote"],
+                            "set_light(" + target.toString() + ")")
+                        graph.add("verify_light", TaskStepKind.VerifyLight, ["set_light"],
+                            "回读验证 reported.power=" + target.toString())
+                    case Some(ExplicitDeviceAction.ControlModeAction(mode)) =>
+                        ctx.target_mode = Some(mode)
+                        graph.add("get_state", TaskStepKind.GetState, [],
+                            "读取设备快照（模式命令前置事实）")
+                        graph.add("set_control_mode", TaskStepKind.SetControlMode, ["get_state"],
+                            "set_control_mode(" + mode.toString() + ")")
+                        graph.add("verify_control_mode", TaskStepKind.VerifyControlMode,
+                            ["set_control_mode"], "回读验证 control_mode=" + mode.toString())
+                    case None =>
+                        throw ContractError(
+                            "ExplicitCommand is not an exact registered action; refusing to infer a target")
                 }
-                ctx.target = Some(target)
-                graph.add("get_state", TaskStepKind.GetState, [],
-                    "读取设备快照（判断 AUTO/REMOTE 前置条件）")
-                graph.add("ensure_remote", TaskStepKind.EnsureRemote, ["get_state"],
-                    "若 AUTO 则 set_control_mode(REMOTE)")
-                graph.add("set_light", TaskStepKind.SetLight, ["ensure_remote"],
-                    "set_light(" + target.toString() + ")")
-                graph.add("verify_light", TaskStepKind.VerifyLight, ["set_light"],
-                    "回读验证 reported.power=" + target.toString())
             case InputClass.FuzzyRequest =>
                 graph.add("get_state", TaskStepKind.GetState, [],
                     "读取快照并确认状态新鲜（FRESH/ONLINE）")
@@ -354,6 +439,8 @@ public class TaskPlanner {
             case TaskStepKind.EnsureRemote => execEnsureRemote(ctx)
             case TaskStepKind.SetLight => execSetLight(ctx)
             case TaskStepKind.VerifyLight => execVerifyLight(ctx)
+            case TaskStepKind.SetControlMode => execSetTargetControlMode(ctx)
+            case TaskStepKind.VerifyControlMode => execVerifyControlMode(ctx)
         }
     }
 
@@ -529,6 +616,7 @@ public class TaskPlanner {
                     return true
                 case ToolExecutionResult.Unknown(_) =>
                     // 绝对规则：UNKNOWN 不推断；经 get_state 回读确认
+                    ctx.unknown_occurred = true
                     ctx.log("set_control_mode -> UNKNOWN；经 get_state 回读确认")
                     let confirmed = reconfirmMode(ctx, mode)
                     if (confirmed) {
@@ -569,7 +657,10 @@ public class TaskPlanner {
         }
         var confirmed = false
         match (re) {
-            case Some(s) => confirmed = (s.device.control_mode == mode)
+            case Some(s) =>
+                ctx.snapshot = Some(s)
+                confirmed = (s.gateway.availability == Availability.ONLINE &&
+                    s.device.control_mode == mode)
             case None => ()
         }
         if (confirmed) {
@@ -578,6 +669,67 @@ public class TaskPlanner {
             ctx.log("回读未确认 control_mode（期望 " + mode.toString() + "）")
         }
         return confirmed
+    }
+
+    /// 明确模式命令步骤。目标已经由共享白名单解析器写入 ctx.target_mode。
+    private func execSetTargetControlMode(ctx: ExecutionContext): Unit {
+        var mode: ControlMode
+        match (ctx.target_mode) {
+            case Some(value) => mode = value
+            case None =>
+                ctx.outcome = RunOutcome.Aborted("缺少精确 control_mode 目标，拒绝执行")
+                return
+        }
+        match (ctx.snapshot) {
+            case Some(snapshot) =>
+                if (snapshot.gateway.availability == Availability.ONLINE &&
+                    snapshot.device.control_mode == mode) {
+                    ctx.log("control_mode 已为 " + mode.toString() + "，跳过重复命令并继续回读验证")
+                    return
+                }
+            case None =>
+                ctx.outcome = RunOutcome.Aborted("缺少状态快照，拒绝模式命令")
+                return
+        }
+        let _ = execSetControlMode(ctx, mode)
+    }
+
+    /// 模式命令必须以新鲜 get_state 回读收口，不能只依据 Tool SUCCESS。
+    private func execVerifyControlMode(ctx: ExecutionContext): Unit {
+        var mode: ControlMode
+        match (ctx.target_mode) {
+            case Some(value) => mode = value
+            case None =>
+                ctx.outcome = RunOutcome.Aborted("缺少精确 control_mode 目标，无法验证")
+                return
+        }
+        let re: Option<DeviceSnapshot> = try {
+            Some(ctx.registry.getStateTool().get(ctx.device_id))
+        } catch (e: Exception) {
+            None
+        }
+        match (re) {
+            case None =>
+                ctx.outcome = RunOutcome.Escalated("模式命令回读失败，无法确认 control_mode")
+            case Some(snapshot) =>
+                ctx.snapshot = Some(snapshot)
+                if (snapshot.gateway.availability == Availability.ONLINE &&
+                    snapshot.device.control_mode == mode) {
+                    ctx.log("验证：control_mode=" + mode.toString() + "（E1 软件层回读，非实体证据）")
+                    ctx.record("tool:get_state", EvidenceLevel.E1,
+                        "验证成功 control_mode=" + mode.toString())
+                    if (ctx.unknown_occurred) {
+                        ctx.outcome = RunOutcome.CompletedWithWarning(
+                            "模式命令结果 UNKNOWN，经 get_state 回读确认已达目标（软件层）")
+                    } else {
+                        ctx.outcome = RunOutcome.Completed
+                    }
+                } else {
+                    ctx.outcome = RunOutcome.Escalated(
+                        "模式命令回读未达目标（期望 " + mode.toString() +
+                        "，实际 " + snapshot.device.control_mode.toString() + "）")
+                }
+        }
     }
 
     /// 执行 set_light。规则：必须已确认 REMOTE；UNKNOWN 不推断，由 verify 回读；Retry 复用 request_id。
@@ -668,6 +820,8 @@ public class TaskPlanner {
             case None =>
                 ctx.outcome = RunOutcome.Escalated("回读失败，无法验证灯状态，需人工确认")
             case Some(s) =>
+                // 保存本次最终回读，供 Product Agent TaskRecord 返回已验证快照。
+                ctx.snapshot = Some(s)
                 let actual = s.device.actuators.light.reported.power
                 if (actual == power) {
                     ctx.log("验证：reported.power=" + power.toString() + "（E1 软件层回读，非实体证据）")
@@ -714,12 +868,4 @@ public class TaskPlanner {
         return false
     }
 
-    private static func containsAny(text: String, keywords: Array<String>): Bool {
-        for (k in keywords) {
-            if (text.contains(k)) {
-                return true
-            }
-        }
-        return false
-    }
 }

@@ -14,6 +14,7 @@ main(): Int64 {
     failures += ScenarioBTests.run()
     failures += ScenarioCTests.run()
     failures += RealAdapterTests.run()
+    failures += ProductAgentServiceTests.run()
     println("----")
     if (failures == 0) {
         println("ALL AGENT TESTS PASSED (0 failures)")

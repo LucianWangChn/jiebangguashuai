@@ -12,7 +12,7 @@ $lastStage = $null
 $lastFlashLine = 0
 while ($true) {
     try {
-        $state = Get-Content -LiteralPath $latestPath -Raw | ConvertFrom-Json
+        $state = Get-Content -LiteralPath $latestPath -Raw -Encoding UTF8 | ConvertFrom-Json
     } catch {
         if ($Once) { throw "Cannot read run state: $($_.Exception.Message)" }
         Start-Sleep -Milliseconds $PollMilliseconds

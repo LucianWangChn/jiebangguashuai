@@ -7,7 +7,7 @@
 ```text
 用户
 ↕
-OpenHarmony 应用
+Harmony / OpenHarmony 应用
 ↕ 用户请求、授权、任务状态与事件
 Product Agent
 ↕ Device Tool / RealGatewayAdapter
@@ -16,13 +16,16 @@ Gateway
 IoTDA / 实体设备
 ```
 
-设备状态和事件沿相反方向返回：`设备 → IoTDA → Gateway → Agent → OpenHarmony`。
-OpenHarmony 正式应用只连接 Agent 的应用服务边界，不直接调用 Gateway 的设备状态、
+设备状态和事件沿相反方向返回：`设备 → IoTDA → Gateway → Agent → Harmony / OpenHarmony`。
+Harmony / OpenHarmony 正式应用只连接 Agent 的应用服务边界，不直接调用 Gateway 的设备状态、
 事件或命令接口，也不持有 Gateway Token、IoTDA 凭据或设备 Secret。人工诊断工具可以
 只读访问 Gateway，但该路径不是产品主链路，也不能作为 E5 的界面闭环证据。
 
 Agent 与 Gateway 可以部署在同一主机或不同受信主机上；部署位置不改变上述逻辑边界。
-当前仓库尚未实现和冻结 `OpenHarmony ↔ Agent` 服务契约，因此该段链路仍为目标状态。
+当前仓库已有 `0.1-draft1` Harmony/OpenHarmony—Product Agent 契约、正式 Cangjie HTTP
+服务和完整 Harmony Stage/HAP 工程。页面静态边界、ArkTS 类型检查和 unsigned HAP
+构建已达到 E1；契约仍未冻结，HAP 也尚未签名、安装、完成真机网络互操作或实体 E2E，
+因此该段只能声明为软件部分成立，不能视为产品闭环完成。
 
 ## 产品闭环
 
@@ -72,6 +75,23 @@ Gateway 不承担正式产品的人机交互入口；IoTDA accepted 只表示请
 ### Engineering Harness
 
 Codex、CodeArts 和仓库脚本属于开发期 Harness。它们可以修改、构建和部署代码，但必须独立检查 Diff、Build/Test、固件身份和实物结果。
+
+开发控制链与产品运行链相互独立：
+
+```text
+用户 / 主监督 Agent
+→ EngineeringTask + 当前仓库事实
+→ CodeArts Rule / Skill
+→ Patch
+→ Validator / Build / Test / 独立 Git 证据
+→ EngineeringResult / Engineering Memory
+```
+
+这条链负责“如何开发和验证设备能力”，不能替代 Product Agent，也不能从 Harmony 绕过
+Product Agent 直连 Gateway。R3 云写和 R4 串口、烧录、复位或实体操作必须由单独、精确
+绑定的授权门控制；离线 Change Plan 或 Preflight 只是申请授权前的材料，不是执行许可。
+
+未来执行闭环固定为：`Task / Manifest → apply=false Plan / Preflight → Agent 签发且一次性消费的 AuthorizationGrant → 受控执行 → ExecutionReceipt`。在 Grant/Receipt 尚未实现前，Harness 必须 fail closed。
 
 ## Agent 内核
 

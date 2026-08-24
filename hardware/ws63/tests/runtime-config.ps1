@@ -23,7 +23,7 @@ try {
     if ($console -match 'unit-test-wifi-password|unit-test-iotda-secret|unit-test-device') {
         throw "Generator leaked runtime credentials to console output."
     }
-    $header = Get-Content -LiteralPath $headerPath -Raw
+    $header = Get-Content -LiteralPath $headerPath -Raw -Encoding UTF8
     if ($header -notmatch '#define JBG_BUILD_UTC_EPOCH 1787270400ULL' -or
         $header -notmatch '#define JBG_IOTDA_ADDRESS "tcp://unit-test\.iotda\.invalid:1883"' -or
         $header -notmatch 'JBG_WIFI_SSID "test\\"ssid"') {

@@ -48,3 +48,147 @@ python .\engineering\scripts\project_doctor.py --hardware
 ```
 
 `--hardware` 只调用 WS63 `Doctor`，不构建、不烧录、不修改云端。Flash、RESET、Cloud mutation 仍由项目审批规则单独控制。
+
+## 可迁移的 CodeArts 只读 Runner
+
+持证公共入口为 `engineering/tools/codearts-env-launcher.ps1`，核心执行器为
+`engineering/tools/codearts-runner.ps1`。Launcher 负责严格 Doctor、最小子进程环境、超时和凭据清理；
+Runner 的 `READ_ONLY_AUDIT` 固定使用仓库内 canonical prompt 与命令白名单，不接受调用者替换提示词、
+白名单或附件。它把当前 Git 可见工作树复制到忽略的隔离 clone，在同一个短生命周期持证 worker 中执行
+真实 `codearts run`、session export 和 post-run checker，并保存 prompt/allowlist SHA、raw JSONL、stderr、worker 退出码、session、canonical 附件绑定、
+工具/命令白名单、凭据值扫描及 source/copy 前后 Git status、binary diff 和 tracked + 非忽略
+untracked 文件 SHA-256。
+
+默认 prompt 与命令白名单是通用只读冒烟测试，不包含下一设备信息：
+
+### 5 分钟完成第一次真实 CodeArts 调用
+
+仓库能迁移 Rule、六个项目 Skill、Memory、Runner 和 checker；外部运行时与凭据不会随 clone
+迁移。当前 canonical 审计只在 Windows 上验证过，并要求 Git、Python 3.10+、PowerShell 7、
+Cangjie SDK/stdx，以及输出精确等于 `26.8.8` 的 CodeArts CLI。CLI 的安装、机器级权限和 AK/SK
+按华为云 CodeArts 官方指引在仓库外准备；不要把真实值写进 `.env.example`、命令行参数或 Git 文件。
+
+#### 1. clone 并验证仓库资产
+
+```powershell
+git clone https://github.com/LucianWangChn/jiebangguashuai.git
+Set-Location .\jiebangguashuai
+python .\engineering\scripts\validate_engineering.py
+python .\engineering\scripts\project_doctor.py
+codearts --version # 必须精确输出 26.8.8
+pwsh --version     # 必须为 7.x 或更高
+```
+
+`validate_engineering.py` 和普通 Doctor 不调用 CodeArts，也不证明认证、网络或模型可用。
+canonical `-Execute` 会先运行完整严格 Doctor，因此 Cangjie SDK/stdx 也是当前只读验收环境的一部分。
+
+#### 2. 一次性完成项目 Skill bootstrap 与 secret 初始化
+
+在仓库根目录用 `codearts .` 以当前项目打开 TUI，等待 CodeArts 客户端完成项目 bootstrap 和
+Skill discovery；TUI 打开本身不等于加载成功。退出 TUI 后用 `codearts debug skill` 确认列表包含：
+
+- `create-device`
+- `evolve-device`
+- `inspect-aiot-project`
+- `propagate-interface-change`
+- `record-engineering-memory`
+- `verify-engineering-change`
+
+下面的 PowerShell 7 片段通过隐藏输入临时注入当前进程，在 `finally` 中清除调用者 Shell 的副本，
+并让 Launcher 创建 Git 忽略、当前 Windows 用户独占 ACL 的 `.local/secrets/codearts.env`：
+
+```powershell
+$codeartsAk = Read-Host 'CodeArts AK' -AsSecureString
+$codeartsSk = Read-Host 'CodeArts SK' -AsSecureString
+try {
+    $env:CODEARTS_CLI_PATH = (Get-Command codearts -ErrorAction Stop).Source
+    $env:CODEARTS_CLI_AK = ConvertFrom-SecureString $codeartsAk -AsPlainText
+    $env:CODEARTS_CLI_SK = ConvertFrom-SecureString $codeartsSk -AsPlainText
+
+    codearts .
+    codearts debug skill
+    pwsh -NoProfile -File .\engineering\tools\codearts-env-launcher.ps1 -InitializeSecretFileFromProcess
+}
+finally {
+    Remove-Item Env:CODEARTS_CLI_PATH,Env:CODEARTS_CLI_AK,Env:CODEARTS_CLI_SK -ErrorAction SilentlyContinue
+    Remove-Variable codeartsAk,codeartsSk -ErrorAction SilentlyContinue
+}
+```
+
+`.codeartsdoer/skills/ProjectSkillStatus.txt` 是 CodeArts 客户端在 Skill bootstrap/状态持久化过程中
+生成或重写的本机状态，不由 Git、Doctor 或 Runner 创建。不要手工创建或用普通补丁工具改写它。
+CLI 26.8.8 的严格 Doctor 要求该文件只含上述六条 CRLF `name=true` 记录；缺失、`false`、LF-only、
+重复项或未知项都会阻止真实 Runner 启动。
+
+仓库只提交三个空变量名的 `.env.example`。真实文件只允许 `CODEARTS_CLI_PATH`、
+`CODEARTS_CLI_AK`、`CODEARTS_CLI_SK` 三项，并须通过非 reparse path、未跟踪、Git ignore 和当前
+用户独占 ACL 检查。初始化器拒绝覆盖已有文件；需要更换凭据时，应先由操作者确认并移走旧文件，
+再用同一流程重新生成。聊天、session export、终端历史和旧日志只能按 secret material 处理，不能
+作为 Agent 自动恢复凭据的来源。
+
+#### 3. 验证本机文件并执行真实审计
+
+```powershell
+# 只检查 secret 文件结构、ACL、Git ignore 和三项值是否存在；不调用模型，也不运行严格 Doctor。
+pwsh -NoProfile -File .\engineering\tools\codearts-env-launcher.ps1 -ValidateOnly
+
+# 真正调用：secret 校验 -> 最小子进程环境 -> 严格 Doctor -> codearts run -> session export -> checker。
+pwsh -NoProfile -File .\engineering\tools\codearts-env-launcher.ps1 -Execute
+```
+
+第一条成功时输出 `CODEARTS_ENV_VALIDATION_OK`。第二条只有全链通过才输出
+`CODEARTS_ENV_LAUNCHER_PASS evidence=<目录>`。以该目录内 `launcher-receipt.json` 的
+`status: PASS`、`credentials_cleared: true` 和 `runner/harness-verdict.json` 的 `verdict: PASS` 为
+最终判定；模型最终文字、`status=completed` 单项事件或下述离线 fixture 都不能替代 receipt。
+完整本机证据保存在 `.local/codearts-launcher-evidence/<run-id>/`，包括 raw JSONL、session export、
+stderr、canonical 附件哈希和 Git 前后快照；整个 `.local/` 被 Git 忽略，不会随 push 或 clone 迁移。
+
+#### 4. 常见失败
+
+| 现象 | 处理 |
+|---|---|
+| CLI 版本不是 `26.8.8` | 安装或切换到已验证版本；公共 Runner 不自动放宽版本。 |
+| 六个 Skill 缺失、为 `false` 或状态文件不是 CRLF | 重新用 CodeArts 客户端完成项目 bootstrap，并用 `codearts debug skill` 核对；不要手改状态文件。 |
+| `-ValidateOnly` 报 unknown/duplicate/quoted/padded key | 用初始化器重新生成严格三键文件，不要把引号、空行或注释写入真实文件。 |
+| ACL、reparse、tracked 或 not ignored 检查失败 | 停止调用，确认目标确为 `.local/secrets/codearts.env` 且只归当前用户；不要绕过检查。 |
+| 严格 Doctor 报 Python、pwsh、CJC 或 stdx 缺失 | 补齐对应外部依赖，再重新执行；失败时 Runner 不会启动。 |
+| 认证、网络、模型、超时或 checker 失败 | 保留该次 ignored evidence，按 `launcher-receipt.json` 和 `harness-verdict.json` 定位；不得把失败或部分输出改写成 PASS。 |
+| read 事件出现 truncated | 只有连续续读最终闭合且 checker 给出 PASS 才算完整；不要手工修改 raw JSONL 或 receipt。 |
+
+严格 Doctor 要求 Python ≥3.10、PowerShell ≥7、CLI `26.8.8`、AK/SK 非空、无首尾空白且长度至少为 8，并要求
+六个项目 Skill 的客户端生成态通过。它只报告形状和布尔状态；启动 Git、Python、CJC、pwsh、
+Validator 或 `codearts --version` 子进程前会剥离 AK/SK。显式 `CODEARTS_CLI_PATH` 无效时直接失败，
+不回退 PATH。普通 `project_doctor.py` 仍把外部 CodeArts runtime 作为可选 WARN，避免阻断纯仓库验证。
+
+Launcher 严格解析本机 secret 文件，向短生命周期 Doctor/Runner 子进程投影最小运行环境和三项
+CodeArts 变量，不传递 IoTDA、Wi-Fi 或其他服务凭据；Doctor 成功后才启动真实 Runner，并在 `finally`
+清除自己的进程副本。Doctor、Runner 和 Launcher receipt 分别保存到 ignored `.local`。Runner 本身
+不接受 AK/SK 命令行参数，也不读取 `.env`；由其他 secret manager 直接调用 Runner 时，调用方仍须
+保证同等的短生命周期注入与环境隔离。最小环境只减少意外变量传播，不是文件系统、网络、串口或
+子进程隔离；严格 Doctor 只证明本地前置条件和凭据形状，当前认证是否有效必须由真实 runner receipt
+证明。AK/SK、机器级权限配置、CLI 安装与缓存、raw JSONL、session
+export、隔离 workspace 和完整构建日志都留在 `.local/` 或仓库外。每次运行带独立 nonce，checker
+从 session export 核对首个真实用户消息、CLI 版本、workspace、canonical 附件文件名/路径/SHA、
+Skill 顺序、精确命令清单、所有工具终态、truncated read 的连续续读闭合、最终 sentinel 和 Git 完整性。
+
+2026-08-24 的真实 evidence `20260824-143857-2d4f13c18ab3` 已完成 Launcher、严格 Doctor、
+CodeArts Runner 与 checker 全链 PASS，session 为 `ses_fcd815e86ffer5RHzFOGXwrq11`；72 个 JSONL
+事件、6/6 白名单命令、30 次 read、18/18 必读覆盖、无写工具、11 组 Git 完整性、凭据值扫描和清理均通过。
+该 receipt 证明本轮认证和只读调用有效，不外推未来运行时可用性，也不证明任何云端或实体设备行为。
+
+默认命令模式为 CodeArts sandbox。只有已单独授权、确实需要 localhost/thread R2 的隔离验收才可
+显式使用 `-AllowIsolatedAuto`；该模式的 prompt/checker/Git 比较是事后检测控制，不能阻止已发生的
+网络、串口、子进程或仓库外副作用，因此不得携带 R3/R4 或任意外部动作命令。
+
+当前公共 runner 只支持 `READ_ONLY_AUDIT`。它生成的是可供 EngineeringResult 引用的审计
+receipt，不会自动修改或完成 EngineeringResult。Launcher 已实现 Doctor 120 秒、Runner 1800 秒
+超时和超时后的进程树终止；这些机制不是 OS containment。OS 级副作用约束、`APPLY_R1_R2`、
+允许变更路径、结构化 EngineeringTask request/receipt 和 Product Agent 自动调度仍是后续能力。raw JSONL 也不能证明命令 stdout 字节完整，完整
+构建日志应由当轮命令写入隔离 `.local` 并单独哈希。下列确定性 checker/Launcher 单元测试不访问 CodeArts、网络或硬件，也不构成 CodeArts 调用证据：
+
+```powershell
+# 仅运行 post-run checker 单元测试，不调用 CodeArts。
+pwsh -NoProfile -File .\engineering\tools\codearts-runner\internal\Test-CodeArtsAuditEvidenceUnit.ps1
+python -m unittest engineering.tests.test_codearts_runner -v
+python -m unittest engineering.tests.test_codearts_env_launcher -v
+```

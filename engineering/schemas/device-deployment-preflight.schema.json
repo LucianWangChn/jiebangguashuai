@@ -1,0 +1,206 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "device-deployment-preflight.schema.json",
+  "title": "Offline R4 Device Deployment Preflight",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "kind",
+    "task_id",
+    "risk",
+    "apply",
+    "status",
+    "preflight_id",
+    "inputs",
+    "target",
+    "firmware",
+    "physical_binding",
+    "peer_binding",
+    "authorization",
+    "live_checks_required",
+    "external_actions",
+    "blockers"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "kind": { "const": "device_deployment_preflight" },
+    "task_id": { "type": "string", "minLength": 1 },
+    "risk": { "const": "R4_FLASH_OR_PHYSICAL" },
+    "apply": { "const": false },
+    "status": { "enum": ["BLOCKED", "READY_FOR_AUTHORIZATION"] },
+    "preflight_id": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+    "inputs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["task", "manifest", "build_result", "device_config", "peer_manifest"],
+      "properties": {
+        "task": { "$ref": "#/$defs/inputRef" },
+        "manifest": { "$ref": "#/$defs/inputRef" },
+        "build_result": { "$ref": "#/$defs/inputRef" },
+        "device_config": { "$ref": "#/$defs/inputRef" },
+        "peer_manifest": { "$ref": "#/$defs/inputRef" }
+      }
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "logical_device_id",
+        "asset_id",
+        "binding_status",
+        "board_family",
+        "board_model",
+        "hardware_revision"
+      ],
+      "properties": {
+        "logical_device_id": { "$ref": "#/$defs/fact" },
+        "asset_id": { "$ref": "#/$defs/fact" },
+        "binding_status": { "enum": ["BOUND", "UNBOUND", "UNKNOWN"] },
+        "board_family": { "$ref": "#/$defs/fact" },
+        "board_model": { "$ref": "#/$defs/fact" },
+        "hardware_revision": { "$ref": "#/$defs/fact" }
+      }
+    },
+    "firmware": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "profile",
+        "build_id",
+        "sha256",
+        "build_status",
+        "map_valid",
+        "expected_boot_marker",
+        "flashed"
+      ],
+      "properties": {
+        "profile": { "$ref": "#/$defs/fact" },
+        "build_id": { "type": ["string", "null"] },
+        "sha256": { "$ref": "#/$defs/nullableSha256" },
+        "build_status": { "enum": ["VERIFIED_BUILD_E1", "PARTIAL", "UNKNOWN"] },
+        "map_valid": { "type": ["boolean", "null"] },
+        "expected_boot_marker": { "$ref": "#/$defs/fact" },
+        "flashed": { "const": false }
+      }
+    },
+    "physical_binding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["serial_port", "pnp_id_regex", "unresolved_components"],
+      "properties": {
+        "serial_port": { "$ref": "#/$defs/fact" },
+        "pnp_id_regex": { "$ref": "#/$defs/fact" },
+        "unresolved_components": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "peer_binding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["required", "logical_device_id", "binding_status", "status"],
+      "properties": {
+        "required": { "type": "boolean" },
+        "logical_device_id": { "type": ["string", "null"] },
+        "binding_status": { "enum": ["BOUND", "UNBOUND", "UNKNOWN", "NOT_APPLICABLE"] },
+        "status": { "enum": ["VERIFIED", "PARTIAL", "UNKNOWN", "NOT_APPLICABLE"] }
+      }
+    },
+    "authorization": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["required", "status", "bound_preflight_id"],
+      "properties": {
+        "required": { "const": true },
+        "status": { "const": "NOT_GRANTED" },
+        "bound_preflight_id": { "type": "null" }
+      }
+    },
+    "live_checks_required": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "PNP_IDENTITY",
+          "PORT_AVAILABLE",
+          "BURN_TOOL_AVAILABLE",
+          "FIRMWARE_FILE_SHA256",
+          "MANUAL_RESET_CONFIRMATION",
+          "BOOT_MARKER",
+          "SLE_PAIRING_AND_LINK"
+        ]
+      }
+    },
+    "external_actions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cloud_read", "cloud_write", "serial_access", "pnp_query", "burn_tool", "workflow", "flash", "reset"],
+      "properties": {
+        "cloud_read": { "const": false },
+        "cloud_write": { "const": false },
+        "serial_access": { "const": false },
+        "pnp_query": { "const": false },
+        "burn_tool": { "const": false },
+        "workflow": { "const": false },
+        "flash": { "const": false },
+        "reset": { "const": false }
+      }
+    },
+    "blockers": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/blocker" }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "status": { "const": "BLOCKED" } }, "required": ["status"] },
+      "then": { "properties": { "blockers": { "minItems": 1 } } }
+    },
+    {
+      "if": { "properties": { "status": { "const": "READY_FOR_AUTHORIZATION" } }, "required": ["status"] },
+      "then": { "properties": { "blockers": { "maxItems": 0 } } }
+    }
+  ],
+  "$defs": {
+    "nullableSha256": {
+      "oneOf": [
+        { "type": "null" },
+        { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      ]
+    },
+    "inputRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "sha256", "status"],
+      "properties": {
+        "path": { "type": ["string", "null"] },
+        "sha256": { "$ref": "#/$defs/nullableSha256" },
+        "status": { "enum": ["PRESENT", "MISSING", "NOT_APPLICABLE", "UNKNOWN"] }
+      }
+    },
+    "fact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "status", "source"],
+      "properties": {
+        "value": { "type": ["string", "number", "boolean", "null"] },
+        "status": { "enum": ["VERIFIED", "PARTIAL", "UNKNOWN", "NOT_APPLICABLE"] },
+        "source": { "type": "string", "minLength": 1 },
+        "note": { "type": "string" }
+      }
+    },
+    "blocker": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "detail"],
+      "properties": {
+        "code": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$" },
+        "detail": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

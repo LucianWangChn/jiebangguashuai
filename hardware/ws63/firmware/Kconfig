@@ -1,56 +1,143 @@
-config SMART_ROOM_PIR_PIN
+choice WS63_ACTIVE_PROFILE
+    prompt "Competition firmware profile"
+    default WS63_PROFILE_ROOM_NODE
+
+config WS63_PROFILE_ROOM_NODE
+    bool "ROOM_NODE: smart room plus SLE environment bridge"
+
+config WS63_PROFILE_ENV_NODE
+    bool "ENV_NODE: AHT20 plus SLE client"
+endchoice
+
+config ENV_SLE_SERVICE_UUID
+    int "Environment SLE service UUID16"
+    range 1 65535
+    default 1547
+
+config ENV_SLE_PROPERTY_UUID
+    int "Environment SLE writable property UUID16"
+    range 1 65535
+    default 4386
+
+config ROOM_NODE_ENV_LOGICAL_ID
+    string "Logical device ID attributed to the configured SLE peer"
+    default "env_node_01"
+
+config ROOM_NODE_SLE_LOCAL_ADDR_0
     int
-    prompt "PIR sensor GPIO pin"
+    range 0 255
+    default 17
+config ROOM_NODE_SLE_LOCAL_ADDR_1
+    int
+    range 0 255
+    default 34
+config ROOM_NODE_SLE_LOCAL_ADDR_2
+    int
+    range 0 255
+    default 51
+config ROOM_NODE_SLE_LOCAL_ADDR_3
+    int
+    range 0 255
+    default 68
+config ROOM_NODE_SLE_LOCAL_ADDR_4
+    int
+    range 0 255
+    default 85
+config ROOM_NODE_SLE_LOCAL_ADDR_5
+    int
+    range 0 255
+    default 102
+
+config ENV_NODE_SLE_LOCAL_ADDR_0
+    int
+    range 0 255
+    default 19
+config ENV_NODE_SLE_LOCAL_ADDR_1
+    int
+    range 0 255
+    default 103
+config ENV_NODE_SLE_LOCAL_ADDR_2
+    int
+    range 0 255
+    default 92
+config ENV_NODE_SLE_LOCAL_ADDR_3
+    int
+    range 0 255
+    default 7
+config ENV_NODE_SLE_LOCAL_ADDR_4
+    int
+    range 0 255
+    default 0
+config ENV_NODE_SLE_LOCAL_ADDR_5
+    int
+    range 0 255
+    default 81
+
+config SMART_ROOM_PIR_PIN
+    int "PIR sensor GPIO pin"
     default 12
 
 config SMART_ROOM_LIGHT_SENSOR_PIN
-    int
-    prompt "Light sensor GPIO pin"
+    int "Light sensor GPIO pin"
     default 9
 
 config SMART_ROOM_RED_PIN
-    int
-    prompt "Red LED GPIO pin"
+    int "Red LED GPIO pin"
     default 7
 
 config SMART_ROOM_GREEN_PIN
-    int
-    prompt "Green LED GPIO pin"
+    int "Green LED GPIO pin"
     default 11
 
 config SMART_ROOM_BLUE_PIN
-    int
-    prompt "Blue LED GPIO pin"
+    int "Blue LED GPIO pin"
     default 10
 
 config SMART_ROOM_PIR_HIGH_IS_MOTION
-    bool
-    prompt "Treat a high PIR level as motion detected"
+    bool "Treat a high PIR level as motion detected"
     default y
 
 config SMART_ROOM_LIGHT_HIGH_IS_BRIGHT
-    bool
-    prompt "Treat a high light-sensor level as a bright environment"
+    bool "Treat a high light-sensor level as a bright environment"
     default y
 
 config SMART_ROOM_DEBOUNCE_SAMPLES
-    int
-    prompt "Consecutive samples required before accepting an input change"
+    int "Consecutive samples required before accepting an input change"
     range 1 20
     default 3
 
 config SMART_ROOM_OLED_SCL_PIN
-    int
-    prompt "OLED I2C SCL pin"
+    int "OLED I2C SCL pin"
     default 15
 
 config SMART_ROOM_OLED_SDA_PIN
-    int
-    prompt "OLED I2C SDA pin"
+    int "OLED I2C SDA pin"
     default 16
 
 config SMART_ROOM_OLED_PIN_MODE
-    int
-    prompt "OLED I2C pin mode"
+    int "OLED I2C pin mode"
     range 0 8
     default 2
+
+config ENV_NODE_AHT20_SCL_PIN
+    int "AHT20 I2C SCL pin"
+    default 15
+
+config ENV_NODE_AHT20_SDA_PIN
+    int "AHT20 I2C SDA pin"
+    default 16
+
+config ENV_NODE_AHT20_PIN_MODE
+    int "AHT20 I2C pin mode"
+    range 0 8
+    default 2
+
+config ENV_NODE_AHT20_I2C_ADDR
+    int "AHT20 I2C address"
+    range 1 127
+    default 56
+
+config ENV_NODE_AHT20_I2C_BAUDRATE
+    int "AHT20 I2C baud rate"
+    range 100000 400000
+    default 400000

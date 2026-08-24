@@ -92,7 +92,8 @@ public class ContextPlanner {
 
     public init() {}
 
-    /// 识别输入类型。未知输入默认 FuzzyRequest（安全侧：允许澄清）。
+    /// 识别输入类型。否定、疑问或未注册的动作措辞直接拒绝，防止后续 Planner
+    /// 把它们反向或默认解释成实体动作；真正的模糊环境诉求仍归为 FuzzyRequest。
     public func classifyInput(text: String): InputClass {
         let t = text.trimStart().trimEnd()
         if (t.startsWith("event:") || t.startsWith("事件:")) {
@@ -101,8 +102,15 @@ public class ContextPlanner {
         if (containsAny(t, ContextPlanner.EVENT_NAMES)) {
             return InputClass.AutonomousEvent
         }
+        if (ExplicitCommandParser.hasNegation(t) || ExplicitCommandParser.isQuestion(t)) {
+            throw ContractError("negated or interrogative input requires clarification")
+        }
+        match (ExplicitCommandParser.parse(t)) {
+            case Some(_) => return InputClass.ExplicitCommand
+            case None => ()
+        }
         if (containsAny(t, ContextPlanner.CMD_VERBS)) {
-            return InputClass.ExplicitCommand
+            throw ContractError("action-like input is not an exact registered command")
         }
         return InputClass.FuzzyRequest
     }

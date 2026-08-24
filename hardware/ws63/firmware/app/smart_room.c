@@ -7,9 +7,11 @@
 #include "board_io.h"
 #include "device_codec.h"
 #include "device_runtime.h"
+#include "env_wire_codec.h"
 #include "generated_runtime_config.h"
 #include "iotda_mqtt.h"
 #include "oled_display.h"
+#include "sle_gateway_server.h"
 #include "soc_osal.h"
 #include "tcxo.h"
 #include "trng.h"
@@ -22,6 +24,7 @@
 #define STATE_REPORT_INTERVAL_MS 5000ULL
 #define OLED_REFRESH_INTERVAL_MS 500ULL
 #define CONTRACT_JSON_SIZE 768U
+#define ENV_CONTRACT_JSON_SIZE 512U
 
 typedef struct {
     bool accepted;
@@ -59,6 +62,45 @@ static void make_boot_id(char output[DEVICE_BOOT_ID_MAX])
         (uint64_t)JBG_BUILD_UTC_EPOCH;
     (void)snprintf(output, DEVICE_BOOT_ID_MAX, "boot-%016llx", (unsigned long long)fallback);
     osal_printk("SMART_ROOM_WARNING,boot_id_source=fallback\r\n");
+}
+
+static void format_milli_signed(int32_t milli, char *output, size_t output_size)
+{
+    int64_t value = milli;
+    bool negative = value < 0;
+    uint64_t absolute = (uint64_t)(negative ? -value : value);
+    (void)snprintf(output, output_size, "%s%llu.%03llu", negative ? "-" : "",
+        (unsigned long long)(absolute / 1000U), (unsigned long long)(absolute % 1000U));
+}
+
+static void format_milli_unsigned(uint32_t milli, char *output, size_t output_size)
+{
+    (void)snprintf(output, output_size, "%u.%03u", milli / 1000U, milli % 1000U);
+}
+
+static void queue_env_state(const env_wire_sample_t *sample)
+{
+    char json[ENV_CONTRACT_JSON_SIZE] = {0};
+    char boot_id[24] = {0};
+    char temperature[24] = {0};
+    char humidity[24] = {0};
+    (void)snprintf(boot_id, sizeof(boot_id), "boot-%08x", sample->boot_nonce);
+    format_milli_signed(sample->temperature_milli_c, temperature, sizeof(temperature));
+    format_milli_unsigned(sample->humidity_milli_pct, humidity, sizeof(humidity));
+    int length = snprintf(json, sizeof(json),
+        "{\"schema_version\":\"0.2-env-draft1\",\"type\":\"state\","
+        "\"device_id\":\"%s\",\"boot_id\":\"%s\",\"seq\":%llu,\"uptime_ms\":%llu,"
+        "\"sensors\":{\"temperature\":%s,\"humidity\":%s}}",
+        CONFIG_ROOM_NODE_ENV_LOGICAL_ID, boot_id, (unsigned long long)sample->seq,
+        (unsigned long long)sample->uptime_ms, temperature, humidity);
+    if (length <= 0 || (size_t)length >= sizeof(json)) {
+        osal_printk("ROOM_ENV_CODEC_ERROR,stage=json\r\n");
+        return;
+    }
+    osal_printk("ENV_DEVICE_JSON,%s\r\n", json);
+    if (iotda_mqtt_enqueue_bridged_state(json, boot_id, sample->seq) != 0) {
+        osal_printk("ROOM_ENV_QUEUE_DROPPED,seq=%llu\r\n", (unsigned long long)sample->seq);
+    }
 }
 
 static void queue_state(device_runtime_t *runtime, uint64_t now_ms)
@@ -160,6 +202,9 @@ static int smart_room_task(const char *argument)
     if (iotda_mqtt_start() != 0) {
         osal_printk("SMART_ROOM_WARNING,stage=network_task_start\r\n");
     }
+    if (sle_gateway_server_start() != 0) {
+        osal_printk("SMART_ROOM_WARNING,stage=sle_gateway_start\r\n");
+    }
 
     debounced_bool_t pir_input = {motion, motion, CONFIG_SMART_ROOM_DEBOUNCE_SAMPLES};
     debounced_bool_t light_input = {bright, bright, CONFIG_SMART_ROOM_DEBOUNCE_SAMPLES};
@@ -168,6 +213,7 @@ static int smart_room_task(const char *argument)
     uint64_t last_oled_ms = 0;
     bool previous_wifi = false;
     bool previous_mqtt = false;
+    bool previous_env_link = false;
     queue_state(&runtime, now_ms);
 
     while (1) {
@@ -189,6 +235,18 @@ static int smart_room_task(const char *argument)
         while (iotda_mqtt_poll_command(&incoming)) {
             handle_command(&runtime, &incoming, now_ms);
             last_state_ms = now_ms;
+        }
+
+        env_wire_sample_t env_sample;
+        while (sle_gateway_server_poll(&env_sample)) {
+            queue_env_state(&env_sample);
+        }
+        bool env_link = sle_gateway_server_is_linked();
+        if (env_link != previous_env_link) {
+            osal_printk("ROOM_ENV_LINK,device_id=%s,state=%s,dropped=%u\r\n",
+                CONFIG_ROOM_NODE_ENV_LOGICAL_ID, env_link ? "ONLINE" : "OFFLINE",
+                sle_gateway_server_dropped_frames());
+            previous_env_link = env_link;
         }
 
         bool wifi_online = iotda_wifi_is_online();

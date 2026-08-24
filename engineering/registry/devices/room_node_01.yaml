@@ -205,7 +205,7 @@ cloud:
     apply_mode:
       value: EXACT_REPLACE
       status: VERIFIED
-      source: gateway/iot_gateway/cloud_setup.py
+      source: gateway/iot_gateway/cloud.py
     manifest_path:
       value: gateway/cloud/smarthome-capabilities.json
       status: VERIFIED

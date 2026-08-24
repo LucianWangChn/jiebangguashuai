@@ -213,7 +213,7 @@ Update-RunStage "PREFLIGHT_CHECK" $runId $evidenceDir $statePath $latestRunPath
 
 try {
     $configPath = Resolve-RequiredFile $DeviceConfig "Device config"
-    $config = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
+    $config = Get-Content -LiteralPath $configPath -Raw -Encoding UTF8 | ConvertFrom-Json
     $result.device_id = $config.device_id
 
     $targetPort = if ($Port) { $Port } else { [string]$config.serial.port }

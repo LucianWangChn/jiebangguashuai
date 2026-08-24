@@ -250,7 +250,7 @@ public class JsonParser {
     }
 
     /// 按 JSON 语法解析数字：-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?
-    /// 整数存 JInt；带小数/指数存 JDouble（经 Float32.parse 提升，契约数据不含浮点字段）。
+    /// 整数存 JInt；带小数/指数存 JDouble。
     private func parseNumber(): JsonValue {
         let sb = StringBuilder()
         if (peek() == Rune(0x2D)) { // '-'
@@ -300,8 +300,7 @@ public class JsonParser {
         }
         let token = sb.toString()
         if (isFloat) {
-            let f32 = Float32.parse(token)
-            return JDouble(Float64(f32))
+            return JDouble(Float64.parse(token))
         }
         try {
             return JInt(Int64.parse(token))
@@ -384,6 +383,15 @@ public class JsonUtil {
         match (v) {
             case JInt(i) => return i
             case _ => throw ContractError("field '${key}': expected integer")
+        }
+    }
+
+    /// JSON Schema 的 number 同时接受整数与浮点数。
+    public static func expectNumber(v: JsonValue, key: String): Float64 {
+        match (v) {
+            case JInt(i) => return Float64(i)
+            case JDouble(d) => return d
+            case _ => throw ContractError("field '${key}': expected number")
         }
     }
 

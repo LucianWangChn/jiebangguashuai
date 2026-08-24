@@ -1,140 +1,252 @@
-// index.ets —— OpenHarmony 人机交互主页面（Agent 控制台）
+// index.ets —— OpenHarmony 人机交互主页面（Product Agent 控制台）
 //
-// 依赖契约：book/contracts/DEVICE_CONTRACT.md（v0.1-rc1）
-//   - DeviceSnapshot = { device: DeviceState, gateway: GatewayState }（契约 §15.1 / agent/src/contract/snapshot.cj）
-//   - DeviceState.sensors.{motion_detected, is_bright}、actuators.light.reported.power、control_mode（契约 §4）
-//   - GatewayState.availability ∈ {ONLINE, STALE, OFFLINE}；last_state_age_ms > 15000 → STALE（契约 §5）
-//   - 事件（契约 §7.5）：motion_changed / brightness_changed / light_reported_changed / control_mode_changed
-//   - 命令（契约 §10/§11）：set_light(power) / set_control_mode(mode)
-//   - ToolExecutionResult.status ∈ {SUCCESS, FAILED, UNKNOWN}（契约 §16）；5s 超时 → UNKNOWN（契约 §13.1）
+// 正式产品链路固定为：OpenHarmony ↔ Product Agent ↔ Gateway ↔ IoTDA/设备。
+// 本页面只实现 book/contracts/openharmony-agent-service-contract.md v0.1-draft1：
+//   POST /api/v1/requests
+//   POST /api/v1/authorizations
+//   GET  /api/v1/tasks?request_id=...
+//   GET  /api/v1/snapshot?device_id=...
+// MVP 不使用事件长连接，任务与异构快照均通过轮询恢复。Harmony 不持有 Gateway
+// 地址、Gateway Token、IoTDA/MQTT 凭据，也不构造 Device Command JSON。
 //
-// 与 Agent 的通信接口（HTTP 提案；OpenHarmony—Agent 服务契约与实现尚未冻结，见契约 §21）：
-//   GET  {base}/api/v1/devices/{device_id}/snapshot   → DeviceSnapshot JSON
-//   POST {base}/api/v1/devices/{device_id}/commands   → body: Command JSON → ToolExecutionResult JSON
-//   POST {base}/api/v1/autonomy/confirm               → body: {request_id, approved}（自治执行授权确认）
-//   WS   {base}/api/v1/devices/{device_id}/events     → DeviceEvent JSON / autonomy_request JSON 推送
+// 快照按 Product Agent envelope 的 profile/schema_version 分流：
+//   lighting / 0.1-rc1
+//   environment / 0.2-env-draft1
+// STALE/OFFLINE 数据不作为当前事实；服务返回不确定结果时只查询同一 request_id，
+// 绝不自动创建替代请求。
 //
-// 交互状态机（页面侧，与 agent 侧绝对规则一致）：
-//   开灯：乐观更新 → SENDING(执行中…) → SUCCESS 保持 / FAILED 回滚 / UNKNOWN 标记未知后回读确认（契约 §13.1/§14.3）
-//   模式切换：AlertDialog 确认 → SENDING → 结果回写
-//   收到事件：日志追加 + 对应传感器卡片闪烁
-//   自治执行：CustomDialog 授权确认 → /autonomy/confirm
-//   离线/陈旧：红色/黄色横幅；STALE/OFFLINE 禁止发起控制操作（契约 §5）
-//   AUTO 模式 set_light → MODE_CONFLICT：UI 回滚并提示先切 REMOTE（契约 §8.1/§10.2）
-//
-// 集成要求（DevEco Studio 工程）：
-//   - module.json5 声明 "requestPermissions": [{ "name": "ohos.permission.INTERNET" }]；
-//   - 开发期 http 明文需网络 security config（cleartextTrafficPermitted=true）或使用 https；
-//   - EntryAbility 的 "pages": ["pages/index"]；
-//   - API < 12 时把 `import { BusinessError } from '@kit.BasicServicesKit'` 换成 '@ohos.base'。
-//   - AGENT_API_BASE 需按真实 Agent 服务地址配置（真机不能用 127.0.0.1，请填局域网地址）。
-//
-// 诚实性声明：演示模式（demoMode=true）为本地模拟，界面明确标注，不代表实体闭环（AGENTS.md 规则 2）。
+// 部署层必须在页面加载前通过 AppStorage 注入 Product Agent 地址和 Agent API Token，
+// 键名见 AgentDeployment。源码没有电脑环回地址默认值，也没有任何 Gateway 配置。
+// 演示模式仅为本地模拟，界面明确标注，不代表实体闭环。
 
 import http from '@ohos.net.http'
-import webSocket from '@ohos.net.webSocket'
 import promptAction from '@ohos.promptAction'
-import { BusinessError } from '@kit.BasicServicesKit'
 
-// ---------------------------------------------------------------------------
-// 常量
-// ---------------------------------------------------------------------------
-const AGENT_API_BASE: string = 'http://127.0.0.1:8080' // TODO: 按真实 Agent 服务地址配置
-const DEVICE_ID: string = 'room_node_01'               // 契约示例默认设备
-const POLL_INTERVAL_MS: number = 3000                  // 轮询周期（需求：每 3 秒刷新）
-const COMMAND_TIMEOUT_MS: number = 5000                // 命令超时（契约 §14.2）
-const STALE_AGE_MS: number = 15000                     // 陈旧阈值（契约 §5）
-const MAX_LOG_ITEMS: number = 10                       // 事件日志条数（最近 10 条）
+const POLL_INTERVAL_MS: number = 3000
+const TASK_POLL_INTERVAL_MS: number = 800
+const TASK_POLL_LIMIT: number = 20
+const STALE_AGE_MS: number = 15000
+const MAX_LOG_ITEMS: number = 10
 
 const STATUS_ONLINE: string = 'ONLINE'
 const STATUS_STALE: string = 'STALE'
 const STATUS_OFFLINE: string = 'OFFLINE'
 const STATUS_UNKNOWN: string = 'UNKNOWN'
+const TASK_PENDING_AUTHORIZATION: string = 'PENDING_AUTHORIZATION'
+const TASK_RUNNING: string = 'RUNNING'
+const TASK_SUCCESS: string = 'SUCCESS'
+const TASK_FAILED: string = 'FAILED'
+const TASK_UNKNOWN: string = 'UNKNOWN'
+const TASK_NEEDS_INPUT: string = 'NEEDS_INPUT'
+const TASK_DENIED: string = 'DENIED'
 
-// ---------------------------------------------------------------------------
-// 数据模型（与契约 §4/§5/§7/§9/§16 对应）
-// ---------------------------------------------------------------------------
 interface LightReported {
-  power: string // 'ON' | 'OFF'
+  power: string
 }
 
 interface LightActuator {
   reported: LightReported
 }
 
-interface SensorsState {
+interface LightingActuators {
+  light: LightActuator
+}
+
+interface LightingSensors {
   motion_detected: boolean
   is_bright: boolean
 }
 
-interface DeviceStateMsg {
+interface LightingDeviceState {
   schema_version: string
   type: string
   device_id: string
   boot_id: string
   seq: number
   uptime_ms: number
-  sensors: SensorsState
-  actuators: {
-    light: LightActuator
-  }
-  control_mode: string // 'AUTO' | 'REMOTE'
+  sensors: LightingSensors
+  actuators: LightingActuators
+  control_mode: string
+}
+
+interface EnvironmentSensors {
+  temperature: number
+  humidity: number
+}
+
+interface EnvironmentDeviceState {
+  schema_version: string
+  type: string
+  device_id: string
+  boot_id: string
+  seq: number
+  uptime_ms: number
+  sensors: EnvironmentSensors
 }
 
 interface GatewayStateMsg {
-  availability: string        // 'ONLINE' | 'STALE' | 'OFFLINE'
+  availability: string
   last_state_age_ms: number
-  received_at?: string        // 契约 §5：可选字段
+  received_at?: string
 }
 
-interface Snapshot {
-  device: DeviceStateMsg
+interface LightingSnapshot {
+  device: LightingDeviceState
   gateway: GatewayStateMsg
 }
 
-interface ChangeData {
-  from: boolean | string
-  to: boolean | string
+interface EnvironmentSnapshot {
+  device: EnvironmentDeviceState
+  gateway: GatewayStateMsg
 }
 
-// WS 推送：DeviceEvent（kind=event）或自治执行请求（kind=autonomy_request）
-interface PushMessage {
-  kind: string
-  name: string               // event 名：motion_changed 等
-  data: ChangeData | null
+interface SnapshotEnvelope {
+  device_id: string
+  profile: string
+  schema_version: string
+  snapshot: LightingSnapshot | EnvironmentSnapshot
+}
+
+interface AgentRequestPayload {
   request_id: string
-  description: string
+  device_id: string
+  principal: string
+  text: string
 }
 
-interface ToolError {
-  code: string
-  message: string
-}
-
-interface ToolResult {
+interface AuthorizationPayload {
   request_id: string
-  status: string             // 'SUCCESS' | 'FAILED' | 'UNKNOWN'
-  result: object | null
-  error: ToolError | null
+  approved: boolean
+  principal: string
+}
+
+interface TaskRecord {
+  request_id: string
+  device_id: string
+  status: string
+  detail: string
+  outcome: string | null
+  snapshot: SnapshotEnvelope | null
 }
 
 interface EventLogItem {
-  time: string   // HH:MM:SS
-  kind: string   // EVENT / CMD / AUTH / SYSTEM
+  time: string
+  kind: string
   content: string
 }
 
-// 授权弹窗内容载体（对象引用传入 @CustomDialog，打开时读取最新字段）
 class AuthRequest {
-  title: string = '自治执行确认'
+  title: string = '实体动作授权'
   message: string = ''
   requestId: string = ''
+  deviceId: string = ''
+  retryDecision: boolean | null = null
 }
 
-// ---------------------------------------------------------------------------
-// DemoAgent —— 本地演示模拟（仅 demoMode=true 时使用，界面明确标注「演示模式」）
-// 行为对齐 MockDeviceAdapter（契约 §17）：AUTO 规则 / MODE_CONFLICT / REMOTE 控制。
-// ---------------------------------------------------------------------------
+interface AgentDeploymentConfig {
+  baseUrl: string
+  apiToken: string
+  principal: string
+  lightingDeviceId: string
+  environmentDeviceId: string
+}
+
+class AgentDeployment {
+  static readonly BASE_URL_KEY: string = 'jbg.productAgent.baseUrl'
+  static readonly API_TOKEN_KEY: string = 'jbg.productAgent.apiToken'
+  static readonly PRINCIPAL_KEY: string = 'jbg.productAgent.principal'
+  static readonly LIGHTING_DEVICE_KEY: string = 'jbg.productAgent.lightingDeviceId'
+  static readonly ENVIRONMENT_DEVICE_KEY: string = 'jbg.productAgent.environmentDeviceId'
+  static readonly ACTIVE_REQUEST_KEY: string = 'jbg.productAgent.activeRequestId'
+  static readonly ACTIVE_DEVICE_KEY: string = 'jbg.productAgent.activeDeviceId'
+  static readonly AUTHORIZATION_DECISION_KEY: string = 'jbg.productAgent.authorizationDecision'
+
+  static load(): AgentDeploymentConfig {
+    let baseUrl: string = AgentDeployment.required(AgentDeployment.BASE_URL_KEY, 'Product Agent 地址')
+    while (baseUrl.endsWith('/')) {
+      baseUrl = baseUrl.slice(0, baseUrl.length - 1)
+    }
+    if (!(baseUrl.startsWith('http://') || baseUrl.startsWith('https://')) ||
+      baseUrl.indexOf('?') >= 0 || baseUrl.indexOf('#') >= 0) {
+      throw new Error('Product Agent 地址必须是无 query/fragment 的 http(s) base URL')
+    }
+    return {
+      baseUrl: baseUrl,
+      apiToken: AgentDeployment.required(AgentDeployment.API_TOKEN_KEY, 'Agent API Token'),
+      principal: AgentDeployment.optional(AgentDeployment.PRINCIPAL_KEY, 'harmony-user'),
+      lightingDeviceId: AgentDeployment.optional(AgentDeployment.LIGHTING_DEVICE_KEY, 'room_node_01'),
+      environmentDeviceId: AgentDeployment.optional(AgentDeployment.ENVIRONMENT_DEVICE_KEY, 'env_node_01')
+    }
+  }
+
+  static activeRequestId(): string {
+    return AgentDeployment.optional(AgentDeployment.ACTIVE_REQUEST_KEY, '')
+  }
+
+  static activeDeviceId(): string {
+    return AgentDeployment.optional(AgentDeployment.ACTIVE_DEVICE_KEY, '')
+  }
+
+  static rememberRequest(requestId: string, deviceId: string): void {
+    AppStorage.setOrCreate<string>(AgentDeployment.ACTIVE_REQUEST_KEY, requestId)
+    AppStorage.setOrCreate<string>(AgentDeployment.ACTIVE_DEVICE_KEY, deviceId)
+  }
+
+  static beginRequest(requestId: string, deviceId: string): void {
+    AgentDeployment.rememberRequest(requestId, deviceId)
+    AppStorage.setOrCreate<string>(AgentDeployment.AUTHORIZATION_DECISION_KEY, '')
+  }
+
+  static bindingMatches(requestId: string, deviceId: string): boolean {
+    return requestId.length > 0 && deviceId.length > 0 &&
+      AgentDeployment.activeRequestId() === requestId &&
+      AgentDeployment.activeDeviceId() === deviceId
+  }
+
+  static rememberAuthorizationDecision(approved: boolean): void {
+    AppStorage.setOrCreate<string>(AgentDeployment.AUTHORIZATION_DECISION_KEY, approved ? 'APPROVED' : 'DENIED')
+  }
+
+  static authorizationDecision(): boolean | null {
+    const value: string = AgentDeployment.optional(AgentDeployment.AUTHORIZATION_DECISION_KEY, '')
+    if (value === 'APPROVED') {
+      return true
+    }
+    if (value === 'DENIED') {
+      return false
+    }
+    return null
+  }
+
+  static clearRequest(): void {
+    AppStorage.setOrCreate<string>(AgentDeployment.ACTIVE_REQUEST_KEY, '')
+    AppStorage.setOrCreate<string>(AgentDeployment.ACTIVE_DEVICE_KEY, '')
+    AppStorage.setOrCreate<string>(AgentDeployment.AUTHORIZATION_DECISION_KEY, '')
+  }
+
+  private static required(key: string, label: string): string {
+    const raw: string | undefined = AppStorage.get<string>(key)
+    const value: string = raw === undefined ? '' : raw.trim()
+    if (value.length === 0) {
+      throw new Error(label + '未由部署层注入（AppStorage key: ' + key + '）')
+    }
+    return value
+  }
+
+  private static optional(key: string, fallback: string): string {
+    const raw: string | undefined = AppStorage.get<string>(key)
+    if (raw === undefined || raw.trim().length === 0) {
+      return fallback
+    }
+    return raw.trim()
+  }
+}
+
+interface DemoStoredRequest {
+  payload: AgentRequestPayload
+  task: TaskRecord
+}
+
 class DemoAgent {
   private static inst: DemoAgent | null = null
 
@@ -150,412 +262,440 @@ class DemoAgent {
   private motion: boolean = false
   private bright: boolean = true
   private seq: number = 0
-  private listeners: ((msg: PushMessage) => void)[] = []
+  private requests: Map<string, DemoStoredRequest> = new Map<string, DemoStoredRequest>()
 
-  getSnapshot(deviceId: string): Promise<Snapshot> {
-    return new Promise<Snapshot>((resolve: (s: Snapshot) => void) => {
+  getLightingSnapshot(deviceId: string): Promise<SnapshotEnvelope> {
+    return new Promise<SnapshotEnvelope>((resolve: (value: SnapshotEnvelope) => void) => {
+      setTimeout(() => { resolve(this.lightingEnvelope(deviceId)) }, 150)
+    })
+  }
+
+  getEnvironmentSnapshot(deviceId: string): Promise<SnapshotEnvelope> {
+    return new Promise<SnapshotEnvelope>((resolve: (value: SnapshotEnvelope) => void) => {
       setTimeout(() => {
         this.seq = this.seq + 1
-        const snap: Snapshot = {
+        const snapshot: EnvironmentSnapshot = {
           device: {
-            schema_version: '0.1-rc1',
+            schema_version: '0.2-env-draft1',
             type: 'state',
             device_id: deviceId,
-            boot_id: 'demo-boot-id',
+            boot_id: 'demo-env-boot',
             seq: this.seq,
             uptime_ms: this.seq * 1000,
-            sensors: { motion_detected: this.motion, is_bright: this.bright },
-            actuators: { light: { reported: { power: this.power } } },
-            control_mode: this.mode
+            sensors: { temperature: 24.6, humidity: 55.2 }
           },
-          gateway: { availability: 'ONLINE', last_state_age_ms: 200, received_at: '' }
+          gateway: { availability: STATUS_ONLINE, last_state_age_ms: 100 }
         }
-        resolve(snap)
-      }, 200)
+        resolve({
+          device_id: deviceId,
+          profile: 'environment',
+          schema_version: '0.2-env-draft1',
+          snapshot: snapshot
+        })
+      }, 150)
     })
   }
 
-  setLight(deviceId: string, power: string, requestId: string): Promise<ToolResult> {
-    return new Promise<ToolResult>((resolve: (r: ToolResult) => void) => {
+  submit(payload: AgentRequestPayload): Promise<TaskRecord> {
+    const existing: DemoStoredRequest | undefined = this.requests.get(payload.request_id)
+    if (existing !== undefined) {
+      return Promise.resolve(existing.task)
+    }
+    const task: TaskRecord = {
+      request_id: payload.request_id,
+      device_id: payload.device_id,
+      status: TASK_PENDING_AUTHORIZATION,
+      detail: 'authorization required (demo)',
+      outcome: null,
+      snapshot: null
+    }
+    this.requests.set(payload.request_id, { payload: payload, task: task })
+    return Promise.resolve(task)
+  }
+
+  authorize(decision: AuthorizationPayload): Promise<TaskRecord> {
+    const stored: DemoStoredRequest | undefined = this.requests.get(decision.request_id)
+    if (stored === undefined) {
+      return Promise.reject(new Error('demo task not found'))
+    }
+    if (decision.principal !== stored.payload.principal) {
+      return Promise.reject(new Error('demo principal mismatch'))
+    }
+    if (!decision.approved) {
+      stored.task = {
+        request_id: stored.task.request_id,
+        device_id: stored.task.device_id,
+        status: TASK_DENIED,
+        detail: 'not authorized (demo)',
+        outcome: 'Denied',
+        snapshot: null
+      }
+      return Promise.resolve(stored.task)
+    }
+    return new Promise<TaskRecord>((resolve: (value: TaskRecord) => void) => {
       setTimeout(() => {
-        if (this.mode !== 'REMOTE') {
-          const r: ToolResult = {
-            request_id: requestId,
-            status: 'FAILED',
-            result: null,
-            error: { code: 'MODE_CONFLICT', message: 'set_light is not allowed while control_mode=AUTO' }
+        const text: string = stored.payload.text
+        if (text.indexOf('AUTO') >= 0) {
+          this.mode = 'AUTO'
+          this.applyAutoRule()
+        } else if (text.indexOf('REMOTE') >= 0) {
+          this.mode = 'REMOTE'
+        } else if (text.indexOf('开灯') >= 0) {
+          this.mode = 'REMOTE'
+          this.power = 'ON'
+        } else if (text.indexOf('关灯') >= 0) {
+          this.mode = 'REMOTE'
+          this.power = 'OFF'
+        } else {
+          stored.task = {
+            request_id: stored.task.request_id,
+            device_id: stored.task.device_id,
+            status: TASK_NEEDS_INPUT,
+            detail: '演示 Agent 无法理解该请求',
+            outcome: 'NeedsInput',
+            snapshot: null
           }
-          resolve(r)
+          resolve(stored.task)
           return
         }
-        const from = this.power
-        this.power = power
-        this.emitEvent('light_reported_changed', from, power)
-        const r: ToolResult = {
-          request_id: requestId,
-          status: 'SUCCESS',
-          result: { reported: { light: { power: power } } },
-          error: null
+        stored.task = {
+          request_id: stored.task.request_id,
+          device_id: stored.task.device_id,
+          status: TASK_SUCCESS,
+          detail: 'demo action completed',
+          outcome: 'Completed',
+          snapshot: this.lightingEnvelope(stored.payload.device_id)
         }
-        resolve(r)
+        resolve(stored.task)
       }, 300)
     })
   }
 
-  setControlMode(deviceId: string, mode: string, requestId: string): Promise<ToolResult> {
-    return new Promise<ToolResult>((resolve: (r: ToolResult) => void) => {
-      setTimeout(() => {
-        const from = this.mode
-        this.mode = mode
-        this.emitEvent('control_mode_changed', from, mode)
-        // REMOTE → AUTO：立即按本地规则重算（契约 §8.3）
-        if (mode === 'AUTO') {
-          this.applyAutoRule()
-        }
-        const r: ToolResult = {
-          request_id: requestId,
-          status: 'SUCCESS',
-          result: { reported: { control_mode: mode } },
-          error: null
-        }
-        resolve(r)
-      }, 300)
-    })
+  task(requestId: string): Promise<TaskRecord> {
+    const stored: DemoStoredRequest | undefined = this.requests.get(requestId)
+    if (stored === undefined) {
+      return Promise.reject(new Error('demo task not found'))
+    }
+    return Promise.resolve(stored.task)
   }
 
-  confirmAutonomy(requestId: string, approved: boolean): Promise<boolean> {
-    return new Promise<boolean>((resolve: (ok: boolean) => void) => {
-      setTimeout(() => {
-        if (approved) {
-          const fromMode = this.mode
-          this.mode = 'REMOTE'
-          this.emitEvent('control_mode_changed', fromMode, 'REMOTE')
-          const fromPower = this.power
-          this.power = 'ON'
-          this.emitEvent('light_reported_changed', fromPower, 'ON')
-        }
-        resolve(true)
-      }, 300)
-    })
-  }
-
-  // ---- 演示触发（按钮调用）----
   simulateMotionEvent(): void {
-    const from = this.motion
     this.motion = !this.motion
-    this.emitEvent('motion_changed', from, this.motion)
     if (this.mode === 'AUTO') {
       this.applyAutoRule()
     }
   }
 
-  simulateAutonomyRequest(): void {
-    for (const cb of this.listeners) {
-      const msg: PushMessage = {
-        kind: 'autonomy_request',
-        name: '',
-        data: null,
-        request_id: 'auth-demo-' + new Date().getTime().toString(),
-        description: '检测到有人且环境昏暗，Agent 提议：切换到 REMOTE 并开灯。'
-      }
-      cb(msg)
+  private lightingEnvelope(deviceId: string): SnapshotEnvelope {
+    this.seq = this.seq + 1
+    const sensors: LightingSensors = { motion_detected: this.motion, is_bright: this.bright }
+    const reported: LightReported = { power: this.power }
+    const light: LightActuator = { reported: reported }
+    const actuators: LightingActuators = { light: light }
+    const device: LightingDeviceState = {
+      schema_version: '0.1-rc1',
+      type: 'state',
+      device_id: deviceId,
+      boot_id: 'demo-light-boot',
+      seq: this.seq,
+      uptime_ms: this.seq * 1000,
+      sensors: sensors,
+      actuators: actuators,
+      control_mode: this.mode
+    }
+    const gateway: GatewayStateMsg = { availability: STATUS_ONLINE, last_state_age_ms: 100 }
+    const snapshot: LightingSnapshot = {
+      device: device,
+      gateway: gateway
+    }
+    return {
+      device_id: deviceId,
+      profile: 'lighting',
+      schema_version: '0.1-rc1',
+      snapshot: snapshot
     }
   }
 
-  subscribe(cb: (msg: PushMessage) => void): void {
-    this.listeners.push(cb)
-  }
-
-  unsubscribe(cb: (msg: PushMessage) => void): void {
-    const idx = this.listeners.indexOf(cb)
-    if (idx >= 0) {
-      this.listeners.splice(idx, 1)
-    }
-  }
-
-  // ---- 内部 ----
   private applyAutoRule(): void {
-    // AUTO 规则：motion && !bright → ON，否则 OFF（契约 §8.1 / §17.1）
-    const target: string = (this.motion && !this.bright) ? 'ON' : 'OFF'
-    if (target !== this.power) {
-      const from = this.power
-      this.power = target
-      this.emitEvent('light_reported_changed', from, target)
-    }
-  }
-
-  private emitEvent(name: string, from: boolean | string, to: boolean | string): void {
-    const ev: PushMessage = {
-      kind: 'event',
-      name: name,
-      data: { from: from, to: to },
-      request_id: '',
-      description: ''
-    }
-    for (const cb of this.listeners) {
-      cb(ev)
-    }
+    this.power = this.motion && !this.bright ? 'ON' : 'OFF'
   }
 }
 
-// ---------------------------------------------------------------------------
-// AgentClient —— 页面与 Agent 的通信封装（HTTP 命令 + WS 事件推送）
-// ---------------------------------------------------------------------------
+class AgentHttpError extends Error {
+  readonly statusCode: number
+
+  constructor(statusCode: number, message: string) {
+    super(message)
+    this.statusCode = statusCode
+  }
+}
+
 class AgentClient {
-  static base: string = AGENT_API_BASE
   static demo: boolean = false
-  static ws: webSocket.WebSocket | null = null
-  // 当前事件回调引用：demo 与 WS 模式共用，退订时用同一引用移除（防止 listener 泄漏）
-  static uiCallback: ((msg: PushMessage) => void) | null = null
+  static base: string = ''
+  static apiToken: string = ''
+  static principal: string = 'harmony-user'
+  static lightingDeviceId: string = 'room_node_01'
+  static environmentDeviceId: string = 'env_node_01'
 
-  static configure(baseUrl: string, demo: boolean): void {
-    AgentClient.base = baseUrl
+  static configure(demo: boolean): void {
     AgentClient.demo = demo
-  }
-
-  // ---- 只读快照：get_state（契约 §15.1）----
-  static getSnapshot(deviceId: string): Promise<Snapshot> {
-    if (AgentClient.demo) {
-      return DemoAgent.get().getSnapshot(deviceId)
-    }
-    return AgentClient.httpGet('/api/v1/devices/' + deviceId + '/snapshot').then((txt: string) => {
-      return JSON.parse(txt) as Snapshot
-    })
-  }
-
-  // ---- set_light（契约 §10 / §15.2）----
-  static setLight(deviceId: string, power: string): Promise<ToolResult> {
-    const requestId: string = AgentClient.genRequestId()
-    if (AgentClient.demo) {
-      return DemoAgent.get().setLight(deviceId, power, requestId)
-    }
-    const cmd: string = JSON.stringify({
-      schema_version: '0.1-rc1',
-      type: 'command',
-      request_id: requestId,
-      device_id: deviceId,
-      command: 'set_light',
-      args: { power: power }
-    })
-    const raw: Promise<ToolResult> = AgentClient.httpPost('/api/v1/devices/' + deviceId + '/commands', cmd)
-      .then((txt: string) => AgentClient.parseToolResult(txt))
-    return AgentClient.commandWithTimeout(raw, COMMAND_TIMEOUT_MS, requestId)
-  }
-
-  // ---- set_control_mode（契约 §11 / §15.3）----
-  static setControlMode(deviceId: string, mode: string): Promise<ToolResult> {
-    const requestId: string = AgentClient.genRequestId()
-    if (AgentClient.demo) {
-      return DemoAgent.get().setControlMode(deviceId, mode, requestId)
-    }
-    const cmd: string = JSON.stringify({
-      schema_version: '0.1-rc1',
-      type: 'command',
-      request_id: requestId,
-      device_id: deviceId,
-      command: 'set_control_mode',
-      args: { mode: mode }
-    })
-    const raw: Promise<ToolResult> = AgentClient.httpPost('/api/v1/devices/' + deviceId + '/commands', cmd)
-      .then((txt: string) => AgentClient.parseToolResult(txt))
-    return AgentClient.commandWithTimeout(raw, COMMAND_TIMEOUT_MS, requestId)
-  }
-
-  // ---- 自治执行授权确认 ----
-  static confirmAutonomy(requestId: string, approved: boolean): Promise<boolean> {
-    if (AgentClient.demo) {
-      return DemoAgent.get().confirmAutonomy(requestId, approved)
-    }
-    const body: string = JSON.stringify({ request_id: requestId, approved: approved })
-    return AgentClient.httpPost('/api/v1/autonomy/confirm', body).then(() => true)
-  }
-
-  // ---- 事件推送订阅（WS；Gateway 未就绪时静默降级，由轮询兜底）----
-  static subscribeEvents(deviceId: string, cb: (msg: PushMessage) => void): void {
-    AgentClient.uiCallback = cb
-    if (AgentClient.demo) {
-      DemoAgent.get().subscribe(cb)
+    if (demo) {
+      AgentClient.base = ''
+      AgentClient.apiToken = ''
       return
     }
-    try {
-      const ws = webSocket.createWebSocket()
-      AgentClient.ws = ws
-      ws.on('open', () => {})
-      ws.on('message', (err: BusinessError, data: string | ArrayBuffer) => {
-        if (err) {
-          return
-        }
-        if (typeof data === 'string') {
-          try {
-            cb(AgentClient.parsePush(data))
-          } catch (e) {
-            console.warn('[agent-ui] push parse failed: ' + (e as Error).message)
-          }
-        }
-      })
-      const wsUrl: string = AgentClient.base.replace('http://', 'ws://').replace('https://', 'wss://') +
-        '/api/v1/devices/' + deviceId + '/events'
-      ws.connect(wsUrl, (err: BusinessError, value: boolean) => {})
-    } catch (e) {
-      console.warn('[agent-ui] ws unavailable, polling covers: ' + (e as Error).message)
+    const deployment: AgentDeploymentConfig = AgentDeployment.load()
+    AgentClient.base = deployment.baseUrl
+    AgentClient.apiToken = deployment.apiToken
+    AgentClient.principal = deployment.principal
+    AgentClient.lightingDeviceId = deployment.lightingDeviceId
+    AgentClient.environmentDeviceId = deployment.environmentDeviceId
+  }
+
+  static getLightingSnapshot(): Promise<SnapshotEnvelope> {
+    if (AgentClient.demo) {
+      return DemoAgent.get().getLightingSnapshot(AgentClient.lightingDeviceId)
+    }
+    return AgentClient.getSnapshot(AgentClient.lightingDeviceId, 'lighting', '0.1-rc1')
+  }
+
+  static getEnvironmentSnapshot(): Promise<SnapshotEnvelope> {
+    if (AgentClient.demo) {
+      return DemoAgent.get().getEnvironmentSnapshot(AgentClient.environmentDeviceId)
+    }
+    return AgentClient.getSnapshot(AgentClient.environmentDeviceId, 'environment', '0.2-env-draft1')
+  }
+
+  static submitRequest(deviceId: string, text: string): Promise<TaskRecord> {
+    const requestId: string = AgentClient.genRequestId()
+    const payload: AgentRequestPayload = {
+      request_id: requestId,
+      device_id: deviceId,
+      principal: AgentClient.principal,
+      text: text
+    }
+    AgentDeployment.beginRequest(requestId, deviceId)
+    if (AgentClient.demo) {
+      return DemoAgent.get().submit(payload)
+        .then((task: TaskRecord) => AgentClient.validateTask(task, requestId, deviceId))
+    }
+    return AgentClient.httpPost('/api/v1/requests', JSON.stringify(payload))
+      .then((txt: string) => AgentClient.parseTask(txt, requestId, deviceId))
+      .catch((e: Error) => AgentClient.recoverUncertainPost(requestId, e, deviceId))
+  }
+
+  static authorize(requestId: string, deviceId: string, approved: boolean): Promise<TaskRecord> {
+    if (!AgentDeployment.bindingMatches(requestId, deviceId)) {
+      return Promise.reject(new Error('active task request_id/device_id binding mismatch'))
+    }
+    const payload: AuthorizationPayload = {
+      request_id: requestId,
+      approved: approved,
+      principal: AgentClient.principal
+    }
+    AgentDeployment.rememberAuthorizationDecision(approved)
+    if (AgentClient.demo) {
+      return DemoAgent.get().authorize(payload)
+        .then((task: TaskRecord) => AgentClient.validateTask(task, requestId, deviceId))
+    }
+    return AgentClient.httpPost('/api/v1/authorizations', JSON.stringify(payload))
+      .then((txt: string) => AgentClient.parseTask(txt, requestId, deviceId))
+      .catch((e: Error) => AgentClient.recoverUncertainPost(requestId, e, deviceId))
+  }
+
+  static getTask(requestId: string, deviceId: string): Promise<TaskRecord> {
+    if (!AgentDeployment.bindingMatches(requestId, deviceId)) {
+      return Promise.reject(new Error('active task request_id/device_id binding mismatch'))
+    }
+    return AgentClient.getTaskValidated(requestId, deviceId)
+  }
+
+  static authorizationDecision(): boolean | null {
+    return AgentDeployment.authorizationDecision()
+  }
+
+  private static getTaskValidated(requestId: string, expectedDeviceId: string | null): Promise<TaskRecord> {
+    if (AgentClient.demo) {
+      return DemoAgent.get().task(requestId)
+        .then((task: TaskRecord) => AgentClient.validateTask(task, requestId, expectedDeviceId))
+    }
+    return AgentClient.httpGet('/api/v1/tasks?request_id=' + encodeURIComponent(requestId))
+      .then((txt: string) => AgentClient.parseTask(txt, requestId, expectedDeviceId))
+  }
+
+  static awaitTask(record: TaskRecord, remaining: number = TASK_POLL_LIMIT): Promise<TaskRecord> {
+    if (record.status === TASK_UNKNOWN) {
+      // POST 可能已到达下游：只查询同一 request_id，不重提请求。
+      return AgentClient.getTask(record.request_id, record.device_id).catch((e: Error) => record)
+    }
+    if (record.status !== TASK_RUNNING && record.status !== TASK_PENDING_AUTHORIZATION) {
+      return Promise.resolve(record)
+    }
+    if (remaining <= 0) {
+      return Promise.resolve(record)
+    }
+    return AgentClient.delay(TASK_POLL_INTERVAL_MS)
+      .then(() => AgentClient.getTask(record.request_id, record.device_id))
+      .then((next: TaskRecord) => AgentClient.awaitTask(next, remaining - 1))
+  }
+
+  static activeRequestId(): string {
+    return AgentDeployment.activeRequestId()
+  }
+
+  static finishTask(record: TaskRecord): void {
+    if (record.status !== TASK_UNKNOWN && record.status !== TASK_RUNNING &&
+      record.status !== TASK_PENDING_AUTHORIZATION &&
+      AgentDeployment.bindingMatches(record.request_id, record.device_id)) {
+      AgentDeployment.clearRequest()
     }
   }
 
-  static unsubscribeEvents(): void {
-    // demo 模式：用同一回调引用从 DemoAgent 移除（防止切换模式时 listener 累积）
-    if (AgentClient.uiCallback !== null) {
-      DemoAgent.get().unsubscribe(AgentClient.uiCallback)
-      AgentClient.uiCallback = null
-    }
-    if (AgentClient.demo) {
-      return
-    }
-    if (AgentClient.ws !== null) {
-      try {
-        AgentClient.ws.close()
-      } catch (e) {
-        // 忽略关闭异常
+  private static getSnapshot(deviceId: string, profile: string, schemaVersion: string): Promise<SnapshotEnvelope> {
+    const path: string = '/api/v1/snapshot?device_id=' + encodeURIComponent(deviceId)
+    return AgentClient.httpGet(path).then((txt: string) => {
+      const envelope: SnapshotEnvelope = AgentClient.parseSnapshot(txt)
+      if (envelope.device_id !== deviceId || envelope.profile !== profile ||
+        envelope.schema_version !== schemaVersion) {
+        throw new Error('Product Agent snapshot profile/schema/device mismatch')
       }
-      AgentClient.ws = null
-    }
+      return envelope
+    })
   }
 
-  // ---- 解析 ----
-  static parseToolResult(txt: string): ToolResult {
-    const raw = JSON.parse(txt) as ToolResult
-    const err: ToolError | null = raw.error !== undefined && raw.error !== null
-      ? { code: raw.error.code, message: raw.error.message }
-      : null
-    const r: ToolResult = {
-      request_id: raw.request_id,
-      status: raw.status,
-      result: raw.result !== undefined && raw.result !== null ? raw.result : null,
-      error: err
+  private static recoverUncertainPost(
+    requestId: string,
+    error: Error,
+    expectedDeviceId: string | null
+  ): Promise<TaskRecord> {
+    if (error instanceof AgentHttpError && error.statusCode >= 400 && error.statusCode < 500) {
+      // 明确 4xx 表示 Product Agent 确定拒绝；不得把它伪装为不确定提交。
+      return Promise.reject(error)
     }
-    return r
+    // 5xx、超时、网络错误和成功响应解析异常都不能证明 POST 未到达。
+    // 只查询同一 request_id；submit 恢复还必须绑定原 device_id。
+    return AgentClient.getTaskValidated(requestId, expectedDeviceId)
   }
 
-  static parsePush(txt: string): PushMessage {
-    const raw = JSON.parse(txt) as PushMessage
-    let name: string = ''
-    if (typeof raw.name === 'string' && raw.name.length > 0) {
-      name = raw.name
-    }
-    let data: ChangeData | null = null
-    if (raw.data !== undefined && raw.data !== null && raw.data.to !== undefined) {
-      data = { from: raw.data.from, to: raw.data.to }
-    }
-    if (name.length > 0) {
-      return { kind: 'event', name: name, data: data, request_id: raw.request_id, description: raw.description }
-    }
-    // autonomy_request
-    return {
-      kind: 'autonomy_request',
-      name: '',
-      data: null,
-      request_id: raw.request_id,
-      description: raw.description
-    }
+  private static parseTask(
+    text: string,
+    expectedRequestId: string,
+    expectedDeviceId: string | null
+  ): TaskRecord {
+    const task: TaskRecord = JSON.parse(text) as TaskRecord
+    return AgentClient.validateTask(task, expectedRequestId, expectedDeviceId)
   }
 
-  // ---- HTTP ----
-  static httpGet(path: string): Promise<string> {
+  private static validateTask(
+    task: TaskRecord,
+    expectedRequestId: string,
+    expectedDeviceId: string | null
+  ): TaskRecord {
+    if (typeof task.request_id !== 'string' || typeof task.device_id !== 'string' ||
+      typeof task.status !== 'string' || task.request_id.length === 0 || task.device_id.length === 0 ||
+      !AgentClient.validTaskStatus(task.status)) {
+      throw new Error('Product Agent returned an invalid TaskRecord')
+    }
+    if (task.request_id !== expectedRequestId) {
+      throw new Error('Product Agent TaskRecord request_id mismatch')
+    }
+    if (expectedDeviceId !== null && task.device_id !== expectedDeviceId) {
+      throw new Error('Product Agent TaskRecord device_id mismatch')
+    }
+    return task
+  }
+
+  private static parseSnapshot(text: string): SnapshotEnvelope {
+    const envelope: SnapshotEnvelope = JSON.parse(text) as SnapshotEnvelope
+    if (envelope.profile === 'lighting' && envelope.schema_version === '0.1-rc1') {
+      const lighting: LightingSnapshot = envelope.snapshot as LightingSnapshot
+      if (lighting.device.schema_version !== '0.1-rc1') {
+        throw new Error('lighting snapshot schema mismatch')
+      }
+      return envelope
+    }
+    if (envelope.profile === 'environment' && envelope.schema_version === '0.2-env-draft1') {
+      const environment: EnvironmentSnapshot = envelope.snapshot as EnvironmentSnapshot
+      const temperature: number = environment.device.sensors.temperature
+      const humidity: number = environment.device.sensors.humidity
+      if (environment.device.schema_version !== '0.2-env-draft1' ||
+        temperature < -40 || temperature > 125 || humidity < 0 || humidity > 100) {
+        throw new Error('environment snapshot violates 0.2-env-draft1')
+      }
+      return envelope
+    }
+    throw new Error('unsupported Product Agent snapshot profile/schema')
+  }
+
+  private static validTaskStatus(status: string): boolean {
+    return status === TASK_PENDING_AUTHORIZATION || status === TASK_RUNNING || status === TASK_SUCCESS ||
+      status === TASK_FAILED || status === TASK_UNKNOWN || status === TASK_NEEDS_INPUT || status === TASK_DENIED
+  }
+
+  private static httpGet(path: string): Promise<string> {
     const req = http.createHttp()
-    return new Promise<string>((resolve: (v: string) => void, reject: (e: Error) => void) => {
+    return new Promise<string>((resolve: (value: string) => void, reject: (reason?: Object) => void) => {
       const options: http.HttpRequestOptions = {
         method: http.RequestMethod.GET,
+        header: {
+          'Accept': 'application/json',
+          'Authorization': 'Bearer ' + AgentClient.apiToken
+        },
         connectTimeout: 5000,
         readTimeout: 8000
       }
       req.request(AgentClient.base + path, options)
-        .then((resp: http.HttpResponse) => {
-          if (resp.responseCode === 200) {
-            resolve(resp.result as string)
+        .then((response: http.HttpResponse) => {
+          if (response.responseCode === 200) {
+            resolve(response.result as string)
           } else {
-            reject(new Error('HTTP ' + resp.responseCode.toString()))
+            reject(new AgentHttpError(response.responseCode, 'Product Agent HTTP ' + response.responseCode.toString()))
           }
         })
-        .catch((e: Error) => {
-          reject(e)
-        })
-        .finally(() => {
-          req.destroy()
-        })
+        .catch((e: Error) => { reject(e) })
+        .finally(() => { req.destroy() })
     })
   }
 
-  static httpPost(path: string, body: string): Promise<string> {
+  private static httpPost(path: string, body: string): Promise<string> {
     const req = http.createHttp()
-    return new Promise<string>((resolve: (v: string) => void, reject: (e: Error) => void) => {
+    return new Promise<string>((resolve: (value: string) => void, reject: (reason?: Object) => void) => {
       const options: http.HttpRequestOptions = {
         method: http.RequestMethod.POST,
-        header: { 'Content-Type': 'application/json' },
+        header: {
+          'Accept': 'application/json',
+          'Authorization': 'Bearer ' + AgentClient.apiToken,
+          'Content-Type': 'application/json'
+        },
         extraData: body,
         connectTimeout: 5000,
         readTimeout: 10000
       }
       req.request(AgentClient.base + path, options)
-        .then((resp: http.HttpResponse) => {
-          if (resp.responseCode === 200) {
-            resolve(resp.result as string)
+        .then((response: http.HttpResponse) => {
+          if (response.responseCode === 200 || response.responseCode === 202) {
+            resolve(response.result as string)
           } else {
-            reject(new Error('HTTP ' + resp.responseCode.toString()))
+            reject(new AgentHttpError(response.responseCode, 'Product Agent HTTP ' + response.responseCode.toString()))
           }
         })
-        .catch((e: Error) => {
-          reject(e)
-        })
-        .finally(() => {
-          req.destroy()
-        })
+        .catch((e: Error) => { reject(e) })
+        .finally(() => { req.destroy() })
     })
   }
 
-  // ---- 命令 5s 超时 → UNKNOWN（契约 §13.1 / §14.2），不推断成败 ----
-  static commandWithTimeout(p: Promise<ToolResult>, ms: number, requestId: string): Promise<ToolResult> {
-    return new Promise<ToolResult>((resolve: (r: ToolResult) => void) => {
-      let settled: boolean = false
-      const timer: number = setTimeout(() => {
-        if (!settled) {
-          settled = true
-          const r: ToolResult = {
-            request_id: requestId,
-            status: 'UNKNOWN',
-            result: null,
-            error: { code: 'RESULT_TIMEOUT', message: 'No command_result received within 5 seconds' }
-          }
-          resolve(r)
-        }
-      }, ms)
-      p.then((r: ToolResult) => {
-        if (!settled) {
-          settled = true
-          clearTimeout(timer)
-          resolve(r)
-        }
-      }).catch((e: Error) => {
-        if (!settled) {
-          settled = true
-          clearTimeout(timer)
-          const r: ToolResult = {
-            request_id: requestId,
-            status: 'FAILED',
-            result: null,
-            error: { code: 'HTTP_ERROR', message: e.message }
-          }
-          resolve(r)
-        }
-      })
-    })
+  private static delay(ms: number): Promise<void> {
+    return new Promise<void>((resolve: () => void) => { setTimeout(() => { resolve() }, ms) })
   }
 
-  static genRequestId(): string {
+  private static genRequestId(): string {
     return 'ui-' + new Date().getTime().toString() + '-' + Math.floor(Math.random() * 100000).toString()
   }
 }
 
 // ---------------------------------------------------------------------------
-// 授权弹窗（自治执行前用户确认，CustomDialog）
+// Product Agent 返回 PENDING_AUTHORIZATION 后的用户授权弹窗。
 // ---------------------------------------------------------------------------
 @CustomDialog
 struct AuthDialog {
@@ -582,16 +722,19 @@ struct AuthDialog {
           .margin({ top: 8 })
       }
       Row({ space: 16 }) {
-        Button('取消')
+        Button(this.req.retryDecision === null ? '拒绝' : '稍后')
           .fontSize(14)
           .backgroundColor('#eef0f3')
           .fontColor('#666666')
           .layoutWeight(1)
           .onClick(() => {
             this.controller.close()
-            this.onCancel()
+            if (this.req.retryDecision === null) {
+              this.onCancel()
+            }
           })
-        Button('确认执行')
+        Button(this.req.retryDecision === null ? '确认授权' :
+          (this.req.retryDecision ? '重试原授权' : '重试原拒绝'))
           .fontSize(14)
           .backgroundColor('#e64545')
           .fontColor(Color.White)
@@ -618,21 +761,30 @@ struct AuthDialog {
 @Component
 struct Index {
   // ---------- 状态（@State，驱动 UI）----------
-  @State deviceName: string = DEVICE_ID
+  @State deviceName: string = AgentClient.lightingDeviceId
   @State availability: string = STATUS_UNKNOWN   // ONLINE / STALE / OFFLINE / UNKNOWN
   @State lastUpdateText: string = '--:--:--'
   @State apiError: boolean = false
+  @State deploymentReady: boolean = false
+  @State deploymentError: string = ''
   @State demoMode: boolean = false
 
   @State motionDetected: boolean = false
   @State isBright: boolean = true
+
+  @State environmentDeviceName: string = AgentClient.environmentDeviceId
+  @State environmentAvailability: string = STATUS_UNKNOWN
+  @State environmentError: boolean = false
+  @State temperatureText: string = '--'
+  @State humidityText: string = '--'
+  @State environmentUpdateText: string = '--:--:--'
 
   @State lightOn: boolean = false
   @State lightCmdState: string = 'IDLE'          // IDLE | SENDING | SUCCESS | FAILED | UNKNOWN
   @State lightCmdMsg: string = ''
 
   @State controlMode: string = 'AUTO'
-  @State modeCmdState: string = 'IDLE'           // IDLE | SENDING | SUCCESS | FAILED
+  @State modeCmdState: string = 'IDLE'           // IDLE | SENDING | SUCCESS | FAILED | UNKNOWN
   @State modeCmdMsg: string = ''
 
   @State logs: EventLogItem[] = []
@@ -644,10 +796,18 @@ struct Index {
 
   // ---------- 非响应式内部状态 ----------
   private pollTimer: number = -1
+  private taskTimer: number = -1
   private flashTimers: number[] = []
   private refreshing: boolean = false
+  private pageActive: boolean = false
   private authRequest: AuthRequest = new AuthRequest()
-  // UNKNOWN 命令的目标值：回读确认时用于判断是否达到目标（契约 §13.1/§14.3，不臆断成败）
+  private pendingActionKind: string = ''
+  private pendingRequestId: string = ''
+  private pendingDeviceId: string = ''
+  private pendingAuthorizationDecision: boolean | null = null
+  private pendingLightPrevious: boolean = false
+  private pendingModePrevious: string = 'AUTO'
+  // UNKNOWN 任务的目标值：回读确认时用于判断是否达到目标，不臆断成败。
   private pendingLightTarget: boolean | null = null
   private pendingModeTarget: string | null = null
 
@@ -668,49 +828,82 @@ struct Index {
 
   // ---------- 生命周期 ----------
   aboutToAppear(): void {
-    AgentClient.configure(AGENT_API_BASE, this.demoMode)
-    this.refresh()                                        // 页面加载：获取初始状态
-    this.pollTimer = setInterval(() => { this.refresh() }, POLL_INTERVAL_MS) // 每 3 秒轮询
-    AgentClient.subscribeEvents(DEVICE_ID, (msg: PushMessage) => { this.onPush(msg) }) // 事件推送
-    this.addLog('SYSTEM', '页面已加载，开始轮询（3s）并订阅事件')
+    this.pageActive = true
+    this.configureClient(this.demoMode)
+    this.refresh()
+    this.pollTimer = setInterval(() => { this.refresh() }, POLL_INTERVAL_MS)
+    this.resumeActiveTask()
+    this.addLog('SYSTEM', '页面已加载，按 Product Agent HTTP MVP 开始轮询（3s）')
   }
 
   aboutToDisappear(): void {
+    this.pageActive = false
     if (this.pollTimer !== -1) {
       clearInterval(this.pollTimer)
       this.pollTimer = -1
+    }
+    if (this.taskTimer !== -1) {
+      clearTimeout(this.taskTimer)
+      this.taskTimer = -1
     }
     for (const t of this.flashTimers) {
       clearTimeout(t)
     }
     this.flashTimers = []
-    AgentClient.unsubscribeEvents()
-    if (this.authDialogCtrl.isOpen()) {
-      this.authDialogCtrl.close()
+    // API 24 的 CustomDialogController.close() 在弹窗已关闭时是幂等 NOOP；
+    // SDK 不提供 isOpen()，因此生命周期清理直接关闭即可。
+    this.authDialogCtrl.close()
+  }
+
+  private configureClient(demo: boolean): void {
+    try {
+      AgentClient.configure(demo)
+      this.deploymentReady = true
+      this.deploymentError = ''
+      this.apiError = false
+      this.deviceName = AgentClient.lightingDeviceId
+      this.environmentDeviceName = AgentClient.environmentDeviceId
+    } catch (e) {
+      this.deploymentReady = false
+      this.apiError = true
+      this.deploymentError = (e as Error).message
+      this.addLog('SYSTEM', 'Product Agent 部署配置不可用')
     }
   }
 
-  // ---------- 数据流：轮询 / 事件推送 → 应用快照 ----------
+  // ---------- 数据流：轮询 Product Agent snapshot → 应用异构快照 ----------
   private async refresh(): Promise<void> {
-    if (this.refreshing) {
+    if (this.refreshing || !this.deploymentReady) {
       return
     }
     this.refreshing = true
     try {
-      const snap: Snapshot = await AgentClient.getSnapshot(DEVICE_ID)
-      this.applySnapshot(snap)
+      const lighting: SnapshotEnvelope = await AgentClient.getLightingSnapshot()
+      this.applyLightingSnapshot(lighting)
       this.apiError = false
     } catch (e) {
       this.apiError = true
-      this.addLog('SYSTEM', '获取状态失败：' + (e as Error).message)
-    } finally {
-      this.refreshing = false
+      this.addLog('SYSTEM', '获取灯光快照失败：' + (e as Error).message)
     }
+    try {
+      const environment: SnapshotEnvelope = await AgentClient.getEnvironmentSnapshot()
+      this.applyEnvironmentSnapshot(environment)
+      this.environmentError = false
+    } catch (e) {
+      this.environmentError = true
+      this.environmentAvailability = STATUS_UNKNOWN
+    }
+    this.refreshing = false
   }
 
-  private applySnapshot(snap: Snapshot): void {
+  private applyLightingSnapshot(envelope: SnapshotEnvelope): void {
+    const snap: LightingSnapshot = envelope.snapshot as LightingSnapshot
     const dev = snap.device
     const gw = snap.gateway
+    const hadSnapshot: boolean = this.lastUpdateText !== '--:--:--'
+    const oldMotion: boolean = this.motionDetected
+    const oldBright: boolean = this.isBright
+    const oldLight: boolean = this.lightOn
     this.deviceName = dev.device_id
     this.availability = gw.availability
     this.motionDetected = dev.sensors.motion_detected
@@ -718,8 +911,20 @@ struct Index {
     this.controlMode = dev.control_mode
     this.lightOn = dev.actuators.light.reported.power === 'ON'
     this.lastUpdateText = this.formatNow()
-    // UNKNOWN 命令：回读确认（契约 §14.3）——必须与命令目标比对，不臆断成功。
-    // 灯控制：
+    if (hadSnapshot && oldMotion !== this.motionDetected) {
+      this.flash('motion')
+      this.addLog('STATE', 'PIR 回读变化：' + (this.motionDetected ? '有人' : '无人'))
+    }
+    if (hadSnapshot && oldBright !== this.isBright) {
+      this.flash('bright')
+      this.addLog('STATE', '明暗回读变化：' + (this.isBright ? '明亮' : '昏暗'))
+    }
+    if (hadSnapshot && oldLight !== this.lightOn) {
+      this.flash('light')
+      this.addLog('STATE', '灯状态回读：' + (this.lightOn ? '开' : '关'))
+    }
+
+    // UNKNOWN 只靠 Product Agent 的新鲜快照确认目标，不把受理或超时当作成功。
     if (this.lightCmdState === 'UNKNOWN' && this.pendingLightTarget !== null) {
       if (this.lightOn === this.pendingLightTarget) {
         this.lightCmdState = 'SUCCESS'
@@ -732,8 +937,8 @@ struct Index {
         this.addLog('SYSTEM', '回读未达目标：灯实际' + (this.lightOn ? '开' : '关'))
       }
       this.pendingLightTarget = null
+      AgentDeployment.clearRequest()
     }
-    // 模式切换：
     if (this.modeCmdState === 'UNKNOWN' && this.pendingModeTarget !== null) {
       if (this.controlMode === this.pendingModeTarget) {
         this.modeCmdState = 'SUCCESS'
@@ -745,176 +950,274 @@ struct Index {
         this.addLog('SYSTEM', '模式回读未达目标：实际 ' + this.controlMode)
       }
       this.pendingModeTarget = null
+      AgentDeployment.clearRequest()
     }
   }
 
-  // ---------- 事件推送处理 ----------
-  private onPush(msg: PushMessage): void {
-    if (msg.kind === 'event') {
-      this.onDeviceEvent(msg)
-    } else {
-      this.onAutonomyRequest(msg)
-    }
+  private applyEnvironmentSnapshot(envelope: SnapshotEnvelope): void {
+    const snap: EnvironmentSnapshot = envelope.snapshot as EnvironmentSnapshot
+    this.environmentDeviceName = snap.device.device_id
+    this.environmentAvailability = snap.gateway.availability
+    this.temperatureText = snap.device.sensors.temperature.toFixed(1) + ' °C'
+    this.humidityText = snap.device.sensors.humidity.toFixed(1) + ' %RH'
+    this.environmentUpdateText = this.formatNow()
   }
 
-  private onDeviceEvent(msg: PushMessage): void {
-    const name: string = msg.name
-    const to = msg.data !== null ? msg.data.to : null
-    if (name === 'motion_changed') {
-      this.motionDetected = to === true
-      this.flash('motion')
-      this.addLog('EVENT', 'motion_changed：' + (to === true ? '有人' : '无人'))
-    } else if (name === 'brightness_changed') {
-      this.isBright = to === true
-      this.flash('bright')
-      this.addLog('EVENT', 'brightness_changed：' + (to === true ? '明亮' : '昏暗'))
-    } else if (name === 'light_reported_changed') {
-      this.lightOn = to === 'ON'
-      this.flash('light')
-      this.addLog('EVENT', 'light_reported_changed：灯' + (to === 'ON' ? '开' : '关'))
-    } else if (name === 'control_mode_changed') {
-      this.controlMode = to === 'AUTO' ? 'AUTO' : 'REMOTE'
-      this.addLog('EVENT', 'control_mode_changed：' + this.controlMode)
-    } else {
-      this.addLog('EVENT', name + '：' + this.strOf(to))
+  // ---------- Task 恢复、授权与轮询 ----------
+  private resumeActiveTask(): void {
+    if (!this.deploymentReady) {
+      return
     }
-  }
-
-  private onAutonomyRequest(msg: PushMessage): void {
-    this.authRequest.title = '自治执行确认'
-    this.authRequest.message = msg.description.length > 0
-      ? msg.description
-      : 'Agent 提议执行自治动作，请确认。'
-    this.authRequest.requestId = msg.request_id
-    this.addLog('AUTH', '收到自治执行请求')
-    this.authDialogCtrl.open()
+    const requestId: string = AgentClient.activeRequestId()
+    const deviceId: string = AgentDeployment.activeDeviceId()
+    if (requestId.length === 0 && deviceId.length === 0) {
+      return
+    }
+    if (requestId.length === 0 || deviceId.length === 0) {
+      AgentDeployment.clearRequest()
+      this.addLog('TASK', '拒绝恢复：本地任务缺少 request_id/device_id 身份绑定')
+      return
+    }
+    this.pendingRequestId = requestId
+    this.pendingDeviceId = deviceId
+    this.pendingActionKind = 'RECOVERED'
+    this.pendingAuthorizationDecision = AgentClient.authorizationDecision()
+    AgentClient.getTask(requestId, deviceId)
+      .then((task: TaskRecord) => {
+        if (task.status === TASK_PENDING_AUTHORIZATION) {
+          const detail: string = this.pendingAuthorizationDecision === null
+            ? '恢复了一个待授权实体任务。'
+            : '上次授权 POST 结果不确定；请只幂等重试原决定。'
+          this.openAuthorization(task, detail, this.pendingAuthorizationDecision)
+          return
+        }
+        AgentClient.awaitTask(task).then((settled: TaskRecord) => { this.handleTask(settled) })
+      })
+      .catch((e: Error) => {
+        this.addLog('TASK', '恢复任务失败：' + e.message)
+      })
   }
 
   private confirmAutonomous(): void {
     const rid: string = this.authRequest.requestId
-    this.addLog('AUTH', '已授权执行：' + rid)
-    AgentClient.confirmAutonomy(rid, true)
-      .then(() => { this.refresh() })
+    const deviceId: string = this.authRequest.deviceId
+    if (rid.length === 0 || deviceId.length === 0) {
+      this.failPendingAction('授权任务缺少身份绑定')
+      return
+    }
+    const approved: boolean = this.authRequest.retryDecision === null ? true : this.authRequest.retryDecision
+    this.pendingAuthorizationDecision = approved
+    this.addLog('AUTH', (approved ? '授权' : '拒绝') + '决定提交：' + rid)
+    this.markPendingAction('SENDING', '执行中…')
+    AgentClient.authorize(rid, deviceId, approved)
+      .then((task: TaskRecord) => this.settleAuthorizationResult(task))
+      .then((task: TaskRecord) => { this.handleTask(task) })
       .catch((e: Error) => {
-        this.addLog('AUTH', '授权上报失败：' + e.message)
+        this.failPendingAction('授权/任务查询失败')
+        this.addLog('AUTH', '授权或任务恢复失败：' + e.message)
       })
   }
 
   private cancelAutonomous(): void {
     const rid: string = this.authRequest.requestId
+    const deviceId: string = this.authRequest.deviceId
+    if (rid.length === 0 || deviceId.length === 0) {
+      this.failPendingAction('拒绝任务缺少身份绑定')
+      return
+    }
+    this.pendingAuthorizationDecision = false
     this.addLog('AUTH', '已拒绝自治执行：' + rid)
-    AgentClient.confirmAutonomy(rid, false).catch((e: Error) => {})
+    AgentClient.authorize(rid, deviceId, false)
+      .then((task: TaskRecord) => this.settleAuthorizationResult(task))
+      .then((task: TaskRecord) => { this.handleTask(task) })
+      .catch((e: Error) => {
+        this.failPendingAction('拒绝上报失败')
+        this.addLog('AUTH', '拒绝上报失败：' + e.message)
+      })
   }
 
-  // ---------- 用户操作：开灯（乐观更新状态机）----------
+  private settleAuthorizationResult(task: TaskRecord): Promise<TaskRecord> {
+    if (task.status === TASK_PENDING_AUTHORIZATION) {
+      // 授权 POST 可能未到达：立即回到同一 request_id 的授权框，不生成新请求。
+      return Promise.resolve(task)
+    }
+    return AgentClient.awaitTask(task)
+  }
+
+  private openAuthorization(
+    task: TaskRecord,
+    description: string,
+    retryDecision: boolean | null = null
+  ): void {
+    this.pendingRequestId = task.request_id
+    this.pendingDeviceId = task.device_id
+    this.authRequest.title = '实体动作授权'
+    this.authRequest.message = description + '\nProduct Agent 状态：' + task.detail
+    this.authRequest.requestId = task.request_id
+    this.authRequest.deviceId = task.device_id
+    this.authRequest.retryDecision = retryDecision
+    this.markPendingAction('SENDING', '等待授权…')
+    this.authDialogCtrl.open()
+  }
+
+  private handleSubmittedTask(task: TaskRecord, description: string): void {
+    this.pendingRequestId = task.request_id
+    this.pendingDeviceId = task.device_id
+    this.pendingAuthorizationDecision = null
+    if (task.status === TASK_PENDING_AUTHORIZATION) {
+      this.openAuthorization(task, description, null)
+      return
+    }
+    AgentClient.awaitTask(task).then((settled: TaskRecord) => { this.handleTask(settled) })
+  }
+
+  private handleTask(task: TaskRecord): void {
+    if (this.pendingRequestId.length === 0 || this.pendingDeviceId.length === 0 ||
+      task.request_id !== this.pendingRequestId || task.device_id !== this.pendingDeviceId) {
+      this.failPendingAction('Task request_id/device_id 错配')
+      this.addLog('TASK', '拒绝错配 TaskRecord')
+      return
+    }
+    AgentClient.finishTask(task)
+    if (task.status !== TASK_RUNNING && task.status !== TASK_PENDING_AUTHORIZATION && this.taskTimer !== -1) {
+      clearTimeout(this.taskTimer)
+      this.taskTimer = -1
+    }
+    if (task.snapshot !== null && task.snapshot.profile === 'lighting') {
+      this.applyLightingSnapshot(task.snapshot)
+    }
+    if (task.status === TASK_SUCCESS) {
+      this.markPendingAction('SUCCESS', '已执行')
+      this.pendingLightTarget = null
+      this.pendingModeTarget = null
+      this.pendingAuthorizationDecision = null
+      this.addLog('TASK', task.request_id + ' → SUCCESS')
+      this.refresh()
+      return
+    }
+    if (task.status === TASK_UNKNOWN) {
+      this.markPendingAction('UNKNOWN', '结果未知，回读确认中…')
+      this.addLog('TASK', task.request_id + ' → UNKNOWN；保留同一 request_id')
+      this.refresh()
+      return
+    }
+    if (task.status === TASK_PENDING_AUTHORIZATION) {
+      const retryDetail: string = this.pendingAuthorizationDecision === null
+        ? '任务仍等待用户授权。'
+        : '授权 POST 结果不确定；请幂等重试原决定。'
+      this.openAuthorization(task, retryDetail, this.pendingAuthorizationDecision)
+      this.addLog('TASK', task.request_id + ' → PENDING_AUTHORIZATION（复用原 ID）')
+      return
+    }
+    if (task.status === TASK_RUNNING) {
+      this.markPendingAction('SENDING', '任务仍在进行…')
+      this.addLog('TASK', task.request_id + ' → ' + task.status)
+      this.scheduleTaskRecovery(task.request_id, task.device_id)
+      return
+    }
+    this.markPendingAction('FAILED', task.status + '：' + task.detail)
+    this.pendingLightTarget = null
+    this.pendingModeTarget = null
+    this.pendingAuthorizationDecision = null
+    this.addLog('TASK', task.request_id + ' → ' + task.status + ' ' + task.detail)
+    if (task.status === TASK_NEEDS_INPUT) {
+      promptAction.showToast({ message: 'Agent 需要补充信息：' + task.detail, duration: 2500 })
+    }
+  }
+
+  private scheduleTaskRecovery(requestId: string, deviceId: string): void {
+    if (!this.pageActive) {
+      return
+    }
+    if (this.taskTimer !== -1) {
+      clearTimeout(this.taskTimer)
+    }
+    this.taskTimer = setTimeout(() => {
+      this.taskTimer = -1
+      AgentClient.getTask(requestId, deviceId)
+        .then((task: TaskRecord) => AgentClient.awaitTask(task))
+        .then((task: TaskRecord) => { this.handleTask(task) })
+        .catch((e: Error) => {
+          this.addLog('TASK', '轮询任务失败，保留 request_id：' + e.message)
+          if (this.pageActive) {
+            this.scheduleTaskRecovery(requestId, deviceId)
+          }
+        })
+    }, POLL_INTERVAL_MS)
+  }
+
+  private markPendingAction(state: string, message: string): void {
+    if (this.pendingActionKind === 'LIGHT') {
+      this.lightCmdState = state
+      this.lightCmdMsg = message
+    } else if (this.pendingActionKind === 'MODE') {
+      this.modeCmdState = state
+      this.modeCmdMsg = message
+    }
+  }
+
+  private failPendingAction(message: string): void {
+    this.markPendingAction('FAILED', message)
+    if (this.pendingActionKind === 'LIGHT') {
+      this.lightOn = this.pendingLightPrevious
+      this.pendingLightTarget = null
+    } else if (this.pendingActionKind === 'MODE') {
+      this.controlMode = this.pendingModePrevious
+      this.pendingModeTarget = null
+    }
+  }
+
+  // ---------- 用户操作：自然语言请求 → Product Agent → 授权 → Task ----------
   private toggleLight(target: boolean): void {
     if (!this.canOperate()) {
       return
     }
-    if (this.lightCmdState === 'SENDING') {
-      return // 防重入
+    if (this.lightCmdState === 'SENDING' || this.lightCmdState === 'UNKNOWN' ||
+      this.modeCmdState === 'SENDING' || this.modeCmdState === 'UNKNOWN') {
+      return
     }
-    const previous: boolean = this.lightOn
-    this.lightOn = target // 乐观更新
-    this.pendingLightTarget = target // 记录目标，供 UNKNOWN 回读确认比对
+    this.pendingActionKind = 'LIGHT'
+    this.pendingLightPrevious = this.lightOn
+    this.lightOn = this.pendingLightPrevious
+    this.pendingLightTarget = target
     this.lightCmdState = 'SENDING'
-    this.lightCmdMsg = '执行中…'
-    this.addLog('CMD', 'set_light(' + (target ? 'ON' : 'OFF') + ') 发送中')
-    AgentClient.setLight(DEVICE_ID, target ? 'ON' : 'OFF')
-      .then((res: ToolResult) => {
-        this.handleLightResult(res, target, previous)
+    this.lightCmdMsg = '提交请求…'
+    const text: string = target ? '开灯' : '关灯'
+    this.addLog('REQUEST', text + ' → Product Agent')
+    AgentClient.submitRequest(AgentClient.lightingDeviceId, text)
+      .then((task: TaskRecord) => { this.handleSubmittedTask(task, '请求 Product Agent：' + text) })
+      .catch((e: Error) => {
+        this.failPendingAction('请求失败')
+        this.addLog('REQUEST', '提交失败：' + e.message)
       })
   }
 
-  private handleLightResult(res: ToolResult, target: boolean, previous: boolean): void {
-    if (res.status === 'SUCCESS') {
-      this.lightCmdState = 'SUCCESS'
-      this.lightCmdMsg = '已执行'
-      this.pendingLightTarget = null
-      this.addLog('CMD', 'set_light → SUCCESS')
-      this.refresh() // 回读验证（软件层 E1）
-    } else if (res.status === 'FAILED') {
-      this.lightCmdState = 'FAILED'
-      this.lightOn = previous // 失败回滚
-      this.pendingLightTarget = null
-      const code: string = res.error !== null ? res.error.code : 'UNKNOWN_ERROR'
-      this.lightCmdMsg = '失败：' + code
-      this.addLog('CMD', 'set_light → FAILED ' + code)
-      if (code === 'MODE_CONFLICT') {
-        promptAction.showToast({ message: 'AUTO 模式下无法手动控灯，请先切换 REMOTE', duration: 2500 })
-      } else {
-        promptAction.showToast({ message: '灯控制失败：' + code, duration: 2000 })
-      }
-    } else {
-      // UNKNOWN：不推断成败，保持乐观值并标记未知，等待回读（契约 §13.1）
-      this.lightCmdState = 'UNKNOWN'
-      this.lightCmdMsg = '结果未知，回读确认中…'
-      this.addLog('CMD', 'set_light → UNKNOWN（RESULT_TIMEOUT），回读确认')
-      this.refresh()
-    }
-  }
-
-  // ---------- 用户操作：模式切换（确认对话框）----------
   private requestModeSwitch(mode: string): void {
-    if (mode === this.controlMode) {
+    if (mode === this.controlMode || !this.canOperate() || this.lightCmdState === 'SENDING' ||
+      this.lightCmdState === 'UNKNOWN' || this.modeCmdState === 'SENDING' || this.modeCmdState === 'UNKNOWN') {
       return
     }
-    if (!this.canOperate()) {
-      return
-    }
-    if (this.modeCmdState === 'SENDING') {
-      return
-    }
-    const hint: string = mode === 'AUTO'
-      ? '切换后立即按本地 AUTO 规则重算灯状态。'
-      : '切换后灯保持当前状态，等待手动控制。'
-    AlertDialog.show({
-      title: '切换控制模式',
-      message: '确定将控制模式从 ' + this.controlMode + ' 切换为 ' + mode + ' 吗？' + hint,
-      primaryButton: {
-        value: '取消',
-        action: () => {}
-      },
-      secondaryButton: {
-        value: '确认切换',
-        action: () => { this.sendModeSwitch(mode) }
-      },
-      cancel: () => {}
-    })
-  }
-
-  private sendModeSwitch(mode: string): void {
+    this.pendingActionKind = 'MODE'
+    this.pendingModePrevious = this.controlMode
+    this.pendingModeTarget = mode
     this.modeCmdState = 'SENDING'
-    this.modeCmdMsg = '执行中…'
-    this.pendingModeTarget = mode // 记录目标，供 UNKNOWN 回读确认比对
-    this.addLog('CMD', 'set_control_mode(' + mode + ') 发送中')
-    AgentClient.setControlMode(DEVICE_ID, mode)
-      .then((res: ToolResult) => {
-        if (res.status === 'SUCCESS') {
-          this.modeCmdState = 'SUCCESS'
-          this.modeCmdMsg = '已切换'
-          this.controlMode = mode
-          this.pendingModeTarget = null
-          this.addLog('CMD', 'set_control_mode → SUCCESS')
-          this.refresh()
-        } else if (res.status === 'FAILED') {
-          this.modeCmdState = 'FAILED'
-          this.pendingModeTarget = null
-          const code: string = res.error !== null ? res.error.code : 'UNKNOWN_ERROR'
-          this.modeCmdMsg = '失败：' + code
-          this.addLog('CMD', 'set_control_mode → FAILED ' + code)
-          promptAction.showToast({ message: '模式切换失败：' + code, duration: 2000 })
-        } else {
-          this.modeCmdState = 'UNKNOWN'
-          this.modeCmdMsg = '结果未知，回读确认中…'
-          this.addLog('CMD', 'set_control_mode → UNKNOWN，回读确认')
-          this.refresh()
-        }
+    this.modeCmdMsg = '提交请求…'
+    const text: string = '将灯光控制模式切换为 ' + mode
+    this.addLog('REQUEST', text + ' → Product Agent')
+    AgentClient.submitRequest(AgentClient.lightingDeviceId, text)
+      .then((task: TaskRecord) => { this.handleSubmittedTask(task, '请求 Product Agent：' + text) })
+      .catch((e: Error) => {
+        this.failPendingAction('请求失败')
+        this.addLog('REQUEST', '提交失败：' + e.message)
       })
   }
 
   // ---------- 操作前置检查：STALE/OFFLINE 禁止控制（契约 §5）----------
   private canOperate(): boolean {
+    if (!this.deploymentReady) {
+      promptAction.showToast({ message: 'Product Agent 部署配置未就绪', duration: 2000 })
+      return false
+    }
     if (this.availability === STATUS_OFFLINE) {
       promptAction.showToast({ message: '设备离线，无法执行操作', duration: 2000 })
       return false
@@ -968,40 +1271,38 @@ struct Index {
     return n < 10 ? '0' + n.toString() : n.toString()
   }
 
-  private strOf(v: boolean | string | null): string {
-    if (v === null) {
-      return '-'
-    }
-    if (typeof v === 'boolean') {
-      return v ? 'true' : 'false'
-    }
-    return v
+  private statusText(): string {
+    return this.availabilityText(this.availability)
   }
 
-  private statusText(): string {
-    if (this.availability === STATUS_ONLINE) {
+  private statusColor(): string {
+    return this.availabilityColor(this.availability)
+  }
+
+  private availabilityText(value: string): string {
+    if (value === STATUS_ONLINE) {
       return '在线'
     }
-    if (this.availability === STATUS_STALE) {
+    if (value === STATUS_STALE) {
       return '陈旧'
     }
-    if (this.availability === STATUS_OFFLINE) {
+    if (value === STATUS_OFFLINE) {
       return '离线'
     }
     return '未知'
   }
 
-  private statusColor(): string {
-    if (this.availability === STATUS_ONLINE) {
-      return '#18a058' // 绿
+  private availabilityColor(value: string): string {
+    if (value === STATUS_ONLINE) {
+      return '#18a058'
     }
-    if (this.availability === STATUS_STALE) {
-      return '#f0a020' // 黄
+    if (value === STATUS_STALE) {
+      return '#f0a020'
     }
-    if (this.availability === STATUS_OFFLINE) {
-      return '#e64545' // 红
+    if (value === STATUS_OFFLINE) {
+      return '#e64545'
     }
-    return '#999999' // 灰
+    return '#999999'
   }
 
   // -------------------------------------------------------------------------
@@ -1015,7 +1316,17 @@ struct Index {
           this.HeaderBar()
 
           // 6. 错误提示横幅：离线红色 / 陈旧黄色
-          if (this.apiError || this.availability === STATUS_OFFLINE) {
+          if (!this.deploymentReady) {
+            Row() {
+              Text('请由部署层注入 Product Agent 地址和 Agent API Token：' + this.deploymentError)
+                .fontSize(13)
+                .fontColor(Color.White)
+            }
+            .width('100%')
+            .padding({ top: 8, bottom: 8, left: 12, right: 12 })
+            .backgroundColor('#e64545')
+            .borderRadius(8)
+          } else if (this.apiError || this.availability === STATUS_OFFLINE) {
             Row() {
               Text('设备离线 / 无法连接 Agent —— 控制操作不可用')
                 .fontSize(13)
@@ -1045,10 +1356,8 @@ struct Index {
               .selectedColor('#8a63d2')
               .onChange((on: boolean) => {
                 this.demoMode = on
-                AgentClient.configure(AGENT_API_BASE, on)
-                // 切换事件源：演示模式 → DemoAgent；真实模式 → WS
-                AgentClient.unsubscribeEvents()
-                AgentClient.subscribeEvents(DEVICE_ID, (msg: PushMessage) => { this.onPush(msg) })
+                this.configureClient(on)
+                this.refresh()
                 this.addLog('SYSTEM', on ? '已切换到演示模式（本地模拟，不代表实体闭环）' : '已切换到真实 Agent 接口')
               })
           }
@@ -1062,13 +1371,10 @@ struct Index {
                 .fontSize(12)
                 .height(28)
                 .backgroundColor('#8a63d2')
-                .onClick(() => { DemoAgent.get().simulateMotionEvent() })
-              Button('模拟自治请求')
-                .fontSize(12)
-                .height(28)
-                .backgroundColor('#e64545')
-                .margin({ left: 8 })
-                .onClick(() => { DemoAgent.get().simulateAutonomyRequest() })
+                .onClick(() => {
+                  DemoAgent.get().simulateMotionEvent()
+                  this.refresh()
+                })
             }
             .width('100%')
           }
@@ -1079,6 +1385,37 @@ struct Index {
               this.motionDetected ? '#e64545' : '#999999', this.flashMotion)
             this.SensorCard('环境明暗', this.isBright ? '明亮' : '昏暗',
               this.isBright ? '#18a058' : '#5a5a5a', this.flashBright)
+          }
+          .width('100%')
+
+          // 0.2-env-draft1 只读环境节点；失败不污染灯光节点状态。
+          Column({ space: 8 }) {
+            Row() {
+              Text(this.environmentDeviceName + ' · 环境节点')
+                .fontSize(13)
+                .fontWeight(FontWeight.Medium)
+                .fontColor('#444444')
+              Blank()
+              Circle()
+                .width(8)
+                .height(8)
+                .fill(this.availabilityColor(this.environmentAvailability))
+              Text(this.environmentError ? '待接入/不可用' : this.availabilityText(this.environmentAvailability))
+                .fontSize(11)
+                .fontColor(this.availabilityColor(this.environmentAvailability))
+                .margin({ left: 5 })
+            }
+            .width('100%')
+            Row({ space: 12 }) {
+              this.SensorCard('温度', this.temperatureText, '#0a59f7', false)
+              this.SensorCard('相对湿度', this.humidityText, '#18a058', false)
+            }
+            .width('100%')
+            Text('schema 0.2-env-draft1 · 最后更新 ' + this.environmentUpdateText)
+              .fontSize(10)
+              .fontColor('#aaaaaa')
+              .width('100%')
+              .textAlign(TextAlign.End)
           }
           .width('100%')
 
@@ -1105,7 +1442,7 @@ struct Index {
           this.LogCard()
 
           // 诚实性声明（ARCHITECTURE.md：界面状态必须来自真实回读）
-          Text('状态来自 Agent 回读；命令受理 ≠ 实体闭环验证')
+          Text('状态来自 Product Agent 回读；请求受理 ≠ 实体闭环验证')
             .fontSize(10)
             .fontColor('#bbbbbb')
             .width('100%')
@@ -1200,7 +1537,8 @@ struct Index {
           .fontColor(this.lightCmdState === 'FAILED' || this.lightCmdState === 'UNKNOWN' ? '#e64545' : '#999999')
         Toggle({ type: ToggleType.Switch, isOn: this.lightOn })
           .selectedColor('#0a59f7')
-          .enabled(this.lightCmdState !== 'SENDING')
+          .enabled(this.lightCmdState !== 'SENDING' && this.lightCmdState !== 'UNKNOWN' &&
+            this.modeCmdState !== 'SENDING' && this.modeCmdState !== 'UNKNOWN')
           .onChange((isOn: boolean) => { this.toggleLight(isOn) })
       }
       .width('100%')
@@ -1250,6 +1588,8 @@ struct Index {
       .padding({ left: 18, right: 18, top: 6, bottom: 6 })
       .backgroundColor(this.controlMode === m ? '#0a59f7' : Color.Transparent)
       .borderRadius(6)
+      .enabled(this.lightCmdState !== 'SENDING' && this.lightCmdState !== 'UNKNOWN' &&
+        this.modeCmdState !== 'SENDING' && this.modeCmdState !== 'UNKNOWN')
       .onClick(() => { this.requestModeSwitch(m) })
   }
 

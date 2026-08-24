@@ -29,6 +29,8 @@ import agent.tool.*
 import agent.planner.*
 import agent.failure.*
 import agent.memory.*
+import agent.runtime.*
+import agent.service.*
 import std.collection.*
 import std.env.*
 import std.sync.*
@@ -461,62 +463,6 @@ public class EventCapture {
     }
 }
 
-/// AgentRuntime：组装 ContextPlanner / TaskPlanner / ToolRegistry / FailureRouter / MemoryPipeline。
-public class AgentRuntime {
-    public static func buildRegistry(adapter: DeviceAdapter): ToolRegistry {
-        let reg = ToolRegistry()
-        reg.register(GetStateTool(adapter))
-        reg.register(SetLightTool(adapter))
-        reg.register(SetControlModeTool(adapter))
-        return reg
-    }
-
-    /// 统一入口：分类 → 所需信息 → 任务图 → 执行。
-    /// @param label 场景标签（仅用于打印）
-    public static func handle(
-        adapter: DeviceAdapter,
-        input: InputClass,
-        text: String,
-        deviceId: String,
-        policy: AutonomyPolicy,
-        memory: MemoryPipeline,
-        label: String
-    ): RunOutcome {
-        let planner = ContextPlanner()
-        let info = planner.determineRequiredInfo(input, text)
-        let registry = AgentRuntime.buildRegistry(adapter)
-        let ctx = ExecutionContext(input, deviceId, registry, memory, FailureRouter(), policy, RequestIds())
-        let graph = TaskPlanner().plan(input, text, info, ctx)
-        let outcome = TaskPlanner().execute(graph, ctx)
-        // 打印执行轨迹 + 记忆
-        println("  [" + label + "] 输入分类=" + input.toString() + " 所需信息: " + info.describe())
-        println("  任务图: " + graph.describe())
-        for (t in ctx.trace) {
-            println("    " + t)
-        }
-        println("  结果: " + outcome.describe())
-        println("  记忆(" + memory.count().toString() + "):")
-        for (e in memory.all()) {
-            println("    " + e.describe())
-        }
-        return outcome
-    }
-
-    /// 事件入口：事件文本 → 分类 → 处理。
-    public static func handleEvent(
-        adapter: DeviceAdapter,
-        ev: DeviceEvent,
-        deviceId: String,
-        policy: AutonomyPolicy,
-        memory: MemoryPipeline,
-        label: String
-    ): RunOutcome {
-        let text = "event:" + ev.name()
-        let input = ContextPlanner().classifyInput(text)
-        return AgentRuntime.handle(adapter, input, text, deviceId, policy, memory, label)
-    }
-}
-
 /// 新组件自检：planner / tool / failure / memory / bootstrap。
 public class RuntimeCheck {
     public static let EMBEDDED_PROJECT_JSON: String =
@@ -589,10 +535,11 @@ public class RuntimeCheck {
         failures += Demo.check(firstStep(gEv) == "check_authorization", "graph: event 首步授权检查")
 
         // ---- 4. ToolRegistry 声明 ----
-        failures += Demo.check(reg.count() == 3, "registry: 注册 3 个工具")
+        failures += Demo.check(reg.count() == 5, "registry: 注册 5 个工具")
         failures += Demo.check(
-            reg.has("get_state") && reg.has("set_light") && reg.has("set_control_mode"),
-            "registry: get_state/set_light/set_control_mode")
+            reg.has("get_state") && reg.has("get_profile_state") && reg.has("get_env_state") &&
+            reg.has("set_light") && reg.has("set_control_mode"),
+            "registry: typed/generic reads plus lighting commands")
         var descOk = true
         for (d in reg.list()) {
             if (d.name.size == 0 || d.inputs.size == 0 || d.output.size == 0 || d.verification.size == 0) {
@@ -1061,9 +1008,12 @@ main(args: Array<String>): Int64 {
         return runMockChecks()
     }
     try {
+        if (args[0] == "--serve") {
+            return ProductAgentServiceCli.run(args)
+        }
         return RealCli.run(args)
     } catch (e: Exception) {
-        println("real gateway operation failed: ${e.message}")
+        println("agent operation failed: ${e.message}")
         return 2
     }
 }

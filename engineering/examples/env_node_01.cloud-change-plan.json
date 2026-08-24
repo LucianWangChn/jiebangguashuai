@@ -1,0 +1,86 @@
+{
+  "schema_version": "1.0",
+  "kind": "cloud_change_plan",
+  "task_id": "env-node-01-sle-bridge-20260824",
+  "target_device": "env_node_01",
+  "risk": "R3_CLOUD_MUTATION",
+  "apply": false,
+  "status": "BLOCKED",
+  "decision": "NEEDS_DECISION",
+  "inputs": {
+    "task": {
+      "path": "engineering/examples/env_node_01.task.yaml",
+      "sha256": "6f4b953a449c0436140b82d170f4272f48ade8347fd00b9200eee18cbda64e96",
+      "status": "PRESENT"
+    },
+    "manifest": {
+      "path": "engineering/examples/env_node_01.manifest.yaml",
+      "sha256": "3cd02aca6ae1260289a60748a3863bf2d0839328581ea3a7a982da97535f89e5",
+      "status": "PRESENT"
+    },
+    "current_snapshot": {
+      "path": null,
+      "sha256": null,
+      "status": "MISSING"
+    },
+    "desired_model": {
+      "path": null,
+      "sha256": null,
+      "status": "MISSING"
+    },
+    "affected_inventory": {
+      "path": null,
+      "sha256": null,
+      "status": "MISSING"
+    }
+  },
+  "observed": {
+    "task_cloud_status": "UNKNOWN",
+    "task_strategy": null,
+    "manifest_representation": {
+      "value": "BRIDGE_SUBDEVICE",
+      "status": "PARTIAL",
+      "source": "目标设计；R3 云表示尚未确定或回读"
+    },
+    "selected_strategy": null
+  },
+  "exact_apply": {
+    "mode": "UNKNOWN",
+    "affected_devices": [
+      "env_node_01",
+      "room_node_01"
+    ],
+    "inventory_devices": [],
+    "compatibility_status": "UNKNOWN",
+    "evidence": []
+  },
+  "model_diff": {
+    "status": "NOT_COMPUTED",
+    "current_sha256": null,
+    "desired_sha256": null,
+    "operations": []
+  },
+  "authorization": {
+    "required": true,
+    "status": "NOT_GRANTED",
+    "bound_plan_id": null
+  },
+  "external_actions": {
+    "cloud_read": false,
+    "cloud_write": false,
+    "gateway_start": false,
+    "serial_access": false,
+    "hardware_access": false
+  },
+  "blockers": [
+    {
+      "code": "CLOUD_REPRESENTATION_NEEDS_DECISION",
+      "detail": "The current task has not resolved the cloud representation/product strategy; draft hints are not promoted to a decision."
+    },
+    {
+      "code": "EXACT_APPLY_MODE_UNKNOWN",
+      "detail": "The task has not decided whether the product model is EXACT_REPLACE or NONE."
+    }
+  ],
+  "plan_id": "sha256:e7f3579eaefe5233a6bbb44bcc47fde20dbddaa29aa1134115cdb422ec6cbbb7"
+}

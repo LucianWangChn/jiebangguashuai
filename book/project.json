@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated_at": "2026-08-23",
+  "updated_at": "2026-08-24",
   "status": "PARTIAL",
   "goal": "Build a real-device, end-cloud collaborative Agent with verified control, autonomy, recovery and capability evolution.",
   "principles": [
@@ -18,7 +18,8 @@
     "hardware_ws63": {
       "path": "hardware/ws63",
       "public_entry": "hardware/ws63/workflow.ps1",
-      "status": "GATEWAY_INTEGRATED_VERIFIED_ON_DEVICE"
+      "status": "REAL_DEVICE_BASELINE_AND_DUAL_PROFILE_BUILD_E1",
+      "note": "现役 room_node_01 仍是 v0.2.2 SMART_ROOM/DIRECT_IOTDA 的 E4 基线。修复后 ENV_NODE 与 ROOM_NODE clean build 分别为 ENV_NODE-20260824-043119-f2ab33a3 / 0a13e934...06a2 和 ROOM_NODE-20260824-043313-5f76f27e / 8f9f5538...3186，map 隔离守卫均通过。PowerShell 5.1/7 的显式 UTF-8 JSON 读取和 native stderr/exit-code 边界已有 E1 回归，但新固件仍未烧录、启动或实测，不能继承现役 E4。"
     },
     "device_contract": {
       "path": "book/contracts/DEVICE_CONTRACT.md",
@@ -26,41 +27,147 @@
       "version": "0.1-rc1",
       "status": "RELEASE_CANDIDATE"
     },
+    "env_sensing_contract": {
+      "path": "book/contracts/env-sensing-contract.md",
+      "schema": "book/contracts/env-sensing-contract.schema.json",
+      "version": "0.2-env-draft1",
+      "status": "DRAFT"
+    },
+    "oh_agent_boundary_contract": {
+      "path": "book/contracts/openharmony-agent-service-contract.md",
+      "version": "0.1-draft1",
+      "status": "DRAFT"
+    },
     "agent": {
       "path": "agent",
       "public_entry": "agent/build.ps1",
       "runtime_entry": "agent/run.ps1",
-      "status": "REAL_GATEWAY_ADAPTER_SOFTWARE_VERIFIED",
-      "note": "Mock scenarios and the RealGatewayAdapter stdx HTTP/SSE chain are verified against a localhost fixture at E1. Proxy bypass, conservative UNKNOWN mapping, callback self-unsubscribe, /health control-owner admission and Planner-to-HTTP readback are covered. The formal runtime topology is OpenHarmony <-> Agent <-> Gateway <-> IoTDA/device, but the Agent currently exposes only command-line entry points; the OpenHarmony-facing request, authorization, task-status and event service boundary plus the physical E2E remain pending."
+      "status": "PRODUCT_AGENT_HTTP_SOFTWARE_VERIFIED",
+      "note": "RealGatewayAdapter 已支持 lighting/environment 异构快照；Product Agent --serve、授权门、主体绑定、请求幂等、冲突、UNKNOWN、AUTO/REMOTE 精确意图和进程内 TaskStore 已通过 Cangjie 构建、单测与 localhost HTTP 黑盒 E1。尚未连接正式 Gateway、IoTDA 或实体设备，OH-Agent 契约仍为 DRAFT。"
     },
     "gateway": {
       "path": "gateway",
       "public_entry": "gateway/run.ps1",
-      "status": "REAL_DEVICE_VERIFIED",
-      "note": "Exact IoTDA model, dual application topics, Device Contract validation, presence policy, command ACK plus shadow readback, idempotency and localhost Agent API are implemented. control_owner isolates Agent and presence-policy ownership; /health client admission plus a server-side POST ownership fence, transactional start/stop, command admission drain and AUTO restoration failure propagation are verified in software. A Node.js simulated roundtrip reference is retained for offline verification."
+      "status": "REAL_DEVICE_BASELINE_AND_MULTI_DEVICE_RUNTIME_E1",
+      "note": "room_node_01 的 exact model、IoTDA/Gateway 实链仍保持既有 E4。devices[] 已接入正式 Config/Runtime/MQTT/API，支持异构 Schema、状态/事件分区、显式 bridge/envelope 归属和只读 env 命令隔离；当前回归为 74 项 Python 测试加 21 项 Node 契约检查。env_node_01 的真实 SLE、云映射和设备数据仍未验证。"
     },
     "engineering_harness": {
       "path": "engineering",
       "public_entry": "engineering/scripts/validate_engineering.py",
       "status": "PARTIAL",
       "project_assets_status": "SOFTWARE_VERIFIED",
-      "external_codearts_runtime_status": "READ_ONLY_SKILL_LOADING_VERIFIED_AUTH_EXTERNAL",
+      "external_codearts_runtime_status": "LIVE_READ_ONLY_AUDIT_VERIFIED_VIA_LAUNCHER_AUTH_EXTERNAL_TIME_BOUND",
       "engineering_memory": {
         "path": "engineering/memory/records.yaml",
         "schema": "engineering/schemas/engineering-memory.schema.json",
         "status": "SOFTWARE_VERIFIED",
-        "active_records": 6,
+        "active_records": 14,
+        "candidate_records": 5,
         "retrievable_status": "ACTIVE_ONLY",
         "evidence_model": "PER_ITEM_SOURCE_LOCATOR_REVISION_AND_E2_PLUS_ARTIFACT",
         "validation": "REPOSITORY_CONTAINMENT_LOCATOR_REVISION_SUPERSESSION_AND_ACTIVE_COUNT",
         "precedence": "CURRENT_EVIDENCE_AND_FACTS_OVER_MEMORY"
       },
-      "note": "Machine-readable manifests and registries, generic CREATE_DEVICE/EVOLVE_DEVICE templates, EngineeringTask/Result/Memory schemas, six CodeArts project skills, project rules, validator and doctor are software-verified. Engineering Memory quarantines CANDIDATE records, retrieves ACTIVE only, anchors every evidence item to a repository file/locator/revision and requires an artifact for E2+. No future device identity or capability is pre-seeded. CodeArts CLI 26.8.8 has loaded the project Rule/Skills and completed read-only Harness/Memory acceptance; credentials remain external and are not persisted, so each fresh authenticated run still requires local process injection."
+      "risk_gates": {
+        "cloud_change_plan": "engineering/examples/env_node_01.cloud-change-plan.json",
+        "cloud_plan_id": "sha256:e7f3579eaefe5233a6bbb44bcc47fde20dbddaa29aa1134115cdb422ec6cbbb7",
+        "device_deployment_preflight": "engineering/examples/env_node_01.device-deployment-preflight.json",
+        "device_preflight_id": "sha256:d0328c4f6d771392eafe3c858357a5e7aa73ded1ec236f704d0fadf6cbc12541",
+        "tests": "15_PASS",
+        "cloud_status": "BLOCKED_NEEDS_DECISION_APPLY_FALSE",
+        "physical_status": "BLOCKED_APPLY_FALSE",
+        "execution_semantics": "OFFLINE_ARTIFACT_NOT_AUTHORIZATION_GRANT_OR_EXECUTION_RECEIPT"
+      },
+      "latest_codearts_audit": {
+        "evidence_id": "20260824-143857-2d4f13c18ab3",
+        "launcher_status": "PASS",
+        "session_id": "ses_fcd815e86ffer5RHzFOGXwrq11",
+        "verdict": "PASS",
+        "scope": "CURRENT_REPOSITORY_READ_ONLY_HARNESS_AUDIT",
+        "permission_mode": "SANDBOX",
+        "execution_boundary": "CLI_SANDBOX_REQUESTED_PLUS_POST_RUN_VERIFICATION",
+        "cli_version": "26.8.8",
+        "model_ids": [
+          "GLM-5.2"
+        ],
+        "completed_skills": [
+          "inspect-aiot-project",
+          "verify-engineering-change"
+        ],
+        "raw_events": 72,
+        "bash_allowlist": "6_OF_6_PASS",
+        "read_calls": 30,
+        "required_reads": "18_OF_18_PASS",
+        "incomplete_required_reads": 0,
+        "observed_truncated_reads": 12,
+        "tools": [
+          "bash",
+          "read",
+          "skill",
+          "todowrite"
+        ],
+        "write_tools": "NONE",
+        "session_export": "PASS",
+        "git_visible_integrity": "11_OF_11_PAIRS_MATCH",
+        "credential_value_scan": "PASS_NOT_RETAINED",
+        "doctor_exit_code": 0,
+        "doctor_timed_out": false,
+        "runner_exit_code": 0,
+        "runner_timed_out": false,
+        "child_environment": "EXPLICIT_ALLOWLIST_V1_NO_WHOLE_PARENT_INHERITANCE_VALUES_NOT_RECORDED",
+        "secret_acl": "CURRENT_USER_ONLY",
+        "credentials_cleared": true,
+        "product_chain_consistency": "NOT_EVALUATED_BY_READ_ONLY_HARNESS_AUDIT",
+        "highest_evidence_level": "E1",
+        "closeout_semantics": "READ_ONLY_EVIDENCE_INPUT_ONLY",
+        "completed_at": "2026-08-24T14:55:29.1280484+08:00"
+      },
+      "historical_codearts_audits": [
+        {
+          "evidence_id": "20260824-051300-harmony-preflight-codearts",
+          "session_id": "ses_fcf8828a7ffez7TnAKGxe7mt83",
+          "verdict": "CURRENT_POLICY_INCOMPLETE",
+          "legacy_checker_verdict": "PASS",
+          "scope": "CURRENT_HARMONY_HAP_R3_R4_PREFLIGHT_WS63_UTF8_R1_R2_E1",
+          "raw_events": 70,
+          "bash_allowlist": "14_OF_14_PASS",
+          "read_calls": 12,
+          "complete_reads": 9,
+          "truncated_reads": 3,
+          "truncated_read_paths": [
+            "engineering/examples/env_node_01.result.yaml",
+            "engineering/memory/records.yaml",
+            "engineering/registry/interfaces.yaml"
+          ],
+          "write_tools": "NONE",
+          "git_visible_integrity": "11_OF_11_PAIRS_MATCH",
+          "credential_value_scan": "PASS_NOT_RETAINED",
+          "closeout_semantics": "LEGACY_CHECKER_PASS_RECLASSIFIED_AFTER_TRUNCATED_READ_REVIEW"
+        }
+      ],
+      "latest_codearts_evidence_hashes": {
+        "launcher_receipt_sha256": "eafed81c4677dae5932f4317c73e267eee607d0ab77c22b7238ba41e73b52243",
+        "runner_verdict_sha256": "682459ca034dfd7216895ff33b888c65f800e242d9c9f86db52ad2167d2988e0",
+        "raw_jsonl_sha256": "e9be42b71ff8315dab27ac19ec23cec95422f93c65ac4204cab3cee1f2e23718",
+        "session_export_sha256": "7efac1a96da2d692d50c9a4f153d7cff13d1d05e9c6b541374bf112a25a7f84c"
+      },
+      "public_runner": {
+        "credential_launcher": "engineering/tools/codearts-env-launcher.ps1",
+        "entry": "engineering/tools/codearts-runner.ps1",
+        "mode": "READ_ONLY_AUDIT",
+        "status": "LIVE_READ_ONLY_AUDIT_PASS_VIA_LAUNCHER",
+        "default_command_mode": "SANDBOX",
+        "isolated_auto_mode": "EXPLICIT_R2_EXCEPTION_DETECTIVE_CONTROLS_ONLY",
+        "evidence_output": "IGNORED_LOCAL_ONLY",
+        "credentials": "EXTERNAL_IGNORED_CURRENT_USER_ACL_FILE_TO_EXPLICIT_CHILD_ENVIRONMENT",
+        "limitations": "OFFLINE_TESTS_ALONE_DO_NOT_PROVE_AUTH_ENV_ALLOWLIST_NOT_OS_CONTAINMENT_CALLER_SHELL_NOT_CLEARED_APPLY_R1_R2_ALLOWED_CHANGE_PATHS_STRUCTURED_REQUEST_RECEIPT_COMPLETE_STDOUT_AND_PRODUCT_AGENT_ORCHESTRATION_NOT_IMPLEMENTED"
+      },
+      "note": "Machine-readable manifests and registries, generic CREATE_DEVICE/EVOLVE_DEVICE templates, EngineeringTask/Result/Memory schemas, six CodeArts project skills, project rules, validator and doctor are software-verified. Engineering Memory contains 14 ACTIVE and 5 quarantined CANDIDATE records; ACTIVE-only retrieval, source/locator/revision anchoring and E2+ artifact rules remain enforced. A real CodeArts CLI 26.8.8 invocation through the strict credential Launcher completed Launcher, Doctor, Runner and post-run checker with PASS under evidence 20260824-143857-2d4f13c18ab3. This time-bound E1 receipt proves that invocation's authentication, Skill loading and read-only audit, not future availability, OS containment, Product Agent orchestration, APPLY_R1_R2, cloud or physical behavior. The old 20260824-051300 audit remains historical CURRENT_POLICY_INCOMPLETE because three required reads were truncated. Credentials remain external; historical chats, sessions and logs are not credential discovery sources, and no future device identity or capability is pre-seeded."
     },
     "harmony": {
       "path": "harmony",
-      "status": "SOURCE_PARTIAL",
-      "note": "One ArkTS page is present. The formal product path is OpenHarmony <-> Agent <-> Gateway <-> IoTDA/device; the OpenHarmony-Agent service contract, complete project metadata, interface migration, build verification and device evidence are pending. Direct Harmony-to-Gateway access is diagnostic only and is not the formal product path."
+      "status": "HARMONYOS_UNSIGNED_HAP_BUILD_E1_NOT_DEPLOYED",
+      "note": "完整 Stage/HAP 工程只消费 Product Agent requests/authorizations/tasks/snapshot 四接口，以同 request_id 恢复任务并按 lighting/environment profile 分流；EntryAbility 通过受控 Want parameters 注入配置。12 项静态测试、ArkTS 类型检查和 clean build 通过。每轮 HAP raw SHA 只绑定该次 preserved artifact 与构建日志；ZIP 元数据会导致跨构建漂移，当前不声明 reproducible build。证据仅覆盖 DevEco 6.1.1/Hvigor 6.24.4/HarmonyOS SDK 6.1.1.125 API24，不声明任意 OpenHarmony 发行版兼容、签名、安装、网络、真机或实体 E2E。"
     }
   },
   "capabilities": {
@@ -86,7 +193,7 @@
     },
     "exact_agent_device_control": {
       "status": "PARTIAL",
-      "note": "Planner-to-HTTP command and readback are verified against a localhost fixture; the formal Gateway and physical device are not yet exercised by Agent.",
+      "note": "Product Agent 授权后 Planner-to-Tool-to-RealGatewayAdapter 命令与回读已通过 localhost E1；正式 Gateway、IoTDA 与实体设备尚未被 Agent 调用。",
       "target": "E5"
     },
     "authorized_home_autonomy": {
@@ -96,6 +203,36 @@
     },
     "physical_fault_recovery": {
       "status": "TARGET",
+      "target": "E5"
+    },
+    "env_temperature_read": {
+      "status": "TARGET",
+      "note": "0.2-env-draft1、Gateway Runtime、Agent env Tool 和 ENV_NODE/AHT20 固件均有 E1 软件或构建证据；候选传感器型号/接线、SLE、云端和真实读数未验证",
+      "target": "E4"
+    },
+    "env_humidity_read": {
+      "status": "TARGET",
+      "note": "0.2-env-draft1、Gateway Runtime、Agent env Tool 和 ENV_NODE/AHT20 固件均有 E1 软件或构建证据；候选传感器型号/接线、SLE、云端和真实读数未验证",
+      "target": "E4"
+    },
+    "sle_bridge_uplink": {
+      "status": "TARGET",
+      "note": "sle_env_client、sle_gateway_server 与 env_wire_codec 已分别进入 ENV/ROOM 真实 SDK clean build；T/G 未烧录、配对、传帧或执行断链恢复实测",
+      "target": "E4"
+    },
+    "multi_device_gateway_partition": {
+      "status": "PARTIAL",
+      "note": "正式 Config/Runtime/MQTT/API 多设备 route 与异构 Schema 已完成 E1 软件验证；尚无 env_node_01 云/设备实链或物理故障隔离证据",
+      "target": "E5"
+    },
+    "oh_agent_boundary_contract": {
+      "status": "PARTIAL",
+      "note": "Cangjie Product Agent HTTP 与 Harmony unsigned HAP 均已对齐 v0.1-draft1 并通过 E1；契约在兼容审查后仍为 DRAFT，HAP 尚未签名、安装或真机部署",
+      "target": "E5"
+    },
+    "product_agent_request_lifecycle": {
+      "status": "PARTIAL",
+      "note": "Token、请求、授权、Task、snapshot、幂等冲突和 UNKNOWN 已通过 localhost E1；TaskStore 仅进程内，未接正式 Gateway/实体链",
       "target": "E5"
     }
   },
@@ -114,11 +251,26 @@
       "board_revision": "UNKNOWN"
     }
   ],
-  "active_task": null,
+  "active_task": {
+    "task_id": "env-node-01-sle-bridge-20260824",
+    "task_path": "engineering/examples/env_node_01.task.yaml",
+    "result_path": "engineering/examples/env_node_01.result.yaml",
+    "task_state": "IN_PROGRESS",
+    "result_status": "PARTIAL",
+    "highest_evidence_level": "E1",
+    "target_binding_status": "UNBOUND",
+    "cloud_verification": "NOT_RUN",
+    "physical_verification": "NOT_RUN"
+  },
+  "conditional_evolution_demo": {
+    "path": "engineering/scenarios/actuator-evolution-demo.md",
+    "status": "DEFERRED_PRECONDITION",
+    "reason": "env_node_01 is not an active Registry Manifest and remains UNBOUND; no second active task may be created"
+  },
   "next_engineering_gate": {
-    "status": "WAITING_FOR_USER_DEVICE_REQUEST",
-    "classification": "RUNTIME_CREATE_OR_EVOLVE",
-    "constraint": "COM3_PROTECTED_FOR_ROOM_NODE_01; CLOUD_R3_AND_EACH_PHYSICAL_R4_REQUIRE_FRESH_AUTHORIZATION",
-    "next_gate": "After the user supplies a concrete device goal, CodeArts must inspect current facts, discover missing information and create a task-specific draft without relying on pre-seeded future-device assumptions."
+    "status": "R1_R2_E1_COMPLETE_R3_R4_PREFLIGHT_BLOCKED",
+    "classification": "CREATE_DEVICE_EVOLVE_DEVICE",
+    "constraint": "ONLY_R1_REPO_EDIT_AND_R2_BUILD_TEST_AUTHORIZED; R3_CLOUD_MUTATION_AND_R4_FLASH_OR_PHYSICAL_NOT_RUN; COM3_PROTECTED_FOR_ROOM_NODE_01",
+    "next_gate": "补齐 R3 strategy/current snapshot/desired model/full inventory 与 R4 asset/board model/revision/port/PnP/structured BUILD_SUCCESS map result，重算离线 artifact 后再申请精确绑定的一次性授权；离线 artifact 不是执行许可。"
   }
 }

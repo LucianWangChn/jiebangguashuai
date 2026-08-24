@@ -20,8 +20,8 @@ class ApplicationSubscriber:
     def __init__(
         self,
         config: GatewayConfig,
-        on_property: Callable[[bytes], None],
-        on_contract: Callable[[bytes], None],
+        on_property: Callable[[bytes, str], None],
+        on_contract: Callable[[bytes, str], None],
         on_error: Callable[[str], None] | None = None,
     ) -> None:
         config.require_mqtt()
@@ -29,6 +29,8 @@ class ApplicationSubscriber:
         self.on_property = on_property
         self.on_contract = on_contract
         self.on_error = on_error or (lambda _message: None)
+        self.property_topics = frozenset(config.property_topics)
+        self.contract_topics = frozenset(config.contract_topics)
         self.connected = threading.Event()
         self._client = mqtt.Client(
             mqtt.CallbackAPIVersion.VERSION2,
@@ -69,9 +71,7 @@ class ApplicationSubscriber:
         if not _reason_ok(reason_code):
             self.on_error(f"MQTTS connection failed: {reason_code}")
             return
-        client.subscribe(
-            [(self.config.property_topic, 1), (self.config.contract_topic, 1)]
-        )
+        client.subscribe([(topic, 1) for topic in self.config.mqtt_topics])
         self.connected.set()
 
     def _on_disconnect(
@@ -88,10 +88,10 @@ class ApplicationSubscriber:
 
     def _on_message(self, _client: mqtt.Client, _userdata: Any, message: Any) -> None:
         try:
-            if message.topic == self.config.property_topic:
-                self.on_property(message.payload)
-            elif message.topic == self.config.contract_topic:
-                self.on_contract(message.payload)
+            if message.topic in self.property_topics:
+                self.on_property(message.payload, str(message.topic))
+            elif message.topic in self.contract_topics:
+                self.on_contract(message.payload, str(message.topic))
         except Exception as exc:  # The MQTT network loop must survive malformed messages.
             self.on_error(str(exc))
 

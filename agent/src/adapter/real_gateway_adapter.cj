@@ -565,16 +565,32 @@ public class RealGatewayAdapter <: DeviceAdapter {
         this.transport = transport
     }
 
-    public func getState(deviceId: String): DeviceSnapshot {
+    public func getProfileState(deviceId: String): ProfileDeviceSnapshot {
         let response = transport.request("GET", devicePath(deviceId, "/state"), None, "application/json")
         if (response.status != 200) {
             throw ContractError("Gateway get_state failed with HTTP ${response.status}")
         }
-        let snapshot = DeviceSnapshot.fromJson(response.body)
-        if (snapshot.device.device_id != deviceId) {
+        let snapshot = ProfileDeviceSnapshot.fromJson(response.body)
+        if (snapshot.deviceId() != deviceId) {
             throw ContractError("Gateway get_state returned a different device_id")
         }
         return snapshot
+    }
+
+    public func getState(deviceId: String): DeviceSnapshot {
+        match (getProfileState(deviceId)) {
+            case ProfileDeviceSnapshot.Lighting(snapshot) => return snapshot
+            case ProfileDeviceSnapshot.Environment(_) =>
+                throw ContractError("Gateway device '${deviceId}' is not a lighting profile")
+        }
+    }
+
+    public func getEnvState(deviceId: String): EnvDeviceSnapshot {
+        match (getProfileState(deviceId)) {
+            case ProfileDeviceSnapshot.Environment(snapshot) => return snapshot
+            case ProfileDeviceSnapshot.Lighting(_) =>
+                throw ContractError("Gateway device '${deviceId}' is not an environment profile")
+        }
     }
 
     /// Mutating Agent flows require exclusive command ownership. The Gateway
@@ -603,6 +619,10 @@ public class RealGatewayAdapter <: DeviceAdapter {
                 "Gateway command admission requires control_owner=agent, got '${owner}'"
             )
         }
+    }
+
+    public func requireCommandAdmission(): Unit {
+        requireAgentControlOwner()
     }
 
     public func setLight(deviceId: String, power: Power, requestId: String): ToolExecutionResult {

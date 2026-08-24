@@ -23,8 +23,8 @@ Get-ChildItem $moduleRoot -Recurse -Filter *.ps1 | ForEach-Object {
 }
 if ($parseFailed) { throw "PowerShell parse check failed." }
 
-$workflowSource = Get-Content -LiteralPath (Join-Path $moduleRoot "workflow.ps1") -Raw
-$monitorSource = Get-Content -LiteralPath (Join-Path $moduleRoot "internal\monitor-serial.ps1") -Raw
+$workflowSource = Get-Content -LiteralPath (Join-Path $moduleRoot "workflow.ps1") -Raw -Encoding UTF8
+$monitorSource = Get-Content -LiteralPath (Join-Path $moduleRoot "internal\monitor-serial.ps1") -Raw -Encoding UTF8
 if ($workflowSource -notmatch 'PromptReset\s*=\s*\$PromptReset' -or
     $monitorSource -notmatch 'if\s*\(\$PromptReset\)\s*\{\s*Show-ResetNotice') {
     throw "Monitor RESET reminder is not wired through the public workflow."
@@ -33,6 +33,6 @@ if ($workflowSource -notmatch 'PromptReset\s*=\s*\$PromptReset' -or
 Get-ChildItem $moduleRoot -Recurse -Filter *.json | Where-Object {
     $_.Name -ne "environment.local.json"
 } | ForEach-Object {
-    Get-Content -LiteralPath $_.FullName -Raw | ConvertFrom-Json | Out-Null
+    Get-Content -LiteralPath $_.FullName -Raw -Encoding UTF8 | ConvertFrom-Json | Out-Null
 }
 Write-Host "REPOSITORY_PORTABILITY_TEST PASS"

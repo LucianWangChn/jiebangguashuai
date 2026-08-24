@@ -8,12 +8,13 @@ from pathlib import Path
 from typing import Any
 
 from iot_gateway.command import CommandExecutor, CommandLedger, make_command
-from iot_gateway.config import GatewayConfig
+from iot_gateway.config import DeviceRoute, GatewayConfig
 
 
 class FakeClient:
     def __init__(self) -> None:
         self.calls: list[tuple[str, str, dict[str, Any]]] = []
+        self.targets: list[tuple[str, str]] = []
         self.shadow_match = True
         self.response: dict[str, Any] = {
             "response": {"result_code": 0, "paras": {"result": "success"}}
@@ -23,6 +24,7 @@ class FakeClient:
     def send_command(
         self, _device_id: str, _service_id: str, name: str, args: dict[str, Any]
     ) -> dict[str, Any]:
+        self.targets.append((_device_id, _service_id))
         self.calls.append((name, _service_id, dict(args)))
         if self.delay_seconds:
             time.sleep(self.delay_seconds)
@@ -109,6 +111,19 @@ class CommandExecutorTests(unittest.TestCase):
                 self.assertEqual(replay, result)
                 self.assertEqual(fake.calls, [])
 
+    def test_command_uses_the_target_logical_devices_explicit_cloud_route(self) -> None:
+        fake = FakeClient()
+        executor = CommandExecutor(
+            fake, _multi_config(), CommandLedger()
+        )  # type: ignore[arg-type]
+
+        result = executor.execute(
+            make_command("lamp_node_02", "route-2", "set_light", {"power": "ON"})
+        )
+
+        self.assertEqual(result["status"], "SUCCESS")
+        self.assertEqual(fake.targets, [("cloud-lamp-2", "lighting-v2")])
+
 
 def _config() -> GatewayConfig:
     return GatewayConfig(
@@ -125,4 +140,48 @@ def _config() -> GatewayConfig:
         cloud_device_id="cloud-device",
         logical_device_id="room_node_01",
         product_id="product",
+    )
+
+
+def _multi_config() -> GatewayConfig:
+    room = DeviceRoute(
+        logical_device_id="room_node_01",
+        cloud_device_id="cloud-device",
+        product_id="product",
+        service_id="smarthome",
+        schema_version="0.1-rc1",
+        property_topic="sensor_data",
+        contract_topic="device_contract",
+        command_enabled=True,
+        primary=True,
+    )
+    lamp = DeviceRoute(
+        logical_device_id="lamp_node_02",
+        cloud_device_id="cloud-lamp-2",
+        product_id="product-2",
+        service_id="lighting-v2",
+        schema_version="0.1-rc1",
+        property_topic="lamp_2_properties",
+        contract_topic="lamp_2_contract",
+        command_enabled=True,
+    )
+    return GatewayConfig(
+        endpoint="https://example.invalid",
+        project_id="project",
+        iam_endpoint="https://iam.invalid",
+        iam_domain="domain",
+        iam_user="user",
+        iam_password="password",
+        instance_id="instance",
+        app_broker="broker.invalid",
+        app_access_key="key",
+        app_access_code="code",
+        cloud_device_id=room.cloud_device_id,
+        logical_device_id=room.logical_device_id,
+        product_id=room.product_id,
+        service_id=room.service_id,
+        property_topic=room.property_topic,
+        contract_topic=room.contract_topic,
+        control_owner="agent",
+        routes=(room, lamp),
     )

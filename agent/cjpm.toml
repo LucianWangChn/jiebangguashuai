@@ -9,6 +9,8 @@
 #   src/failure/*.cj         包 agent.failure  —— FailureRouter（Retry/Degrade/Escalate/Abort）
 #   src/tool/*.cj            包 agent.tool     —— ToolRegistry + get_state/set_light/set_control_mode
 #   src/planner/*.cj         包 agent.planner  —— ContextPlanner / TaskPlanner / BootstrapContext
+#   src/runtime/*.cj         包 agent.runtime  —— CLI/HTTP 共用 AgentRuntime
+#   src/service/*.cj         包 agent.service  —— TaskStore / Product Agent Application / stdx HTTP
 #   tests/*.cj               包 agent.test     —— 三种场景自动化测试（test_utils + test_scenario_a/b/c，
 #                                                经 `build.ps1 -Tests` 构建为 build/bin/agent_tests.exe 并运行）
 #

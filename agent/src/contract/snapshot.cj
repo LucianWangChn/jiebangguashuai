@@ -95,3 +95,70 @@ public struct DeviceSnapshot {
         return DeviceSnapshot.fromValue(JsonUtil.parse(json))
     }
 }
+
+/// Agent 面向异构 Gateway 的统一快照。具体 Schema 仍由各 profile 严格解析，
+/// 上层不能把环境节点强制解释为灯光节点，反之亦然。
+public enum ProfileDeviceSnapshot {
+    | Lighting(DeviceSnapshot)
+    | Environment(EnvDeviceSnapshot)
+
+    public func deviceId(): String {
+        match (this) {
+            case ProfileDeviceSnapshot.Lighting(snapshot) => snapshot.device.device_id
+            case ProfileDeviceSnapshot.Environment(snapshot) => snapshot.device.device_id
+        }
+    }
+
+    public func schemaVersion(): String {
+        match (this) {
+            case ProfileDeviceSnapshot.Lighting(_) => Contract.SCHEMA_VERSION
+            case ProfileDeviceSnapshot.Environment(_) => "0.2-env-draft1"
+        }
+    }
+
+    public func profile(): String {
+        match (this) {
+            case ProfileDeviceSnapshot.Lighting(_) => "lighting"
+            case ProfileDeviceSnapshot.Environment(_) => "environment"
+        }
+    }
+
+    public func availability(): Availability {
+        match (this) {
+            case ProfileDeviceSnapshot.Lighting(snapshot) => snapshot.gateway.availability
+            case ProfileDeviceSnapshot.Environment(snapshot) => snapshot.gateway.availability
+        }
+    }
+
+    public func toValue(): JsonValue {
+        match (this) {
+            case ProfileDeviceSnapshot.Lighting(snapshot) => snapshot.toValue()
+            case ProfileDeviceSnapshot.Environment(snapshot) => snapshot.toValue()
+        }
+    }
+
+    public func toJson(): String {
+        return JsonUtil.stringify(toValue())
+    }
+
+    public static func fromValue(v: JsonValue): ProfileDeviceSnapshot {
+        let root = JsonUtil.expectObject(v, "ProfileDeviceSnapshot")
+        let device = JsonUtil.expectObject(
+            JsonUtil.require(root, "device", "ProfileDeviceSnapshot"),
+            "ProfileDeviceSnapshot.device")
+        let version = JsonUtil.expectString(
+            JsonUtil.require(device, "schema_version", "ProfileDeviceSnapshot.device"),
+            "schema_version")
+        if (version == Contract.SCHEMA_VERSION) {
+            return ProfileDeviceSnapshot.Lighting(DeviceSnapshot.fromValue(v))
+        }
+        if (version == "0.2-env-draft1") {
+            return ProfileDeviceSnapshot.Environment(EnvDeviceSnapshot.fromValue(v))
+        }
+        throw ContractError("ProfileDeviceSnapshot: unsupported schema_version '${version}'")
+    }
+
+    public static func fromJson(json: String): ProfileDeviceSnapshot {
+        return ProfileDeviceSnapshot.fromValue(JsonUtil.parse(json))
+    }
+}

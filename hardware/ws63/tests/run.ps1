@@ -5,7 +5,9 @@ $tests = @(
     "link-map.ps1",
     "runtime-config.ps1",
     "security.ps1",
-    "portability.ps1"
+    "portability.ps1",
+    "profile-variable-collision.ps1",
+    "utf8-json-input.ps1"
 )
 foreach ($test in $tests) {
     Write-Host "=== $test ===" -ForegroundColor Cyan

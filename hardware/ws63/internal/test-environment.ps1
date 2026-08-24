@@ -17,7 +17,7 @@ function Test-RequiredPath([object]$Config, [string]$Name, [string]$PathType) {
 
 try {
     $environmentPath = (Resolve-Path -LiteralPath $Environment -ErrorAction Stop).ProviderPath
-    $config = Get-Content -LiteralPath $environmentPath -Raw | ConvertFrom-Json
+    $config = Get-Content -LiteralPath $environmentPath -Raw -Encoding UTF8 | ConvertFrom-Json
     $checks = @(
         Test-RequiredPath $config "sdk_root" "Container"
         Test-RequiredPath $config "python" "Leaf"

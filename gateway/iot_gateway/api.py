@@ -133,19 +133,21 @@ class GatewayApiServer:
 
                 logical_id = self._device_id(path, "/state")
                 if logical_id is not None:
-                    if logical_id != runtime.config.logical_device_id:
+                    if _runtime_route(runtime, logical_id) is None:
                         self._json(HTTPStatus.NOT_FOUND, {"error": "unknown device"})
                         return
-                    snapshot = runtime.state.snapshot()
+                    snapshot = _runtime_snapshot(runtime, logical_id)
                     if snapshot is None:
                         self._json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "state unavailable"})
                         return
                     try:
-                        snapshot = runtime.codec.validate_device_snapshot(snapshot)
+                        snapshot = _runtime_validate_snapshot(
+                            runtime, logical_id, snapshot
+                        )
                     except ContractError:
                         self._json(
                             HTTPStatus.INTERNAL_SERVER_ERROR,
-                            {"error": "gateway snapshot violates Device Contract"},
+                            {"error": "gateway snapshot violates configured device contract"},
                         )
                         return
                     self._json(HTTPStatus.OK, snapshot)
@@ -153,7 +155,7 @@ class GatewayApiServer:
 
                 logical_id = self._device_id(path, "/events")
                 if logical_id is not None:
-                    if logical_id != runtime.config.logical_device_id:
+                    if _runtime_route(runtime, logical_id) is None:
                         self._json(HTTPStatus.NOT_FOUND, {"error": "unknown device"})
                         return
                     accept = self.headers.get("Accept", "")
@@ -163,7 +165,13 @@ class GatewayApiServer:
                             {"error": "Accept: text/event-stream is required"},
                         )
                         return
-                    self._events(runtime, stopping, heartbeat_seconds, client_queue_size)
+                    self._events(
+                        runtime,
+                        logical_id,
+                        stopping,
+                        heartbeat_seconds,
+                        client_queue_size,
+                    )
                     return
 
                 self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
@@ -196,7 +204,7 @@ class GatewayApiServer:
                     body = json.loads(self.rfile.read(length).decode("utf-8"))
                     if not isinstance(body, dict):
                         raise ValueError("request body must be an object")
-                    command = runtime.codec.validate_command(body)
+                    _route, command = _runtime_validate_command(runtime, body)
                 except (ValueError, json.JSONDecodeError, ContractError) as exc:
                     self._json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
                     return
@@ -207,7 +215,8 @@ class GatewayApiServer:
                     )
                     return
                 try:
-                    snapshot = runtime.state.snapshot()
+                    logical_device_id = str(command["device_id"])
+                    snapshot = _runtime_snapshot(runtime, logical_device_id)
                     availability = (
                         str(snapshot["gateway"]["availability"])
                         if snapshot is not None
@@ -215,7 +224,10 @@ class GatewayApiServer:
                     )
                     result = executor.execute(command, availability=availability)
                     try:
-                        result = runtime.codec.validate_tool_execution_result(result)
+                        result = _runtime_validate_tool_result(
+                            runtime,
+                            logical_device_id, result
+                        )
                     except ContractError:
                         self._json(
                             HTTPStatus.INTERNAL_SERVER_ERROR,
@@ -248,6 +260,7 @@ class GatewayApiServer:
             def _events(
                 self,
                 current_runtime: GatewayRuntime,
+                logical_device_id: str,
                 stop_event: threading.Event,
                 heartbeat: float,
                 queue_size: int,
@@ -258,7 +271,10 @@ class GatewayApiServer:
 
                 def enqueue_event(event: dict[str, Any]) -> None:
                     try:
-                        validated = current_runtime.codec.validate_device_event(event)
+                        validated = _runtime_validate_event(
+                            current_runtime,
+                            logical_device_id, event
+                        )
                     except ContractError:
                         # Production events have already passed the same frozen
                         # schema in ContractCodec.parse_contract_message().
@@ -279,7 +295,10 @@ class GatewayApiServer:
                     except queue.Full:
                         pass
 
-                unsubscribe = current_runtime.state.subscribe_events(enqueue_event)
+                unsubscribe = _runtime_subscribe_events(
+                    current_runtime,
+                    logical_device_id, enqueue_event
+                )
                 try:
                     self.send_response(int(HTTPStatus.OK))
                     self.send_header("Content-Type", "text/event-stream; charset=utf-8")
@@ -336,6 +355,73 @@ class GatewayApiServer:
                 self.wfile.write(payload)
 
         return Handler
+
+
+def _runtime_route(runtime: GatewayRuntime, logical_device_id: str) -> Any | None:
+    resolver = getattr(runtime, "route_for_device", None)
+    if callable(resolver):
+        return resolver(logical_device_id)
+    if logical_device_id == runtime.config.logical_device_id:
+        return runtime.config
+    return None
+
+
+def _runtime_snapshot(
+    runtime: GatewayRuntime, logical_device_id: str
+) -> dict[str, Any] | None:
+    resolver = getattr(runtime, "snapshot", None)
+    if callable(resolver):
+        return resolver(logical_device_id)
+    if logical_device_id != runtime.config.logical_device_id:
+        return None
+    return runtime.state.snapshot()
+
+
+def _runtime_validate_snapshot(
+    runtime: GatewayRuntime, logical_device_id: str, payload: dict[str, Any]
+) -> dict[str, Any]:
+    validator = getattr(runtime, "validate_device_snapshot", None)
+    if callable(validator):
+        return validator(logical_device_id, payload)
+    return runtime.codec.validate_device_snapshot(payload)
+
+
+def _runtime_validate_event(
+    runtime: GatewayRuntime, logical_device_id: str, payload: dict[str, Any]
+) -> dict[str, Any]:
+    validator = getattr(runtime, "validate_device_event", None)
+    if callable(validator):
+        return validator(logical_device_id, payload)
+    return runtime.codec.validate_device_event(payload)
+
+
+def _runtime_validate_command(
+    runtime: GatewayRuntime, payload: dict[str, Any]
+) -> tuple[Any, dict[str, Any]]:
+    validator = getattr(runtime, "validate_command", None)
+    if callable(validator):
+        return validator(payload)
+    return runtime.config, runtime.codec.validate_command(payload)
+
+
+def _runtime_validate_tool_result(
+    runtime: GatewayRuntime, logical_device_id: str, payload: dict[str, Any]
+) -> dict[str, Any]:
+    validator = getattr(runtime, "validate_tool_execution_result", None)
+    if callable(validator):
+        return validator(logical_device_id, payload)
+    return runtime.codec.validate_tool_execution_result(payload)
+
+
+def _runtime_subscribe_events(
+    runtime: GatewayRuntime,
+    logical_device_id: str,
+    callback: Any,
+) -> Any:
+    subscribe = getattr(runtime, "subscribe_events", None)
+    if callable(subscribe):
+        return subscribe(logical_device_id, callback)
+    return runtime.state.subscribe_events(callback)
 
 
 class _CommandAdmissionGate:

@@ -1,0 +1,141 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/LucianWangChn/jiebangguashuai/main/book/contracts/env-sensing-contract.schema.json",
+  "title": "Environment Sensing Device Contract v0.2-env-draft1",
+  "description": "Draft transport-agnostic contract for heterogeneous temperature/humidity nodes. It is not tied to a sensor model, board, bus, wireless role or cloud product and coexists with Device Contract v0.1-rc1 without broadening it.",
+  "oneOf": [
+    { "$ref": "#/$defs/EnvDeviceState" },
+    { "$ref": "#/$defs/EnvDeviceEvent" },
+    { "$ref": "#/$defs/EnvDeviceSnapshot" },
+    { "$ref": "#/$defs/EnvToolExecutionResult" }
+  ],
+  "$defs": {
+    "SchemaVersion": { "type": "string", "const": "0.2-env-draft1" },
+    "DeviceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "BootId": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "Seq": { "type": "integer", "minimum": 0 },
+    "UptimeMs": { "type": "integer", "minimum": 0 },
+    "Temperature": { "type": "number", "minimum": -40, "maximum": 125 },
+    "Humidity": { "type": "number", "minimum": 0, "maximum": 100 },
+    "DeviceMessageHeader": {
+      "type": "object",
+      "required": ["schema_version", "type", "device_id", "boot_id", "seq", "uptime_ms"],
+      "properties": {
+        "schema_version": { "$ref": "#/$defs/SchemaVersion" },
+        "type": { "type": "string", "enum": ["state", "event"] },
+        "device_id": { "$ref": "#/$defs/DeviceId" },
+        "boot_id": { "$ref": "#/$defs/BootId" },
+        "seq": { "$ref": "#/$defs/Seq" },
+        "uptime_ms": { "$ref": "#/$defs/UptimeMs" }
+      }
+    },
+    "EnvSensorState": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["temperature", "humidity"],
+      "properties": {
+        "temperature": { "$ref": "#/$defs/Temperature", "description": "Degrees Celsius after device-specific conversion" },
+        "humidity": { "$ref": "#/$defs/Humidity", "description": "Percent relative humidity after device-specific conversion" }
+      }
+    },
+    "EnvDeviceState": {
+      "title": "EnvDeviceState",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "type", "device_id", "boot_id", "seq", "uptime_ms", "sensors"],
+      "properties": {
+        "schema_version": { "$ref": "#/$defs/SchemaVersion" },
+        "type": { "const": "state" },
+        "device_id": { "$ref": "#/$defs/DeviceId" },
+        "boot_id": { "$ref": "#/$defs/BootId" },
+        "seq": { "$ref": "#/$defs/Seq" },
+        "uptime_ms": { "$ref": "#/$defs/UptimeMs" },
+        "sensors": { "$ref": "#/$defs/EnvSensorState" }
+      }
+    },
+    "TemperatureChangedEvent": {
+      "title": "temperature_changed",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "type", "device_id", "boot_id", "seq", "uptime_ms", "name", "data"],
+      "properties": {
+        "schema_version": { "$ref": "#/$defs/SchemaVersion" },
+        "type": { "const": "event" },
+        "device_id": { "$ref": "#/$defs/DeviceId" },
+        "boot_id": { "$ref": "#/$defs/BootId" },
+        "seq": { "$ref": "#/$defs/Seq" },
+        "uptime_ms": { "$ref": "#/$defs/UptimeMs" },
+        "name": { "const": "temperature_changed" },
+        "data": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["from", "to"],
+          "properties": { "from": { "$ref": "#/$defs/Temperature" }, "to": { "$ref": "#/$defs/Temperature" } }
+        }
+      }
+    },
+    "HumidityChangedEvent": {
+      "title": "humidity_changed",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "type", "device_id", "boot_id", "seq", "uptime_ms", "name", "data"],
+      "properties": {
+        "schema_version": { "$ref": "#/$defs/SchemaVersion" },
+        "type": { "const": "event" },
+        "device_id": { "$ref": "#/$defs/DeviceId" },
+        "boot_id": { "$ref": "#/$defs/BootId" },
+        "seq": { "$ref": "#/$defs/Seq" },
+        "uptime_ms": { "$ref": "#/$defs/UptimeMs" },
+        "name": { "const": "humidity_changed" },
+        "data": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["from", "to"],
+          "properties": { "from": { "$ref": "#/$defs/Humidity" }, "to": { "$ref": "#/$defs/Humidity" } }
+        }
+      }
+    },
+    "EnvDeviceEvent": {
+      "title": "EnvDeviceEvent",
+      "oneOf": [
+        { "$ref": "#/$defs/TemperatureChangedEvent" },
+        { "$ref": "#/$defs/HumidityChangedEvent" }
+      ]
+    },
+    "EnvDeviceSnapshot": {
+      "title": "EnvDeviceSnapshot",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["device", "gateway"],
+      "properties": {
+        "device": { "$ref": "#/$defs/EnvDeviceState" },
+        "gateway": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["availability", "last_state_age_ms"],
+          "properties": {
+            "availability": { "type": "string", "enum": ["ONLINE", "STALE", "OFFLINE"] },
+            "last_state_age_ms": { "type": "integer", "minimum": 0 },
+            "received_at": { "type": "string" }
+          }
+        }
+      }
+    },
+    "EnvToolExecutionResult": {
+      "title": "EnvToolExecutionResult",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["request_id", "status"],
+      "properties": {
+        "request_id": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "status": { "type": "string", "enum": ["SUCCESS", "FAILED", "UNKNOWN"] },
+        "result": { "type": "object" },
+        "error": {
+          "type": "object",
+          "required": ["code", "message"],
+          "properties": { "code": { "type": "string" }, "message": { "type": "string" } }
+        }
+      }
+    }
+  }
+}

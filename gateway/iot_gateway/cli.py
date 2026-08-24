@@ -15,8 +15,10 @@ from .cloud import ensure_cloud_configuration, load_capability_patch
 from .command import CommandExecutor, CommandLedger, make_command
 from .config import CONTROL_OWNERS, GatewayConfig
 from .contract import ContractCodec
+from .env_contract import EnvContractCodec
 from .iotda import IoTDAClient, reported_properties
 from .mqtt import ApplicationSubscriber
+from .routing import ContractSchemaRouter
 from .runtime import GatewayRuntime
 
 
@@ -132,8 +134,12 @@ def _sync_cloud(config: GatewayConfig, apply: bool) -> int:
 def _listen(config: GatewayConfig, seconds: float) -> int:
     config.require_device()
     codec = ContractCodec(REPO_ROOT / "book" / "contracts" / "device-contract.schema.json")
+    env_codec = EnvContractCodec(
+        REPO_ROOT / "book" / "contracts" / "env-sensing-contract.schema.json"
+    )
+    contracts = ContractSchemaRouter(config, codec, env_codec)
     messages: list[dict[str, Any]] = []
-    topic_counts = {config.property_topic: 0, config.contract_topic: 0}
+    topic_counts = {topic: 0 for topic in config.mqtt_topics}
 
     def record(item: dict[str, Any]) -> None:
         messages.append(item)
@@ -142,26 +148,33 @@ def _listen(config: GatewayConfig, seconds: float) -> int:
         if len(messages) <= 10:
             _emit(item)
 
-    def on_property(payload: bytes) -> None:
+    def on_property(payload: bytes, topic: str) -> None:
         report = codec.parse_property_report(payload)
-        if not report.cloud_device_id or report.cloud_device_id == config.cloud_device_id:
+        route = config.match_property_route(report.cloud_device_id, report.service_id)
+        if route is not None and route.property_topic == topic:
             item = {
-                "topic": config.property_topic,
+                "topic": route.property_topic,
                 "device_id": report.cloud_device_id,
+                "logical_device_id": route.logical_device_id,
                 "service_id": report.service_id,
                 "properties": report.properties,
             }
             record(item)
 
-    def on_contract(payload: bytes) -> None:
-        message = codec.parse_contract_message(payload)
-        if not message.cloud_device_id or message.cloud_device_id == config.cloud_device_id:
-            item = {
-                "topic": config.contract_topic,
-                "device_id": message.cloud_device_id,
-                "contract": message.payload,
-            }
-            record(item)
+    def on_contract(payload: bytes, topic: str) -> None:
+        routed = contracts.parse_contract_message(payload)
+        if routed.route.contract_topic != topic:
+            raise ValueError(
+                f"contract topic {topic!r} does not match route for "
+                f"{routed.logical_device_id!r}"
+            )
+        item = {
+            "topic": routed.route.contract_topic,
+            "device_id": routed.cloud_device_id,
+            "logical_device_id": routed.logical_device_id,
+            "contract": routed.payload,
+        }
+        record(item)
 
     subscriber = ApplicationSubscriber(config, on_property, on_contract, lambda value: _emit({"error": value}))
     subscriber.start()
@@ -234,7 +247,12 @@ def _serve(
     restore_auto: bool,
 ) -> int:
     codec, _client, executor = _components(config)
-    runtime = GatewayRuntime(config, codec, executor, DEFAULT_LOCAL_ROOT)
+    env_codec = EnvContractCodec(
+        REPO_ROOT / "book" / "contracts" / "env-sensing-contract.schema.json"
+    )
+    runtime = GatewayRuntime(
+        config, codec, executor, DEFAULT_LOCAL_ROOT, env_codec=env_codec
+    )
     api = GatewayApiServer(
         runtime,
         executor,

@@ -26,6 +26,12 @@ private let OTHER_DEVICE_SNAPSHOT: String =
     "\"actuators\":{\"light\":{\"reported\":{\"power\":\"OFF\"}}},\"control_mode\":\"AUTO\"}," +
     "\"gateway\":{\"availability\":\"ONLINE\",\"last_state_age_ms\":25}}"
 
+private let ENV_SNAPSHOT: String =
+    "{\"device\":{\"schema_version\":\"0.2-env-draft1\",\"type\":\"state\"," +
+    "\"device_id\":\"env_node_01\",\"boot_id\":\"boot-env-test\",\"seq\":4,\"uptime_ms\":800," +
+    "\"sensors\":{\"temperature\":24.5,\"humidity\":55.25}}," +
+    "\"gateway\":{\"availability\":\"ONLINE\",\"last_state_age_ms\":25}}"
+
 private let LIGHT_SUCCESS: String =
     "{\"request_id\":\"real-light-1\",\"status\":\"SUCCESS\"," +
     "\"result\":{\"reported\":{\"light\":{\"power\":\"ON\"}}}}"
@@ -291,6 +297,20 @@ public class RealAdapterTests {
         h.check(snapshot.gateway.availability == Availability.ONLINE, "real adapter: state availability")
         h.check(transport.lastMethod == "GET", "real adapter: get_state uses GET")
         h.check(transport.lastPath == "/v1/devices/room_node_01/state", "real adapter: state path")
+
+        transport.stateBody = ENV_SNAPSHOT
+        let envSnapshot = adapter.getEnvState("env_node_01")
+        h.check(envSnapshot.device.sensors.temperature == 24.5 &&
+            envSnapshot.device.sensors.humidity == 55.25,
+            "real adapter: environment schema routed to EnvDeviceSnapshot")
+        var envAsLightingRejected = false
+        try {
+            let _ = adapter.getState("env_node_01")
+        } catch (_: Exception) {
+            envAsLightingRejected = true
+        }
+        h.check(envAsLightingRejected, "real adapter: environment profile cannot masquerade as lighting")
+        transport.stateBody = SNAPSHOT
 
         adapter.requireAgentControlOwner()
         h.check(transport.lastMethod == "GET" && transport.lastPath == "/health" &&

@@ -5,12 +5,19 @@
     "instance_id": "replace-me",
     "app_broker": ""
   },
-  "device": {
-    "cloud_device_id": "replace-me",
-    "logical_device_id": "room_node_01",
-    "product_id": "replace-me",
-    "service_id": "smarthome"
-  },
+  "devices": [
+    {
+      "primary": true,
+      "cloud_device_id": "replace-me",
+      "logical_device_id": "room_node_01",
+      "product_id": "replace-me",
+      "service_id": "smarthome",
+      "schema_version": "0.1-rc1",
+      "property_topic": "sensor_data",
+      "contract_topic": "device_contract",
+      "command_enabled": true
+    }
+  ],
   "topics": {
     "properties": "sensor_data",
     "contract": "device_contract"

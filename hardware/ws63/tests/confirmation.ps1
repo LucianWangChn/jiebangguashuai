@@ -5,7 +5,7 @@ $script = Join-Path $moduleRoot "internal\flash.ps1"
 $tempRoot = Join-Path ([IO.Path]::GetTempPath()) ("ws63-hil-test-" + [Guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $tempRoot | Out-Null
 try {
-    $scriptText = Get-Content -LiteralPath $script -Raw
+    $scriptText = Get-Content -LiteralPath $script -Raw -Encoding UTF8
     $scriptText = $scriptText.Replace(
         '@(Get-CimInstance Win32_SerialPort -ErrorAction SilentlyContinue | Where-Object DeviceID -eq $TargetPort)',
         '@([pscustomobject]@{ DeviceID = $TargetPort; Name = "TEST SERIAL"; PNPDeviceID = "TEST\\VID_0000&PID_0000" })'
@@ -35,7 +35,7 @@ try {
     & $testScript -DeviceConfig $configPath -EvidenceRoot $evidence -NoPopup -ConfirmationToken "yes"
     if ($LASTEXITCODE -ne 10) { throw "Expected exit code 10, got $LASTEXITCODE" }
     $resultFile = Get-ChildItem -LiteralPath $evidence -Recurse -Filter result.json | Select-Object -First 1
-    $result = Get-Content -LiteralPath $resultFile.FullName -Raw | ConvertFrom-Json
+    $result = Get-Content -LiteralPath $resultFile.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
     if ($result.result -ne "USER_CANCELLED") { throw "Expected USER_CANCELLED, got $($result.result)" }
     if (Test-Path -LiteralPath (Join-Path $resultFile.Directory.FullName "flash-command.txt")) {
         throw "Flash command was generated despite cancellation."

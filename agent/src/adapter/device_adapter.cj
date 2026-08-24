@@ -19,8 +19,18 @@ import agent.contract.*
 /// DeviceAdapter：对上层隐藏具体设备链路的适配器接口。
 /// 订阅回调类型为 (DeviceEvent) -> Unit。
 public interface DeviceAdapter {
+    /// 按 payload.schema_version 分流并返回异构快照。
+    func getProfileState(deviceId: String): ProfileDeviceSnapshot
+
     /// 获取设备快照（设备状态 + Gateway 可用性）。设备不存在时抛异常。
+    /// 该兼容入口只接受灯光 profile。
     func getState(deviceId: String): DeviceSnapshot
+
+    /// 只读环境 profile。非环境节点时抛异常。
+    func getEnvState(deviceId: String): EnvDeviceSnapshot
+
+    /// 实体命令前的 Gateway 控制权准入。Mock 可无操作；正式 Adapter 必须 fail closed。
+    func requireCommandAdmission(): Unit
 
     /// 设置灯输出状态；requestId 为幂等键（契约 9.2 / 14.1）。
     /// AUTO 模式返回 FAILED/MODE_CONFLICT；REMOTE 模式直接执行。

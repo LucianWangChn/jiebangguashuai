@@ -19,7 +19,7 @@ function Resolve-RequiredFile([string]$Path, [string]$Label) {
 
 function Read-FieldMap([string]$Path) {
     $fields = @{}
-    foreach ($line in Get-Content -LiteralPath $Path) {
+    foreach ($line in Get-Content -LiteralPath $Path -Encoding UTF8) {
         $match = [Regex]::Match([string]$line, '^\s*([^:=：]+)\s*[:=：]\s*(.*?)\s*$')
         if ($match.Success) {
             $fields[$match.Groups[1].Value.Trim()] = $match.Groups[2].Value.Trim()
@@ -31,7 +31,7 @@ function Read-FieldMap([string]$Path) {
 function Read-Projects([string]$Path) {
     $projects = @()
     $current = [ordered]@{}
-    foreach ($line in Get-Content -LiteralPath $Path) {
+    foreach ($line in Get-Content -LiteralPath $Path -Encoding UTF8) {
         $match = [Regex]::Match([string]$line, '^\s*([^:=：]+)\s*[:=：]\s*(.*?)\s*$')
         if (-not $match.Success) { continue }
         $name = $match.Groups[1].Value.Trim()
@@ -122,7 +122,7 @@ try {
     $httpFields = Read-FieldMap (Resolve-RequiredFile (Join-Path $credentialPath.ProviderPath "HTTP连接信息.txt") "HTTP connection file")
     $mqttFields = Read-FieldMap (Resolve-RequiredFile (Join-Path $credentialPath.ProviderPath "MQTT连接信息.txt") "MQTT connection file")
     $projects = @(Read-Projects (Resolve-RequiredFile (Join-Path $credentialPath.ProviderPath "项目ID.txt") "Project ID file"))
-    $runtime = Get-Content -LiteralPath (Resolve-RequiredFile $RuntimeConfig "Runtime config") -Raw | ConvertFrom-Json
+    $runtime = Get-Content -LiteralPath (Resolve-RequiredFile $RuntimeConfig "Runtime config") -Raw -Encoding UTF8 | ConvertFrom-Json
 
     $script:IotdaEndpoint = (Get-RequiredField $httpFields "接入地址" "HTTP connection file").TrimEnd('/')
     if ($script:IotdaEndpoint -notmatch '^https://') { throw "IoTDA endpoint must use HTTPS." }

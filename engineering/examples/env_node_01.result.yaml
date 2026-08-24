@@ -1,0 +1,567 @@
+schema_version: "1.1"
+task_id: env-node-01-sle-bridge-20260824
+task_type: CREATE_DEVICE
+target_device: env_node_01
+requested_capabilities:
+  - sensor.temperature.read
+  - sensor.humidity.read
+classification:
+  status: RESOLVED
+  registry_manifest_state: ABSENT
+  registry_manifest_path: null
+  draft_manifest_path: engineering/examples/env_node_01.manifest.yaml
+  evidence:
+    - engineering/registry/devices/ 在基线仅含 room_node_01.yaml
+  rationale: env_node_01 不在活动 Manifest 集合，CREATE_DEVICE
+goal: 接入新的 WS63 温湿度节点 env_node_01，经 room_node_01 G 桥接上行；AHT20 仍是待实体核对的候选器件
+execution_mode: APPLY
+repository_baseline:
+  status: VERIFIED
+  branch: main
+  commit: fcce0f580a95b2371263d4ce91e69b9562b38bf1
+  dirty: false
+  dirty_paths: []
+  scope_overlap: []
+  captured_at: "2026-08-24T00:00:00+08:00"
+  source: git branch/rev-parse/status 于 APPLY 起始
+source_consistency:
+  - id: env_node_01_absent
+    claim_sources:
+      - engineering/registry/devices/
+    implementation_sources:
+      - engineering/registry/devices/room_node_01.yaml
+    status: MATCH
+    severity: NON_BLOCKING
+    detail: 基线活动 Manifest 仅 room_node_01
+  - id: lighting_contract_preserved
+    claim_sources:
+      - book/contracts/DEVICE_CONTRACT.md
+    implementation_sources:
+      - book/contracts/device-contract.schema.json
+    status: MATCH
+    severity: NON_BLOCKING
+    detail: 0.1-rc1 未修改，0.2-env-draft1 作为通用环境契约草案并存
+  - id: multi_device_gateway
+    claim_sources:
+      - engineering/registry/interfaces.yaml
+    implementation_sources:
+      - gateway/iot_gateway/config.py
+      - gateway/iot_gateway/device_registry.py
+      - gateway/iot_gateway/runtime.py
+      - gateway/iot_gateway/mqtt.py
+      - gateway/iot_gateway/api.py
+    status: MATCH
+    severity: NON_BLOCKING
+    detail: Interface Catalog 与现行代码一致记录多设备 route 已接入正式 Config/Runtime/MQTT/API，并通过 E1 软件测试；真实 SLE、云映射和 env_node_01 仍未验证，结果保持 PARTIAL
+topology_decision:
+  status: RESOLVED
+  selected: SLE_BRIDGE
+  candidates:
+    - SLE_BRIDGE
+    - DIRECT_IOTDA
+    - LOCAL_ONLY
+  nodes:
+    - logical_device_id: env_node_01
+      role: SLE_T_NODE
+      change_kind: CREATE_DEVICE
+      manifest_path: engineering/examples/env_node_01.manifest.yaml
+    - logical_device_id: room_node_01
+      role: SLE_G_BRIDGE
+      change_kind: EVOLVE_DEVICE
+      manifest_path: engineering/examples/room_node_01.manifest.yaml
+  links:
+    - from: env_node_01
+      to: room_node_01
+      transport: SLE
+      status: PARTIAL
+      source: provisional 拓扑; T/G 物理绑定 PARTIAL
+  source: 用户确认 provisional SLE_BRIDGE
+  note: T/G Client/Server 与 wire codec 已进入双 profile SDK clean build；实体方向、配对和传输仍待 R4 验证
+cloud_model_plan:
+  status: UNKNOWN
+  strategy: null
+  products: []
+  exact_apply:
+    mode: UNKNOWN
+    affected_devices: []
+    model_manifest: null
+    compatibility_status: UNKNOWN
+    evidence: []
+  source: R3 未授权
+  note: 云产品/服务策略未决
+facts_used:
+  - env_node_01 逻辑 ID 由用户请求（USER_REQUESTED_LOGICAL_ID）
+  - 板族 WS63 由用户陈述
+  - 拓扑 SLE_BRIDGE 由用户确认 provisional
+  - AHT20 I2C1@0x38/SCL GPIO15/SDA GPIO16 来自外部参考，标 PARTIAL
+  - Gateway 正式多设备 Runtime、Product Agent HTTP、Harmony unsigned HAP 和 WS63 双 profile 只有 E1 软件/构建证据
+missing_information:
+  - asset_id 与板卡贴片（UNKNOWN）
+  - 实体温湿度器件型号与实际接线（UNKNOWN）
+  - env_node_01 串口（COM3 已占用，UNKNOWN）
+  - IoTDA 产品/服务/属性名与 cloud_device_id（UNKNOWN）
+  - ENV_NODE/ROOM_NODE 的实体启动 boot_id 与已烧录固件身份（UNKNOWN）
+  - Harmony HAP 签名、目标设备 API 兼容、安装、受控部署配置、真机网络与正式链路互操作（UNKNOWN）
+  - R3 strategy、当前模型快照、期望模型与完整受影响设备 inventory（UNKNOWN）
+  - R4 确切板型/版本、PnP 身份规则与结构化 BUILD_SUCCESS map result（UNKNOWN）
+impact_report:
+  - layer: DEVICE_MANIFEST
+    level: CHANGE
+    reason: 新建 env_node_01，演化 room_node_01 为 SLE_G_BRIDGE
+  - layer: DEVICE_CONTRACT
+    level: CHANGE
+    reason: 新增通用 0.2-env-draft1，保留 0.1-rc1
+  - layer: FIRMWARE
+    level: CHANGE
+    reason: 候选 AHT20、SSAP Client/Server、小帧 codec 与 ENV_NODE/ROOM_NODE 已通过真实 SDK clean build；尚未烧录或实测
+  - layer: GATEWAY
+    level: CHANGE
+    reason: 多设备 Config/Runtime/MQTT/API、异构 Schema 和 bridge 归属已通过 E1 软件验证；未连接新云表示或实体节点
+  - layer: AGENT
+    level: CHANGE
+    reason: env 快照、ToolRegistry、RealGatewayAdapter 与 Product Agent HTTP 已构建并通过 E1 单测/黑盒
+  - layer: HARMONY
+    level: CHANGE
+    reason: 完整 Stage/HAP 工程已对齐 Product Agent request/authorization/task/snapshot 生命周期，12 项静态测试、ArkTS 类型检查和 unsigned HAP 构建通过 E1；尚未签名、安装或真机互操作
+  - layer: TEST
+    level: CHANGE
+    reason: 离线测试套件
+files_changed:
+  - README.md
+  - .gitignore
+  - .env.example
+  - AGENTS.md
+  - .codeartsdoer/rule/aiot-engineering.mdc
+  - .codeartsdoer/rule/metadata.properties
+  - .codeartsdoer/skills/create-device/SKILL.md
+  - .codeartsdoer/skills/evolve-device/SKILL.md
+  - .codeartsdoer/skills/inspect-aiot-project/SKILL.md
+  - .codeartsdoer/skills/verify-engineering-change/SKILL.md
+  - engineering/README.md
+  - engineering/templates/evolve-device.yaml
+  - engineering/templates/codearts-readonly-allowed-bash.txt
+  - engineering/templates/codearts-readonly-audit-prompt.md
+  - engineering/registry/capabilities.yaml
+  - engineering/registry/devices/room_node_01.yaml
+  - engineering/registry/environments.yaml
+  - engineering/registry/interfaces.yaml
+  - engineering/memory/records.yaml
+  - engineering/memory/incidents/codearts-apply-nontransactional-provenance.md
+  - engineering/memory/incidents/codearts-cli-audit-runner-boundaries.md
+  - engineering/memory/incidents/codearts-credential-launcher-boundaries.md
+  - engineering/memory/incidents/codearts-runner-evidence-integrity.md
+  - engineering/memory/incidents/codearts-windows-search-spawn-eperm.md
+  - engineering/memory/incidents/engineering-result-expanded-git-inventory.md
+  - engineering/memory/incidents/harmony-arkts-build-is-the-type-boundary.md
+  - engineering/memory/incidents/ws63-windows-powershell-json-needs-explicit-utf8.md
+  - engineering/schemas/cloud-change-plan.schema.json
+  - engineering/schemas/device-deployment-preflight.schema.json
+  - engineering/scripts/plan_cloud_change.py
+  - engineering/scripts/prepare_device_preflight.py
+  - engineering/scripts/project_doctor.py
+  - engineering/scripts/validate_engineering.py
+  - engineering/examples/env_node_01.task.yaml
+  - engineering/examples/env_node_01.manifest.yaml
+  - engineering/examples/room_node_01.manifest.yaml
+  - engineering/examples/env_node_01.result.yaml
+  - engineering/examples/env_node_01.cloud-change-plan.json
+  - engineering/examples/env_node_01.device-deployment-preflight.json
+  - engineering/scenarios/actuator-evolution-demo.md
+  - engineering/tests/__init__.py
+  - engineering/tests/test_codearts_env_launcher.py
+  - engineering/tests/test_codearts_runner.py
+  - engineering/tests/test_plan_cloud_change.py
+  - engineering/tests/test_prepare_device_preflight.py
+  - engineering/tests/test_validate_gate_artifacts.py
+  - engineering/tools/codearts-env-launcher.ps1
+  - engineering/tools/codearts-runner.ps1
+  - engineering/tools/codearts-runner/internal/Harness.Common.ps1
+  - engineering/tools/codearts-runner/internal/Invoke-CodeArtsWorker.ps1
+  - engineering/tools/codearts-runner/internal/Test-CodeArtsAuditEvidence.ps1
+  - engineering/tools/codearts-runner/internal/Test-CodeArtsAuditEvidenceUnit.ps1
+  - book/ARCHITECTURE.md
+  - book/CURRENT_STATE.md
+  - book/contracts/env-sensing-contract.md
+  - book/contracts/env-sensing-contract.schema.json
+  - book/contracts/openharmony-agent-service-contract.md
+  - book/contracts/compatibility-review-20260824.md
+  - book/project.json
+  - gateway/README.md
+  - gateway/config.example.json
+  - gateway/iot_gateway/device_registry.py
+  - gateway/iot_gateway/routing.py
+  - gateway/iot_gateway/sle_attribution.py
+  - gateway/iot_gateway/env_contract.py
+  - gateway/iot_gateway/aht20.py
+  - gateway/iot_gateway/cli.py
+  - gateway/iot_gateway/command.py
+  - gateway/iot_gateway/config.py
+  - gateway/iot_gateway/contract.py
+  - gateway/iot_gateway/runtime.py
+  - gateway/iot_gateway/mqtt.py
+  - gateway/iot_gateway/api.py
+  - gateway/iot_gateway/state.py
+  - gateway/tests/test_aht20.py
+  - gateway/tests/test_sle_attribution.py
+  - gateway/tests/test_device_registry.py
+  - gateway/tests/test_env_contract.py
+  - gateway/tests/test_gateway_routing.py
+  - gateway/tests/test_command.py
+  - gateway/tests/test_runtime.py
+  - agent/README.md
+  - agent/build.ps1
+  - agent/cjpm.toml
+  - agent/src/contract/env_state.cj
+  - agent/src/contract/snapshot.cj
+  - agent/src/adapter/device_adapter.cj
+  - agent/src/adapter/mock_adapter.cj
+  - agent/src/adapter/real_gateway_adapter.cj
+  - agent/src/internal/jsonutil.cj
+  - agent/src/main.cj
+  - agent/src/planner/context_planner.cj
+  - agent/src/planner/task_planner.cj
+  - agent/src/tool/get_env_state_tool.cj
+  - agent/src/tool/get_profile_state_tool.cj
+  - agent/src/tool/tool_registry.cj
+  - agent/src/runtime/agent_runtime.cj
+  - agent/src/service/http_server.cj
+  - agent/src/service/product_agent_application.cj
+  - agent/src/service/service_contract.cj
+  - agent/src/service/task_store.cj
+  - agent/tests/test_product_agent_service.cj
+  - agent/tests/test_product_agent_http.py
+  - agent/tests/test_main.cj
+  - agent/tests/test_real_adapter.cj
+  - agent/tests/test_utils.cj
+  - hardware/ws63/firmware/drivers/aht20.h
+  - hardware/ws63/firmware/drivers/aht20.c
+  - hardware/ws63/firmware/runtime/env_wire_codec.h
+  - hardware/ws63/firmware/runtime/env_wire_codec.c
+  - hardware/ws63/firmware/connectivity/sle_env_client.h
+  - hardware/ws63/firmware/connectivity/sle_env_client.c
+  - hardware/ws63/firmware/connectivity/sle_gateway_server.h
+  - hardware/ws63/firmware/connectivity/sle_gateway_server.c
+  - hardware/ws63/firmware/connectivity/iotda_mqtt.c
+  - hardware/ws63/firmware/connectivity/iotda_mqtt.h
+  - hardware/ws63/firmware/app/env_node.c
+  - hardware/ws63/firmware/app/smart_room.c
+  - hardware/ws63/firmware/Kconfig
+  - hardware/ws63/firmware/CMakeLists.txt
+  - hardware/ws63/workflow.ps1
+  - hardware/ws63/README.md
+  - hardware/ws63/internal/install-overlay.ps1
+  - hardware/ws63/internal/build.ps1
+  - hardware/ws63/internal/flash.ps1
+  - hardware/ws63/internal/import-runtime-config.ps1
+  - hardware/ws63/internal/monitor-serial.ps1
+  - hardware/ws63/internal/new-runtime-config.ps1
+  - hardware/ws63/internal/test-environment.ps1
+  - hardware/ws63/internal/validate-link-map.ps1
+  - hardware/ws63/internal/verify-iotda.ps1
+  - hardware/ws63/internal/watch.ps1
+  - hardware/ws63/config/device.json
+  - hardware/ws63/tests/confirmation.ps1
+  - hardware/ws63/tests/pnp.ps1
+  - hardware/ws63/tests/portability.ps1
+  - hardware/ws63/tests/profile-variable-collision.ps1
+  - hardware/ws63/tests/runtime-config.ps1
+  - hardware/ws63/tests/run.ps1
+  - hardware/ws63/tests/security.ps1
+  - hardware/ws63/tests/utf8-json-input.ps1
+  - harmony/.gitignore
+  - harmony/AppScope/app.json5
+  - harmony/AppScope/resources/base/element/string.json
+  - harmony/AppScope/resources/base/media/app_icon.svg
+  - harmony/build-profile.json5
+  - harmony/build.ps1
+  - harmony/hvigorfile.ts
+  - harmony/oh-package.json5
+  - harmony/hvigor/hvigor-config.json5
+  - harmony/entry/build-profile.json5
+  - harmony/entry/hvigorfile.ts
+  - harmony/entry/oh-package.json5
+  - harmony/entry/src/main/module.json5
+  - harmony/entry/src/main/ets/entryability/EntryAbility.ets
+  - harmony/entry/src/main/ets/pages/index.ets
+  - harmony/entry/src/main/resources/base/element/color.json
+  - harmony/entry/src/main/resources/base/element/string.json
+  - harmony/entry/src/main/resources/base/profile/main_pages.json
+  - harmony/entry/src/main/resources/base/media/app_icon.svg
+  - harmony/README.md
+  - harmony/tests/test_product_agent_boundary.py
+contract_changes:
+  - 新增 book/contracts/env-sensing-contract.md v0.2-env-draft1（通用环境语义草案）
+  - 新增 book/contracts/env-sensing-contract.schema.json
+  - 新增 book/contracts/openharmony-agent-service-contract.md v0.1-draft1（未冻结）
+  - 保留 book/contracts/DEVICE_CONTRACT.md v0.1-rc1 不变
+build_result:
+  status: PASS
+  evidence:
+    - "修复 PowerShell UTF-8/native stderr 边界后，ENV_NODE-20260824-043119-f2ab33a3 clean build → BUILD_SUCCESS；map 含 env_node/aht20/env_wire_codec/sle_env_client，固件 SHA-256 0a13e934848fabd6e45d6006f6b3d23f80bc247cf81eba136458ac207a2a06a2"
+    - "修复 PowerShell UTF-8/native stderr 边界后，ROOM_NODE-20260824-043313-5f76f27e clean build → BUILD_SUCCESS；map 含 smart_room/device_runtime/env_wire_codec/sle_gateway_server/iotda_mqtt/Paho，固件 SHA-256 8f9f553887038c33844a7ff719ec2a7583da3a90a3a0623f3a2560d3e3153186"
+    - "agent/build.ps1 -Tests → Cangjie Product Agent、runtime、tools 与 --serve build success"
+    - "harmony/build.ps1 -Clean → TYPE CHECK SUCCESSFUL / BUILD SUCCESSFUL；本轮 preserved unsigned HAP SHA-256 5373b1d0b1227c551ed78cb29f184c7c3cfde3485be400b20e81672c653d4cb2；日志 .local/final-evidence/20260824-041420-harmony-preflight-codearts/harmony-build.log（LOCAL_ONLY，不随 clone 迁移）"
+    - "2026-08-24T14:16+08:00 再次执行 harmony/build.ps1 -Clean → TYPE CHECK SUCCESSFUL / BUILD SUCCESSFUL；该 build instance 的 unsigned HAP SHA-256 1ab3659cb22213ba883b7501386e6f56a4c0cd533e97268ca6d14635136132bd"
+    - "旧 CodeArts evidence 20260824-051300-harmony-preflight-codearts 的隔离副本曾报告 Harmony clean build 退出 0，并记录 build-instance HAP SHA-256 31699c8ac7ae2fc8579045b9046def0a8b4734bb57e865c17abe40967522506b；该会话整体因 3 次关键 read 截断而不再作为当前完整审计 PASS"
+  note: 当前授权的 R2 构建范围由独立本地构建证据通过 E1；HAP SHA 只标识各自 build instance，不要求原仓库 preserved build 与旧 CodeArts 隔离构建复现同一 raw hash。旧 CodeArts build 命令观察可保留为补充事实，但其整体 receipt 为 CURRENT_POLICY_INCOMPLETE，不能提升其他结论。该摘要也不是 R4 所需的逐资产结构化 BUILD_SUCCESS/map 输入，任何新固件均未烧录，HAP 未签名或安装
+test_result:
+  status: PASS
+  evidence:
+    - "python engineering/scripts/validate_engineering.py → ENGINEERING_VALIDATION_OK checked=48 errors=0"
+    - "python engineering/scripts/project_doctor.py → PROJECT_DOCTOR_OK；内部 Validator checked=48 errors=0"
+    - "python -m unittest discover -s engineering/tests -v → 30 tests passed，其中 Runner/严格 Doctor/凭据 Launcher 专项 15 tests passed；全部为离线 E1，不构成 CodeArts 调用"
+    - "pwsh -NoProfile -File engineering/tools/codearts-runner/internal/Test-CodeArtsAuditEvidenceUnit.ps1 → CODEARTS_AUDIT_EVIDENCE_UNIT_TEST_PASS；仅验证 checker 分支，不计为 CodeArts 调用"
+    - "project_doctor.py --codearts-runner：无 AK/SK 时 fail-closed exit=1"
+    - "codearts-env-launcher.ps1 -ValidateOnly → PASS；本机 ignored 三键文件、当前用户独占 ACL、精确 CLI 26.8.8、六个 CRLF Skill 状态及凭据最小形状通过，未记录凭据值"
+    - "真实 CodeArts Launcher evidence 20260824-143857-2d4f13c18ab3，session ses_fcd815e86ffer5RHzFOGXwrq11 → Launcher/Doctor/Runner/checker 全链 PASS；GLM-5.2、72 events、6/6 Bash、30 reads、18/18 必读、12 次 truncated read 均闭合、无写工具、session export、11/11 Git 完整性和凭据值扫描通过，Doctor/Runner exit=0 且 timed_out=false，credentials_cleared=true"
+    - "Gateway full suite → 74 项 Python unittest 与 21 项 Node 契约/roundtrip 检查全部通过"
+    - "Agent build -Tests → ALL AGENT TESTS PASSED；PRODUCT_AGENT_HTTP_BLACKBOX_OK"
+    - "Harmony static boundary unittest → 12 passed"
+    - "Engineering R3/R4 gate tests → 15 passed"
+    - "修复后 Manifest 重算离线门：Cloud Change Plan sha256:e7f3579eaefe5233a6bbb44bcc47fde20dbddaa29aa1134115cdb422ec6cbbb7 保持 BLOCKED/NEEDS_DECISION/apply=false；Device Preflight sha256:d0328c4f6d771392eafe3c858357a5e7aa73ded1ec236f704d0fadf6cbc12541 保持 BLOCKED/apply=false"
+    - "WS63 software suite → WS63_TEST_SUITE PASS；其中 UTF8_JSON_INPUT_TEST 在 Windows PowerShell 5.1、PowerShell 7 与复制后的 Build workflow 通过"
+    - "旧 CodeArts CLI 26.8.8 隔离会话 → evidence 20260824-051300-harmony-preflight-codearts，session ses_fcf8828a7ffez7TnAKGxe7mt83；旧 checker 曾给出 PASS，raw JSONL 仍证明 70 events、14/14 白名单命令退出 0、无写工具和 11 组 Git 完整性一致，但 12 次 read 中 env_node_01.result.yaml、engineering/memory/records.yaml、engineering/registry/interfaces.yaml 三项为 completed + truncated=true，因此按当前规则结论降为 LEGACY_CHECKER_PASS / CURRENT_POLICY_INCOMPLETE"
+  note: 当前授权范围内的本地确定性软件测试全部通过，且真实 CodeArts Launcher 只读审计已经独立 PASS。旧 CodeArts 会话只保留未被截断维度的历史观察，不能再作为当前完整 Harness PASS 或四层 ALL_MATCH 证据；当前 PASS 由新 evidence 单独成立。该 Harness 审计不验证 env_node_01 业务实现、正式 Gateway、云端或实体设备，任务最高证据仍为 E1
+side_effects_performed:
+  - REPO_EDIT
+  - BUILD_TEST
+authorization_evidence:
+  - risk: R1_REPO_EDIT
+    scope: .codeartsdoer/skills、engineering/examples/scripts/memory/registry、book/contracts、gateway、agent、hardware/ws63、harmony
+    granted_at: "2026-08-24T00:00:00+08:00"
+    source: 用户本轮授权 R1_REPO_EDIT
+    note: 仅仓库文件修改，未 commit/push
+  - risk: R2_BUILD_TEST
+    scope: Validator/Doctor、Gateway/Agent/Harmony/WS63 软件测试、WS63 外部 SDK 双 profile clean build
+    granted_at: "2026-08-24T00:00:00+08:00"
+    source: 用户本轮授权 R2_BUILD_TEST
+    note: 未运行 --hardware、未 ApplyCloud、未串口/烧录/复位
+verification:
+  software:
+    status: PASS
+    evidence:
+      - ENGINEERING_VALIDATION_OK checked=48 errors=0
+      - PROJECT_DOCTOR_OK
+      - Engineering 30 tests passed，含 Runner/严格 Doctor/凭据 Launcher 专项 15 tests 与 CODEARTS_AUDIT_EVIDENCE_UNIT_TEST_PASS；checker/Launcher fixture 不计为 CodeArts 调用
+      - 严格 CodeArts runtime gate 在无 AK/SK 进程中按预期 NOT_READY
+      - Gateway 74 项 Python unittest + 21 项 Node 契约/roundtrip 检查通过
+      - Cangjie Agent 全构建、单测、fixture 与 Product Agent HTTP black-box 通过
+      - Harmony 12 项源码静态边界测试与 unsigned HAP clean build 通过
+      - R3/R4 离线 gate 15 项 tests 通过，保存 artifact 与生成器输出一致
+      - ENV_NODE 与 ROOM_NODE 真实 SDK clean build/map 守卫通过
+      - CodeArts Launcher evidence 20260824-143857-2d4f13c18ab3，session ses_fcd815e86ffer5RHzFOGXwrq11：Launcher/Doctor/Runner/checker 真实链 PASS，72 events、6/6 Bash、30 reads、18/18 必读、12 次 truncated read 均闭合、无写工具、11/11 Git 完整性、凭据值扫描与 credentials_cleared=true
+      - CodeArts evidence 20260824-051300-harmony-preflight-codearts 的旧 checker PASS 已按当前 truncated-read 规则降为 CURRENT_POLICY_INCOMPLETE；不再计入 software PASS 的成立条件
+    note: R1/R2 本地软件与构建证据已收口，真实 CodeArts 只读 Harness 审计也已通过；它只证明本轮持证调用和仓库审计，不替代业务、正式 Gateway、云端或实体证据。正式 Gateway/云/设备链未运行，因此任务整体仍为 PARTIAL，最高证据仍为 E1
+  cloud:
+    status: NOT_RUN
+    evidence: []
+    note: R3_CLOUD_MUTATION 未授权
+  physical:
+    status: NOT_RUN
+    evidence: []
+    note: R4_FLASH_OR_PHYSICAL 未授权
+acceptance_matrix:
+  - id: acc-state-isolation
+    dimension: STATE_ISOLATION
+    subject_devices: [env_node_01, room_node_01]
+    unaffected_devices: []
+    status: PASS
+    evidence:
+      - gateway/tests/test_gateway_routing.py::test_runtime_partitions_states_and_keeps_primary_state_alias
+    note: 正式 Runtime 的 E1 软件分区通过；无实体多设备证据
+  - id: acc-event-isolation
+    dimension: EVENT_ISOLATION
+    subject_devices: [env_node_01, room_node_01]
+    unaffected_devices: []
+    status: PASS
+    evidence:
+      - gateway/tests/test_gateway_routing.py::test_env_sse_uses_env_codec_and_device_partition
+    note: E1 软件事件分区通过；无真实 SLE/MQTT 环境事件
+  - id: acc-command-isolation
+    dimension: COMMAND_ISOLATION
+    subject_devices: [env_node_01, room_node_01]
+    unaffected_devices: []
+    status: PASS
+    evidence:
+      - gateway/tests/test_gateway_routing.py::test_state_routes_by_logical_id_and_env_rejects_lighting_command
+    note: 只读 env route 在 executor 前拒绝灯控；未下发真实命令
+  - id: acc-failure-isolation
+    dimension: FAILURE_ISOLATION
+    subject_devices: [env_node_01, room_node_01]
+    unaffected_devices: []
+    status: UNKNOWN
+    evidence: []
+    note: 非法 bridge envelope 与 env 输入不会污染 primary policy，但尚未覆盖真实 SLE 断链或双设备离线注入
+  - id: acc-cloud-mapping-isolation
+    dimension: CLOUD_MAPPING_ISOLATION
+    subject_devices: [env_node_01, room_node_01]
+    unaffected_devices: []
+    status: NOT_RUN
+    evidence: []
+    note: R3 未授权，云映射未创建或验证
+  - id: acc-bridge-attribution
+    dimension: BRIDGE_ATTRIBUTION
+    subject_devices: [env_node_01]
+    unaffected_devices: [room_node_01]
+    status: PARTIAL
+    evidence:
+      - gateway/tests/test_sle_attribution.py
+      - gateway/tests/test_gateway_routing.py::test_wrong_bridge_envelope_is_recorded_and_not_ingested
+    note: 归属和错误 envelope 的 E1 Runtime 逻辑通过；无真实 SLE frame ingress
+  - id: acc-sle-link-failure
+    dimension: SLE_LINK_FAILURE_ISOLATION
+    subject_devices: [env_node_01]
+    unaffected_devices: [room_node_01]
+    status: NOT_RUN
+    evidence: []
+    note: 固件已有连接/重连源码并通过构建，但 R4 未授权且 env_node_01 未绑定，未执行真实断链
+capabilities_before:
+  - capability_id: sensor.motion.read
+    lifecycle: CURRENT
+    provider: room_node_01
+    definition:
+      inputs: {}
+      outputs:
+        motion_detected: boolean
+      contract_path: sensors.motion_detected
+      related_command: null
+      related_tool: get_state
+      semantics: PIR 二值运动检测
+    verification:
+      claim: PRESENCE
+      status: VERIFIED
+      scope: DEVICE
+      evidence_level: E4
+      sources:
+        - hardware/ws63/NOTES.md
+  - capability_id: sensor.ambient_brightness_binary.read
+    lifecycle: CURRENT
+    provider: room_node_01
+    definition:
+      inputs: {}
+      outputs:
+        is_bright: boolean
+      contract_path: sensors.is_bright
+      related_command: null
+      related_tool: get_state
+      semantics: 二值光敏检测
+    verification:
+      claim: PRESENCE
+      status: VERIFIED
+      scope: DEVICE
+      evidence_level: E4
+      sources:
+        - hardware/ws63/NOTES.md
+  - capability_id: actuator.light.power.control
+    lifecycle: CURRENT
+    provider: room_node_01
+    definition:
+      inputs:
+        power: ON|OFF
+      outputs:
+        status: SUCCESS|FAILED|UNKNOWN
+      contract_path: actuators.light.reported.power
+      related_command: set_light
+      related_tool: set_light
+      semantics: ON/OFF 灯控
+    verification:
+      claim: PRESENCE
+      status: VERIFIED
+      scope: GATEWAY
+      evidence_level: E4
+      sources:
+        - hardware/ws63/NOTES.md
+  - capability_id: agent.gateway.device_state
+    lifecycle: CURRENT
+    provider: agent
+    definition:
+      inputs:
+        device_id: string
+      outputs:
+        snapshot: DeviceSnapshot
+      contract_path: DeviceSnapshot
+      related_command: null
+      related_tool: get_state
+      semantics: Agent 读取设备状态
+    verification:
+      claim: PRESENCE
+      status: VERIFIED
+      scope: SOFTWARE
+      evidence_level: E1
+      sources:
+        - agent/tests/test_real_adapter.cj
+  - capability_id: agent.gateway.light_control
+    lifecycle: CURRENT
+    provider: agent
+    definition:
+      inputs:
+        intent: 开灯|关灯
+      outputs:
+        outcome: RunOutcome
+      contract_path: ToolExecutionResult
+      related_command: set_light
+      related_tool: set_light
+      semantics: Agent 灯光控制
+    verification:
+      claim: PRESENCE
+      status: VERIFIED
+      scope: SOFTWARE
+      evidence_level: E1
+      sources:
+        - agent/tests/test_real_adapter.cj
+capabilities_after:
+  - capability_id: sensor.temperature.read
+    lifecycle: TARGET
+    provider: env_node_01
+    definition:
+      inputs: {}
+      outputs:
+        temperature: number
+      contract_path: sensors.temperature
+      related_command: null
+      related_tool: get_env_state
+      semantics: AHT20 温度固点换算 (raw/2^20)*200-50
+    verification:
+      claim: TARGET_DESIGN
+      status: PARTIAL
+      scope: BUILD
+      evidence_level: E1
+      sources:
+        - engineering/examples/env_node_01.manifest.yaml
+        - hardware/ws63/firmware/drivers/aht20.c
+        - hardware/ws63/firmware/app/env_node.c
+        - hardware/ws63/config/device.json
+  - capability_id: sensor.humidity.read
+    lifecycle: TARGET
+    provider: env_node_01
+    definition:
+      inputs: {}
+      outputs:
+        humidity: number
+      contract_path: sensors.humidity
+      related_command: null
+      related_tool: get_env_state
+      semantics: AHT20 湿度固点换算 (raw/2^20)*100
+    verification:
+      claim: TARGET_DESIGN
+      status: PARTIAL
+      scope: BUILD
+      evidence_level: E1
+      sources:
+        - engineering/examples/env_node_01.manifest.yaml
+        - hardware/ws63/firmware/drivers/aht20.c
+        - hardware/ws63/firmware/app/env_node.c
+        - hardware/ws63/config/device.json
+remaining_unknowns:
+  - asset_id 与板卡贴片
+  - 实体温湿度传感器型号与实际接线
+  - env_node_01 串口（COM3 已占用）
+  - IoTDA 产品/服务/属性名与 cloud_device_id
+  - ENV_NODE/ROOM_NODE 的烧录绑定、boot_id 与串口启动证据
+  - SLE Client/Server 已构建，但配对、帧传输、断链与重连实体证据仍为空
+  - AHT20 驱动已构建，但温湿度真实读数与量程尚未验证
+  - Harmony HAP 签名、目标设备 API 兼容、安装、受控部署配置、网络与真机互操作证据
+  - R3 strategy、当前模型快照、期望模型、完整 inventory 与 plan-bound AuthorizationGrant
+  - R4 确切板型/版本、PnP 身份、逐资产结构化 build result 与 preflight-bound AuthorizationGrant
+  - env-sensing 与 OpenHarmony-Agent 两份 DRAFT 契约的 RC 冻结
+status: PARTIAL

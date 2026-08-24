@@ -30,6 +30,7 @@ typedef enum {
     OUTBOUND_STATE = 0,
     OUTBOUND_EVENT = 1,
     OUTBOUND_RESULT = 2,
+    OUTBOUND_BRIDGED_STATE = 3,
 } outbound_kind_t;
 
 typedef struct {
@@ -640,5 +641,12 @@ int iotda_mqtt_enqueue_result(const char *contract_json, const char *boot_id,
     copy_text(item.response_name, sizeof(item.response_name), incoming->response_name);
     item.result_status = result->status;
     copy_text(item.error_code, sizeof(item.error_code), result->error_code);
+    return enqueue_item(&item);
+}
+
+int iotda_mqtt_enqueue_bridged_state(const char *contract_json, const char *boot_id, uint64_t seq)
+{
+    outbound_item_t item;
+    init_item(&item, OUTBOUND_BRIDGED_STATE, contract_json, boot_id, seq);
     return enqueue_item(&item);
 }

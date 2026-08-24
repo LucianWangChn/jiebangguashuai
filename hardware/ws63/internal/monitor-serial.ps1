@@ -68,7 +68,7 @@ function Show-ResetNotice([string]$TargetPort, [switch]$DisablePopup) {
 
 if ($DurationSeconds -le 0) { throw "DurationSeconds must be greater than zero." }
 $configPath = (Resolve-Path -LiteralPath $DeviceConfig -ErrorAction Stop).ProviderPath
-$config = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
+$config = Get-Content -LiteralPath $configPath -Raw -Encoding UTF8 | ConvertFrom-Json
 $targetPort = if ($Port) { $Port } else { [string]$config.serial.port }
 $baudRate = [int]$config.serial.baud_rate
 $startedAt = [DateTimeOffset]::Now

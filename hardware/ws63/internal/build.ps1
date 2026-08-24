@@ -8,6 +8,8 @@ param(
     [string]$Target = "ws63-liteos-app",
     [int]$Jobs = 1,
     [switch]$Clean,
+    [ValidateSet("ROOM_NODE", "ENV_NODE")]
+    [string]$Profile = "ROOM_NODE",
     [string]$Firmware,
     [string]$DeviceConfig = (Join-Path (Split-Path $PSScriptRoot -Parent) "config\device.json"),
     [string]$Port,
@@ -48,7 +50,7 @@ $buildEntry = Resolve-RequiredFile (Join-Path $sdkPath.ProviderPath "build.py") 
 $repoRoot = Split-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) -Parent
 $mapValidator = Resolve-RequiredFile (Join-Path $PSScriptRoot "validate-link-map.ps1") "Link map validator"
 $buildRunId = "{0}-{1}" -f ([DateTimeOffset]::Now.ToString("yyyyMMdd-HHmmss")), ([Guid]::NewGuid().ToString("N").Substring(0, 8))
-$buildEvidence = Join-Path $repoRoot ".local\ws63\evidence\build\$buildRunId"
+$buildEvidence = Join-Path $repoRoot ".local\ws63\evidence\build\$Profile-$buildRunId"
 New-Item -ItemType Directory -Path $buildEvidence -Force | Out-Null
 $buildLog = Join-Path $buildEvidence "build.log"
 $buildResultPath = Join-Path $buildEvidence "result.json"
@@ -67,6 +69,7 @@ $result = [ordered]@{
     result = "STARTED"
     sdk_root = $sdkPath.ProviderPath
     target = $Target
+    profile = $Profile
     command = ('"{0}" {1}' -f $pythonPath, ($buildArgs -join " "))
     ccache = $ccachePath
     cmake = $cmakePath
@@ -74,6 +77,7 @@ $result = [ordered]@{
     tool_env = $toolEnvPath.ProviderPath
     firmware = $Firmware
     firmware_sha256 = $null
+    firmware_evidence = $null
     sample_archive = $sampleArchive
     stale_sample_archive_removed = $false
     map_validation = $null
@@ -111,8 +115,19 @@ try {
         ) -join ";"
         Push-Location $sdkPath.ProviderPath
         try {
-            & $pythonPath @buildArgs 2>&1 | Tee-Object -FilePath $buildLog
-            $result.build_exit_code = $LASTEXITCODE
+            # Windows PowerShell 5 wraps native stderr as ErrorRecord objects. The SDK emits
+            # normal CMake progress on stderr, so keep those records non-terminating and use
+            # the native exit code as the build result under both powershell.exe and pwsh.
+            $nativeBuildExitCode = $null
+            $buildErrorActionPreference = $ErrorActionPreference
+            try {
+                $ErrorActionPreference = "Continue"
+                & $pythonPath @buildArgs 2>&1 | Tee-Object -FilePath $buildLog
+                $nativeBuildExitCode = $LASTEXITCODE
+            } finally {
+                $ErrorActionPreference = $buildErrorActionPreference
+            }
+            $result.build_exit_code = $nativeBuildExitCode
         } finally {
             Pop-Location
         }
@@ -132,6 +147,9 @@ try {
     }
     $result.firmware = $firmwarePath
     $result.firmware_sha256 = (Get-FileHash -LiteralPath $firmwarePath -Algorithm SHA256).Hash.ToLowerInvariant()
+    $firmwareEvidence = Join-Path $buildEvidence ("{0}-{1}.fwpkg" -f $Target, $Profile.ToLowerInvariant())
+    Copy-Item -LiteralPath $firmwarePath -Destination $firmwareEvidence
+    $result.firmware_evidence = $firmwareEvidence
     $memorySource = Resolve-RequiredFile (Join-Path $targetOutput "$Target.mem") "Memory report"
     $memoryEvidence = Join-Path $buildEvidence "memory-report.txt"
     Copy-Item -LiteralPath $memorySource -Destination $memoryEvidence
@@ -140,9 +158,16 @@ try {
     $result.message = "Build succeeded and a fresh firmware package was found."
 
     $deviceConfigPath = Resolve-RequiredFile $DeviceConfig "Device config"
-    $deviceConfigValue = Get-Content -LiteralPath $deviceConfigPath -Raw | ConvertFrom-Json
-    if ($deviceConfigValue.PSObject.Properties.Name -contains "build_validation") {
+    $deviceConfigValue = Get-Content -LiteralPath $deviceConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $validation = $null
+    if ($deviceConfigValue.PSObject.Properties.Name -contains "build_profiles" -and
+        $deviceConfigValue.build_profiles.PSObject.Properties.Name -contains $Profile) {
+        $validation = $deviceConfigValue.build_profiles.PSObject.Properties[$Profile].Value
+    } elseif ($Profile -eq "ROOM_NODE" -and
+        $deviceConfigValue.PSObject.Properties.Name -contains "build_validation") {
         $validation = $deviceConfigValue.build_validation
+    }
+    if ($null -ne $validation) {
         $mapPath = if ($validation.PSObject.Properties.Name -contains "map_path" -and
             -not [string]::IsNullOrWhiteSpace([string]$validation.map_path)) {
             [string]$validation.map_path
@@ -150,13 +175,14 @@ try {
             Join-Path $sdkPath.ProviderPath ([string]$validation.map_relative_to_sdk)
         }
         $mapResultPath = Join-Path $buildEvidence "map-validation.json"
+        Copy-Item -LiteralPath $mapPath -Destination (Join-Path $buildEvidence "$Target.map")
         & $mapValidator -MapPath $mapPath -RequiredPatterns @($validation.required_patterns) `
             -ForbiddenPatterns @($validation.forbidden_patterns) -ResultPath $mapResultPath
         if ($LASTEXITCODE -ne 0) {
-            $result.map_validation = Get-Content -LiteralPath $mapResultPath -Raw | ConvertFrom-Json
+            $result.map_validation = Get-Content -LiteralPath $mapResultPath -Raw -Encoding UTF8 | ConvertFrom-Json
             throw "Link map validation failed. See $mapResultPath"
         }
-        $result.map_validation = Get-Content -LiteralPath $mapResultPath -Raw | ConvertFrom-Json
+        $result.map_validation = Get-Content -LiteralPath $mapResultPath -Raw -Encoding UTF8 | ConvertFrom-Json
     }
 
     if ($BuildOnly) { exit 0 }

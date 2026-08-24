@@ -6,7 +6,7 @@ import threading
 from pathlib import Path
 from typing import Any
 
-from .config import GatewayConfig
+from .config import LIGHTING_SCHEMA_VERSION, DeviceRoute, GatewayConfig
 from .iotda import IoTDAClient, IoTDAError
 
 
@@ -66,8 +66,8 @@ class CommandExecutor:
     def _execute_locked(
         self, command: dict[str, Any], availability: str | None
     ) -> dict[str, Any]:
-        request_id, name, args = self._validate(command)
-        fingerprint = _fingerprint(name, args)
+        request_id, name, args, route = self._validate(command)
+        fingerprint = _fingerprint(route.logical_device_id, name, args)
         ledger_state, cached = self.ledger.lookup(request_id, fingerprint)
         if ledger_state == "HIT" and cached is not None:
             return cached
@@ -90,8 +90,8 @@ class CommandExecutor:
 
         try:
             response = self.client.send_command(
-                self.config.cloud_device_id,
-                self.config.service_id,
+                route.cloud_device_id,
+                route.service_id,
                 name,
                 args,
             )
@@ -109,7 +109,7 @@ class CommandExecutor:
             elif name == "set_light":
                 expected = {"power": args["power"]}
                 matched, _reported = self.client.wait_for_shadow(
-                    self.config.cloud_device_id, self.config.service_id, expected
+                    route.cloud_device_id, route.service_id, expected
                 )
                 result = (
                     _success(request_id, {"light": {"power": args["power"]}})
@@ -124,14 +124,23 @@ class CommandExecutor:
         self.ledger.store(request_id, fingerprint, result)
         return result
 
-    def _validate(self, command: dict[str, Any]) -> tuple[str, str, dict[str, Any]]:
-        if command.get("schema_version") != "0.1-rc1" or command.get("type") != "command":
+    def _validate(
+        self, command: dict[str, Any]
+    ) -> tuple[str, str, dict[str, Any], DeviceRoute]:
+        if (
+            command.get("schema_version") != LIGHTING_SCHEMA_VERSION
+            or command.get("type") != "command"
+        ):
             raise ValueError("command must use Device Contract v0.1-rc1")
         request_id = str(command.get("request_id", ""))
         if not request_id:
             raise ValueError("command.request_id is required")
-        if command.get("device_id") != self.config.logical_device_id:
-            raise ValueError("command.device_id does not match the configured logical device")
+        logical_device_id = str(command.get("device_id", ""))
+        route = self.config.route_for_logical(logical_device_id)
+        if route is None:
+            raise ValueError("command.device_id does not match a configured logical device")
+        if not route.command_enabled or route.schema_version != LIGHTING_SCHEMA_VERSION:
+            raise ValueError("command.device_id is configured as a read-only device")
         name = str(command.get("command", ""))
         args = command.get("args")
         if not isinstance(args, dict):
@@ -144,7 +153,7 @@ class CommandExecutor:
                 raise ValueError("set_control_mode requires args.mode=AUTO or REMOTE")
         else:
             raise ValueError(f"unsupported or invalid command: {name}")
-        return request_id, name, dict(args)
+        return request_id, name, dict(args), route
 
 
 def make_command(
@@ -160,8 +169,12 @@ def make_command(
     }
 
 
-def _fingerprint(name: str, args: dict[str, Any]) -> str:
-    raw = json.dumps({"command": name, "args": args}, sort_keys=True, separators=(",", ":"))
+def _fingerprint(device_id: str, name: str, args: dict[str, Any]) -> str:
+    raw = json.dumps(
+        {"device_id": device_id, "command": name, "args": args},
+        sort_keys=True,
+        separators=(",", ":"),
+    )
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 

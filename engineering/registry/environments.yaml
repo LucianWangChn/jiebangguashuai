@@ -55,24 +55,24 @@ dependencies:
     required_for:
       - DEVICE_ENGINEERING_PLANNING
       - DEVICE_ENGINEERING_VERIFICATION
-    detection: 检查 .codeartsdoer/rule、六个项目 Skill、AGENTS.md、Engineering Memory 与 engineering Registry/Schema/Validator
+    detection: 检查 .codeartsdoer/rule、六个项目 Skill、AGENTS.md、Engineering Memory、engineering Registry/Schema/Validator 与公共只读 runner
     validation_command: python engineering/scripts/validate_engineering.py
     expected_version: Harness 1.1
     missing_behavior: MISSING_DEPENDENCY
     status: VERIFIED
-    note: 仓库资产可独立校验；外部客户端与认证就绪状态另见 codearts_doer_runtime
+    note: 仓库资产及 checker、Launcher、Doctor 的确定性离线单元测试可独立校验，但不构成 CodeArts 调用；外部客户端、当前认证与服务可用性另见 codearts_doer_runtime，并只能由真实 runner receipt 最终证明
 
   - id: codearts_doer_runtime
     required: false
     repository_policy: EXTERNAL
     required_for:
       - CODEARTS_SKILL_EXECUTION
-    detection: 运行 codearts --version，并在本机安全注入认证环境后执行只读项目 Skill 验收；不输出或持久化凭据
-    validation_command: codearts --version
+    detection: codearts-env-launcher 从显式 ignored、当前用户独占 ACL 的三键文件建立最小子进程环境；project_doctor 按 Runner 同序发现 CODEARTS_CLI_PATH、PATH 或用户级 installer，显式路径无效即失败。严格模式检查精确版本、Python/pwsh、AK/SK 无首尾空白且满足最小形状、状态文件仅含六个 CRLF ProjectSkillStatus=true，只输出布尔状态；真实认证与调用由 runner receipt 证明
+    validation_command: pwsh -NoProfile -File engineering/tools/codearts-env-launcher.ps1 -Execute
     expected_version: "26.8.8"
     missing_behavior: MISSING_INFORMATION
-    status: PARTIAL
-    note: 2026-08-23 已验证 CLI 26.8.8 能加载项目 Rule/Skill 并完成只读 Harness/Memory 验收；认证保持外部且当前进程未注入 AK/SK，因此新模型调用仍需本机重新注入
+    status: VERIFIED
+    note: CLI 26.8.8 已通过真实 Launcher -> 严格 Doctor -> Runner -> checker 只读链；evidence 20260824-143857-2d4f13c18ab3 于 2026-08-24T14:55:29+08:00 证明本机本轮认证、六个 Skill 加载和服务调用有效。首次接入可先单独执行 Launcher -ValidateOnly，但该动作只验证本机 secret 文件，不调用模型或运行严格 Doctor。旧整体 receipt 因 3 次关键 read 截断仍保留为历史 CURRENT_POLICY_INCOMPLETE。普通 Doctor 仅 WARN 外部运行时，严格 Doctor 只验证本地前置条件；Launcher 的环境白名单减少意外 secret 传播但不是 OS containment。认证、客户端、机器级权限和服务仍为仓库外依赖，本次 VERIFIED 不保证未来调用持续可用
 
   - id: python_gateway_runtime
     required: true
@@ -117,11 +117,12 @@ dependencies:
     required_for:
       - FIRMWARE_RUNTIME_CONFIG
       - DEVICE_CLOUD_CONNECTION
-    detection: .local/ws63/runtime.json；只检查必填键，不读取到 Registry
-    validation_command: pwsh -File ./hardware/ws63/workflow.ps1 -Action Doctor
+    detection: 仅在明确的 FIRMWARE_RUNTIME_CONFIG/DEVICE_CLOUD_CONNECTION preflight 中检查 .local/ws63/runtime.json 的必填键；默认 WS63 Doctor 只检查工具链与仓库文件，不验证运行时凭据
+    validation_command: null
     expected_version: null
     missing_behavior: MISSING_INFORMATION
     status: PARTIAL
+    note: 未提供独立、只报告键存在性且不输出值的公共凭据 preflight 前，不能把 Doctor PASS 解释为 Wi-Fi/IoTDA 凭据已验证
 
   - id: harmony_toolchain
     required: false
@@ -129,10 +130,11 @@ dependencies:
     required_for:
       - HARMONY_BUILD
       - HARMONY_DEVICE_TEST
-    detection: DevEco Studio/Hvigor/HDC 的显式配置路径
-    validation_command: null
-    expected_version: null
+    detection: harmony/build.ps1 优先读取 DEVECO_STUDIO_HOME，再查 DevEco Studio 安装登记与常见安装目录；构建时仅在子进程注入 SDK/JBR 路径
+    validation_command: powershell -ExecutionPolicy Bypass -File ./harmony/build.ps1 -Clean
+    expected_version: DevEco Studio 6.1.1；Hvigor 6.24.4；HarmonyOS SDK 6.1.1.125/API 24
     missing_behavior: MISSING_INFORMATION
-    status: UNKNOWN
+    status: PARTIAL
+    note: ArkTS 类型检查与 unsigned HAP 构建已验证；HDC、签名、安装、目标设备 API、网络与真机 Product Agent 互操作仍 NOT_RUN
 
 reference_assets: []

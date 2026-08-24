@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "星闪派 Product Agent 客户端"
+    },
+    {
+      "name": "entry_ability_desc",
+      "value": "通过 Product Agent 请求、授权并查看设备状态"
+    },
+    {
+      "name": "entry_ability_label",
+      "value": "星闪派 Agent"
+    }
+  ]
+}

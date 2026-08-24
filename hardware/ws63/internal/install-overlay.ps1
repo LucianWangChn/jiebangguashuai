@@ -1,6 +1,8 @@
 param(
     [string]$SdkRoot = $env:WS63_SDK_ROOT,
     [string]$RuntimeConfig,
+    [ValidateSet("ROOM_NODE", "ENV_NODE")]
+    [string]$Profile = "ROOM_NODE",
     [switch]$SelectProfile
 )
 
@@ -29,7 +31,7 @@ function Remove-ManagedBlock([string]$Text, [string]$Marker) {
 }
 
 function Add-BlockBeforeAnchor([string]$Path, [string]$Block, [string]$Anchor, [string[]]$OldMarkers) {
-    $text = [IO.File]::ReadAllText($Path)
+    $text = [IO.File]::ReadAllText($Path, [Text.Encoding]::UTF8)
     foreach ($marker in $OldMarkers) { $text = Remove-ManagedBlock $text $marker }
     $index = $text.LastIndexOf($Anchor, [StringComparison]::Ordinal)
     if ($index -lt 0) { throw "Registration anchor not found in $Path" }
@@ -39,7 +41,7 @@ function Add-BlockBeforeAnchor([string]$Path, [string]$Block, [string]$Anchor, [
 }
 
 function Add-BlockAtEnd([string]$Path, [string]$Block, [string[]]$OldMarkers) {
-    $text = [IO.File]::ReadAllText($Path)
+    $text = [IO.File]::ReadAllText($Path, [Text.Encoding]::UTF8)
     foreach ($marker in $OldMarkers) { $text = Remove-ManagedBlock $text $marker }
     $newline = if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }
     Write-Utf8NoBom $Path ($text.TrimEnd() + $newline + $newline +
@@ -79,7 +81,12 @@ Get-ChildItem -LiteralPath $sourceDir -Recurse -File | ForEach-Object {
     New-Item -ItemType Directory -Path (Split-Path $targetFile -Parent) -Force | Out-Null
     Copy-Item -LiteralPath $_.FullName -Destination $targetFile -Force
 }
-& $generator -ConfigPath $RuntimeConfig -OutputPath (Join-Path $targetDir "generated_runtime_config.h")
+$generatedRuntimeHeader = Join-Path $targetDir "generated_runtime_config.h"
+if ($Profile -eq "ROOM_NODE") {
+    & $generator -ConfigPath $RuntimeConfig -OutputPath $generatedRuntimeHeader
+} elseif (Test-Path -LiteralPath $generatedRuntimeHeader -PathType Leaf) {
+    Remove-Item -LiteralPath $generatedRuntimeHeader -Force
+}
 
 $cmakeBlock = @'
 # JBG_SMART_ROOM_BEGIN
@@ -110,19 +117,29 @@ Add-BlockAtEnd $kconfigPath $kconfigBlock $oldMarkers
 
 $profileChanged = $false
 if ($SelectProfile) {
-    $profile = [IO.File]::ReadAllText($profilePath)
-    $newline = if ($profile.Contains("`r`n")) { "`r`n" } else { "`n" }
+    $profileText = [IO.File]::ReadAllText($profilePath, [Text.Encoding]::UTF8)
+    $newline = if ($profileText.Contains("`r`n")) { "`r`n" } else { "`n" }
     $keys = @(
-        "SAMPLE_SUPPORT_SMART_ROOM", "SMART_ROOM_PIR_PIN", "SMART_ROOM_LIGHT_SENSOR_PIN",
+        "ENABLE_PERIPHERAL_SAMPLE", "ENABLE_BT_SAMPLE", "ENABLE_WIFI_SAMPLE",
+        "SAMPLE_SUPPORT_SMART_ROOM", "WS63_PROFILE_ROOM_NODE", "WS63_PROFILE_ENV_NODE",
+        "ENV_SLE_SERVICE_UUID", "ENV_SLE_PROPERTY_UUID", "ROOM_NODE_ENV_LOGICAL_ID",
+        "ROOM_NODE_SLE_LOCAL_ADDR_0", "ROOM_NODE_SLE_LOCAL_ADDR_1", "ROOM_NODE_SLE_LOCAL_ADDR_2",
+        "ROOM_NODE_SLE_LOCAL_ADDR_3", "ROOM_NODE_SLE_LOCAL_ADDR_4", "ROOM_NODE_SLE_LOCAL_ADDR_5",
+        "ENV_NODE_SLE_LOCAL_ADDR_0", "ENV_NODE_SLE_LOCAL_ADDR_1", "ENV_NODE_SLE_LOCAL_ADDR_2",
+        "ENV_NODE_SLE_LOCAL_ADDR_3", "ENV_NODE_SLE_LOCAL_ADDR_4", "ENV_NODE_SLE_LOCAL_ADDR_5",
+        "SMART_ROOM_PIR_PIN", "SMART_ROOM_LIGHT_SENSOR_PIN",
         "SMART_ROOM_RED_PIN", "SMART_ROOM_GREEN_PIN", "SMART_ROOM_BLUE_PIN",
         "SMART_ROOM_PIR_HIGH_IS_MOTION", "SMART_ROOM_LIGHT_HIGH_IS_BRIGHT",
         "SMART_ROOM_DEBOUNCE_SAMPLES", "SMART_ROOM_OLED_SCL_PIN", "SMART_ROOM_OLED_SDA_PIN",
-        "SMART_ROOM_OLED_PIN_MODE", "SAMPLE_SUPPORT_SMART_LIGHT_SMOKE",
+        "SMART_ROOM_OLED_PIN_MODE", "ENV_NODE_AHT20_SCL_PIN", "ENV_NODE_AHT20_SDA_PIN",
+        "ENV_NODE_AHT20_PIN_MODE", "ENV_NODE_AHT20_I2C_ADDR", "ENV_NODE_AHT20_I2C_BAUDRATE",
+        "SAMPLE_SUPPORT_AHT20", "SAMPLE_SUPPORT_SLE_ENV_CLIENT_SAMPLE",
+        "SAMPLE_SUPPORT_SLE_ENV_SERVER_SAMPLE", "SAMPLE_SUPPORT_SMART_LIGHT_SMOKE",
         "SMART_LIGHT_SMOKE_PIR_PIN", "SMART_LIGHT_SMOKE_SENSOR_PIN", "SMART_LIGHT_SMOKE_RED_PIN",
         "SMART_LIGHT_SMOKE_GREEN_PIN", "SMART_LIGHT_SMOKE_BLUE_PIN",
         "SMART_LIGHT_SMOKE_LIGHT_HIGH_IS_BRIGHT", "SMART_LIGHT_SMOKE_DEBOUNCE_SAMPLES"
     )
-    $lines = @($profile -split "`r?`n" | Where-Object {
+    $lines = @($profileText -split "`r?`n" | Where-Object {
         $line = $_
         -not ($keys | Where-Object { $line -match "^(# )?CONFIG_$($_)(=| is not set)" })
     })
@@ -132,7 +149,27 @@ if ($SelectProfile) {
         }
     }
     $profileBlock = @(
+        "CONFIG_ENABLE_PERIPHERAL_SAMPLE=y",
+        "# CONFIG_ENABLE_BT_SAMPLE is not set",
+        "# CONFIG_ENABLE_WIFI_SAMPLE is not set",
         "CONFIG_SAMPLE_SUPPORT_SMART_ROOM=y",
+        $(if ($Profile -eq "ROOM_NODE") { "CONFIG_WS63_PROFILE_ROOM_NODE=y" } else { "# CONFIG_WS63_PROFILE_ROOM_NODE is not set" }),
+        $(if ($Profile -eq "ENV_NODE") { "CONFIG_WS63_PROFILE_ENV_NODE=y" } else { "# CONFIG_WS63_PROFILE_ENV_NODE is not set" }),
+        "CONFIG_ENV_SLE_SERVICE_UUID=1547",
+        "CONFIG_ENV_SLE_PROPERTY_UUID=4386",
+        'CONFIG_ROOM_NODE_ENV_LOGICAL_ID="env_node_01"',
+        "CONFIG_ROOM_NODE_SLE_LOCAL_ADDR_0=17",
+        "CONFIG_ROOM_NODE_SLE_LOCAL_ADDR_1=34",
+        "CONFIG_ROOM_NODE_SLE_LOCAL_ADDR_2=51",
+        "CONFIG_ROOM_NODE_SLE_LOCAL_ADDR_3=68",
+        "CONFIG_ROOM_NODE_SLE_LOCAL_ADDR_4=85",
+        "CONFIG_ROOM_NODE_SLE_LOCAL_ADDR_5=102",
+        "CONFIG_ENV_NODE_SLE_LOCAL_ADDR_0=19",
+        "CONFIG_ENV_NODE_SLE_LOCAL_ADDR_1=103",
+        "CONFIG_ENV_NODE_SLE_LOCAL_ADDR_2=92",
+        "CONFIG_ENV_NODE_SLE_LOCAL_ADDR_3=7",
+        "CONFIG_ENV_NODE_SLE_LOCAL_ADDR_4=0",
+        "CONFIG_ENV_NODE_SLE_LOCAL_ADDR_5=81",
         "CONFIG_SMART_ROOM_PIR_PIN=12",
         "CONFIG_SMART_ROOM_LIGHT_SENSOR_PIN=9",
         "CONFIG_SMART_ROOM_RED_PIN=7",
@@ -143,10 +180,18 @@ if ($SelectProfile) {
         "CONFIG_SMART_ROOM_DEBOUNCE_SAMPLES=3",
         "CONFIG_SMART_ROOM_OLED_SCL_PIN=15",
         "CONFIG_SMART_ROOM_OLED_SDA_PIN=16",
-        "CONFIG_SMART_ROOM_OLED_PIN_MODE=2"
+        "CONFIG_SMART_ROOM_OLED_PIN_MODE=2",
+        "CONFIG_ENV_NODE_AHT20_SCL_PIN=15",
+        "CONFIG_ENV_NODE_AHT20_SDA_PIN=16",
+        "CONFIG_ENV_NODE_AHT20_PIN_MODE=2",
+        "CONFIG_ENV_NODE_AHT20_I2C_ADDR=56",
+        "CONFIG_ENV_NODE_AHT20_I2C_BAUDRATE=400000",
+        "# CONFIG_SAMPLE_SUPPORT_AHT20 is not set",
+        "# CONFIG_SAMPLE_SUPPORT_SLE_ENV_CLIENT_SAMPLE is not set",
+        "# CONFIG_SAMPLE_SUPPORT_SLE_ENV_SERVER_SAMPLE is not set"
     )
     $updatedProfile = ($lines -join $newline).TrimEnd() + $newline + ($profileBlock -join $newline) + $newline
-    if ($updatedProfile -cne $profile) {
+    if ($updatedProfile -cne $profileText) {
         Write-Utf8NoBom $profilePath $updatedProfile
         $profileChanged = $true
     }
@@ -158,7 +203,8 @@ $result = [ordered]@{
     sdk_root = $sdkPath
     overlay_source = $sourceDir
     overlay_target = $targetDir
-    runtime_config_source = "local-redacted"
+    profile = $Profile
+    runtime_config_source = if ($Profile -eq "ROOM_NODE") { "local-redacted" } else { "NOT_REQUIRED" }
     profile_selected = $profileChanged
     evidence_dir = $evidenceDir
     generated_at = [DateTimeOffset]::Now.ToString("o")

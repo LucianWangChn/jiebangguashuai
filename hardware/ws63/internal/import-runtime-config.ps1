@@ -46,7 +46,7 @@ if ($null -eq $keyMatch -or [string]::IsNullOrWhiteSpace($keyMatch.Groups[1].Val
 $wifiPassword = $keyMatch.Groups[1].Value
 
 $deviceFile = Resolve-RequiredFile $IoTdaDeviceFile "IoTDA device credential file"
-$devices = @(Get-Content -LiteralPath $deviceFile -Raw | ConvertFrom-Json)
+$devices = @(Get-Content -LiteralPath $deviceFile -Raw -Encoding UTF8 | ConvertFrom-Json)
 $matches = @($devices | Where-Object { [string]$_.role -ceq $IoTdaRole })
 if ($matches.Count -ne 1) {
     throw "Expected exactly one IoTDA device with role '$IoTdaRole'; found $($matches.Count)."

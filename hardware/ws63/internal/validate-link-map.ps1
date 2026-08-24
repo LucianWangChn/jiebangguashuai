@@ -14,7 +14,7 @@ if (-not $resolved -or -not (Test-Path -LiteralPath $resolved.ProviderPath -Path
     exit 51
 }
 
-$text = [IO.File]::ReadAllText($resolved.ProviderPath)
+$text = [IO.File]::ReadAllText($resolved.ProviderPath, [Text.Encoding]::UTF8)
 $missing = @($RequiredPatterns | Where-Object { $text -notmatch [string]$_ })
 $forbidden = @($ForbiddenPatterns | Where-Object { $text -match [string]$_ })
 $result = [ordered]@{

@@ -20,7 +20,7 @@ Agent                  -> localhost:8787 Device Contract API
 - `device_contract` 转发固件原始 `state/event/command_result`，Gateway 使用仓库 JSON Schema 校验，不伪造 `boot_id/seq/is_bright/control_mode`。
 - `control_owner=presence_policy`（默认兼容模式）时，presence 策略是 `true -> ON`、`false -> OFF`；它只表示 PIR 当前触发，不解释为持续占用。Gateway 启动前切换 `REMOTE`。
 - `control_owner=agent` 时，Serve 不切换 `REMOTE`、不启动 presence worker，也不会自行发出灯控命令；控制模式和灯控完全由 Agent 的显式 Tool 调用决定。
-- 两种控制权模式正常停止时都恢复 `AUTO`，避免 Gateway/Agent 退出后设备失去本地自治；`agent` 模式禁止与 CLI 的 `--no-restore-auto` 同用，运行时也会强制执行安全恢复。
+- 两种控制权模式正常停止时都恢复 `AUTO`，避免 Gateway/Agent 退出后设备失去本地自治；`presence_policy` 只恢复它接管的主灯光路由，`agent` 模式逐一恢复全部 `command_enabled=true` 的灯光路由，任一路由未确认都会让停机失败并保留分设备结果。`agent` 模式禁止与 CLI 的 `--no-restore-auto` 同用，运行时也会强制执行安全恢复。
 - 停机先关闭 Agent 命令接纳，拒绝尚未上传完整的 POST，排空已接纳命令；即使 HTTP socket 清理异常也继续排空。随后停止订阅并等待 presence worker 确定退出，最后才请求 `AUTO`。启动中断同样事务性回滚。
 - `AUTO` 返回 `FAILED/UNKNOWN`、恢复调用异常或关键清理失败都会让 Serve 非零退出，并把结果写入本地 status/evidence；不会把“已尝试恢复”写成“已确认恢复”。这些异常路径目前只有 E1 软件测试，尚未做实体故障注入。
 - `set_light` 只有收到设备 ACK 且影子回读一致才返回 Tool `SUCCESS`；无法确认返回 `UNKNOWN`，不猜测结果。
@@ -34,6 +34,17 @@ Agent                  -> localhost:8787 Device Contract API
 ```powershell
 Copy-Item .\gateway\config.example.json .\.local\gateway\config.json
 ```
+
+`devices[]` 是正式路由集合；每项显式绑定
+`logical_device_id + cloud_device_id + schema_version + MQTT topic`。当前支持灯光
+`0.1-rc1` 与环境读数 `0.2-env-draft1`。桥接节点还必须填写
+`bridge_via_logical_device_id`，且其 `cloud_device_id` 必须与桥接源一致；仅让两个
+payload 共享同一个云 envelope 不会自动获得归属。环境读数 profile 固定只读，不能配置
+`command_enabled=true`，也不消费 `power/presence` 属性 Topic。
+
+旧版单个 `device` 对象仍会自动转换为一项主灯光路由，原有配置无需立即迁移。多路由下，
+旧的 `cloud_device_id/logical_device_id/product_id/service_id` 访问仍指向
+`primary=true` 的主路由，供现有 Cloud、Verify 与安全恢复流程兼容使用。
 
 IAM 密码、应用侧 Access Key / Access Code 只能通过环境变量或 `-CredentialDir` 注入。`tools/run_with_huawei_env.py` 只把值传给子进程，不打印也不写盘。
 
@@ -79,7 +90,11 @@ POST /v1/commands
 
 `GET /health` 返回 `ok=true` 和 `gateway.control_owner` 等运行状态。Agent 的命令入口只在该字段明确为 `agent` 时放行；默认 `presence_policy`、字段缺失或健康检查失败都不得发送命令 POST。健康预检不是授权替代：正式 API 会在每个 `POST /v1/commands` 上再次检查运行时控制权。非 `agent` 模式在读取请求体和进入 command admission/executor 前返回 HTTP 409、标记 `Connection: close`，且不调用云端命令执行器。
 
-`POST /v1/commands` 请求体是完整 Device Contract `Command`，返回 `ToolExecutionResult`。`state`、`Command`、`ToolExecutionResult` 和 SSE 事件均使用 `book/contracts/device-contract.schema.json` 校验。
+`POST /v1/commands` 请求体是完整 Device Contract `Command`，返回
+`ToolExecutionResult`。`state` 与 SSE 事件按 logical device 的显式路由选择 Schema：
+灯光使用 `device-contract.schema.json`，环境读数使用
+`env-sensing-contract.schema.json`。命令只允许发往声明了 `command_enabled=true`
+的灯光路由；只读环境节点在进入 executor 前返回 400。
 
 事件订阅请求必须携带 `Accept: text/event-stream`。SSE 只推送设备真实上报的完整 `DeviceEvent`，不把周期 `DeviceState` 或状态心跳伪装成事件：
 

@@ -102,29 +102,45 @@ class ContractCodec:
         )
 
     def parse_contract_message(self, raw: bytes | str) -> ContractMessage:
-        document = _json_object(raw)
-        body, header = _body_and_header(document)
-        cloud_device_id = _first_text(
-            document.get("device_id"),
-            body.get("device_id"),
-            header.get("device_id"),
-            body.get("object_device_id"),
-        )
-        content = _find_contract_content(body)
-        if content is None:
-            raise ContractError("device message does not contain Device Contract content")
-        payload, message_envelope = _unwrap_contract_content(content)
-        cloud_device_id = cloud_device_id or _first_text(
-            message_envelope.get("object_device_id"), message_envelope.get("device_id")
-        )
-        payload = self.validate_payload(payload)
+        extracted = extract_contract_message(raw)
+        payload = self.validate_payload(extracted.payload)
         if payload.get("type") not in ("state", "event", "command_result"):
             raise ContractError("device message must be state, event or command_result")
         return ContractMessage(
-            cloud_device_id=cloud_device_id,
+            cloud_device_id=extracted.cloud_device_id,
             payload=payload,
-            event_time=_first_text(body.get("event_time"), document.get("event_time")),
+            event_time=extracted.event_time,
         )
+
+
+def extract_contract_message(raw: bytes | str) -> ContractMessage:
+    """Extract an unvalidated versioned payload from an IoTDA envelope.
+
+    Schema selection belongs to the configured route, so extraction accepts
+    any non-empty ``schema_version`` and leaves semantic validation to the
+    corresponding codec.
+    """
+
+    document = _json_object(raw)
+    body, header = _body_and_header(document)
+    cloud_device_id = _first_text(
+        document.get("device_id"),
+        body.get("device_id"),
+        header.get("device_id"),
+        body.get("object_device_id"),
+    )
+    content = _find_contract_content(body)
+    if content is None:
+        raise ContractError("device message does not contain versioned contract content")
+    payload, message_envelope = _unwrap_contract_content(content)
+    cloud_device_id = cloud_device_id or _first_text(
+        message_envelope.get("object_device_id"), message_envelope.get("device_id")
+    )
+    return ContractMessage(
+        cloud_device_id=cloud_device_id,
+        payload=payload,
+        event_time=_first_text(body.get("event_time"), document.get("event_time")),
+    )
 
 
 def _json_object(raw: bytes | str) -> dict[str, Any]:
@@ -170,14 +186,19 @@ def _unwrap_contract_content(content: Any) -> tuple[dict[str, Any], dict[str, An
             current = _json_object(current)
         if not isinstance(current, dict):
             break
-        if current.get("schema_version") == "0.1-rc1":
+        if (
+            isinstance(current.get("schema_version"), str)
+            and current.get("schema_version")
+            and isinstance(current.get("type"), str)
+            and isinstance(current.get("device_id"), str)
+        ):
             return current, envelope
         envelope = current
         nested = _find_contract_content(current)
         if nested is None:
             break
         current = nested
-    raise ContractError("device message content does not contain a Device Contract payload")
+    raise ContractError("device message content does not contain a versioned contract payload")
 
 
 def _first_text(*values: Any) -> str:

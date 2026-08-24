@@ -1,0 +1,236 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cloud-change-plan.schema.json",
+  "title": "Offline R3 Cloud Change Plan",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "kind",
+    "task_id",
+    "target_device",
+    "risk",
+    "apply",
+    "status",
+    "decision",
+    "plan_id",
+    "inputs",
+    "observed",
+    "exact_apply",
+    "model_diff",
+    "authorization",
+    "external_actions",
+    "blockers"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "kind": { "const": "cloud_change_plan" },
+    "task_id": { "type": "string", "minLength": 1 },
+    "target_device": { "type": "string", "minLength": 1 },
+    "risk": { "const": "R3_CLOUD_MUTATION" },
+    "apply": { "const": false },
+    "status": { "enum": ["BLOCKED", "READY_FOR_AUTHORIZATION"] },
+    "decision": { "enum": ["NEEDS_DECISION", "RESOLVED"] },
+    "plan_id": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+    "inputs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["task", "manifest", "current_snapshot", "desired_model", "affected_inventory"],
+      "properties": {
+        "task": { "$ref": "#/$defs/inputRef" },
+        "manifest": { "$ref": "#/$defs/inputRef" },
+        "current_snapshot": { "$ref": "#/$defs/inputRef" },
+        "desired_model": { "$ref": "#/$defs/inputRef" },
+        "affected_inventory": { "$ref": "#/$defs/inputRef" }
+      }
+    },
+    "observed": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "task_cloud_status",
+        "task_strategy",
+        "manifest_representation",
+        "selected_strategy"
+      ],
+      "properties": {
+        "task_cloud_status": { "enum": ["RESOLVED", "UNKNOWN", "NOT_APPLICABLE"] },
+        "task_strategy": { "$ref": "#/$defs/nullableStrategy" },
+        "manifest_representation": { "$ref": "#/$defs/fact" },
+        "selected_strategy": { "$ref": "#/$defs/nullableStrategy" }
+      }
+    },
+    "exact_apply": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "affected_devices", "inventory_devices", "compatibility_status", "evidence"],
+      "properties": {
+        "mode": { "enum": ["EXACT_REPLACE", "NONE", "UNKNOWN"] },
+        "affected_devices": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "inventory_devices": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "compatibility_status": { "enum": ["VERIFIED", "PARTIAL", "UNKNOWN", "NOT_APPLICABLE"] },
+        "evidence": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "model_diff": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "current_sha256", "desired_sha256", "operations"],
+      "properties": {
+        "status": { "enum": ["COMPUTED", "NOT_COMPUTED", "NOT_APPLICABLE"] },
+        "current_sha256": { "$ref": "#/$defs/nullableSha256" },
+        "desired_sha256": { "$ref": "#/$defs/nullableSha256" },
+        "operations": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/diffOperation" }
+        }
+      }
+    },
+    "authorization": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["required", "status", "bound_plan_id"],
+      "properties": {
+        "required": { "const": true },
+        "status": { "const": "NOT_GRANTED" },
+        "bound_plan_id": { "type": "null" }
+      }
+    },
+    "external_actions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cloud_read", "cloud_write", "gateway_start", "serial_access", "hardware_access"],
+      "properties": {
+        "cloud_read": { "const": false },
+        "cloud_write": { "const": false },
+        "gateway_start": { "const": false },
+        "serial_access": { "const": false },
+        "hardware_access": { "const": false }
+      }
+    },
+    "blockers": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/blocker" }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "status": { "const": "BLOCKED" } }, "required": ["status"] },
+      "then": { "properties": { "blockers": { "minItems": 1 } } }
+    },
+    {
+      "if": { "properties": { "status": { "const": "READY_FOR_AUTHORIZATION" } }, "required": ["status"] },
+      "then": {
+        "properties": {
+          "decision": { "const": "RESOLVED" },
+          "blockers": { "maxItems": 0 }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "observed": {
+            "properties": { "selected_strategy": { "type": "null" } },
+            "required": ["selected_strategy"]
+          }
+        }
+      },
+      "then": { "properties": { "decision": { "const": "NEEDS_DECISION" } } }
+    },
+    {
+      "if": {
+        "properties": {
+          "exact_apply": {
+            "properties": { "mode": { "const": "NONE" } },
+            "required": ["mode"]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "model_diff": {
+            "properties": {
+              "status": { "const": "NOT_APPLICABLE" },
+              "current_sha256": { "type": "null" },
+              "desired_sha256": { "type": "null" },
+              "operations": { "maxItems": 0 }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "nullableSha256": {
+      "oneOf": [
+        { "type": "null" },
+        { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      ]
+    },
+    "inputRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "sha256", "status"],
+      "properties": {
+        "path": { "type": ["string", "null"] },
+        "sha256": { "$ref": "#/$defs/nullableSha256" },
+        "status": { "enum": ["PRESENT", "MISSING", "NOT_APPLICABLE", "UNKNOWN"] }
+      }
+    },
+    "fact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "status", "source"],
+      "properties": {
+        "value": { "type": ["string", "number", "boolean", "null"] },
+        "status": { "enum": ["VERIFIED", "PARTIAL", "UNKNOWN", "NOT_APPLICABLE"] },
+        "source": { "type": "string", "minLength": 1 },
+        "note": { "type": "string" }
+      }
+    },
+    "nullableStrategy": {
+      "enum": [
+        "DEDICATED_PRODUCT",
+        "REUSE_EXISTING_PRODUCT",
+        "BRIDGE_AGGREGATED",
+        "BRIDGE_SUBDEVICE",
+        "NO_CLOUD",
+        null
+      ]
+    },
+    "diffOperation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "path", "before", "after"],
+      "properties": {
+        "op": { "enum": ["ADD", "REMOVE", "REPLACE"] },
+        "path": { "type": "string", "pattern": "^/" },
+        "before": {},
+        "after": {}
+      }
+    },
+    "blocker": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "detail"],
+      "properties": {
+        "code": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$" },
+        "detail": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

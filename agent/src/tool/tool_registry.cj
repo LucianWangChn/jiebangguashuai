@@ -65,6 +65,8 @@ public interface AgentTool {
 public class ToolRegistry {
     private var tools: ArrayList<AgentTool> = ArrayList<AgentTool>()
     private var getState: Option<GetStateTool> = None
+    private var getProfileState: Option<GetProfileStateTool> = None
+    private var getEnvState: Option<GetEnvStateTool> = None
     private var setLight: Option<SetLightTool> = None
     private var setControlMode: Option<SetControlModeTool> = None
 
@@ -77,6 +79,8 @@ public class ToolRegistry {
         tools.add(t)
         match (t) {
             case g: GetStateTool => getState = Some(g)
+            case g: GetProfileStateTool => getProfileState = Some(g)
+            case g: GetEnvStateTool => getEnvState = Some(g)
             case s: SetLightTool => setLight = Some(s)
             case s: SetControlModeTool => setControlMode = Some(s)
             case _ => ()
@@ -117,6 +121,20 @@ public class ToolRegistry {
         match (getState) {
             case Some(g) => return g
             case None => throw ContractError("ToolRegistry: get_state tool is not registered")
+        }
+    }
+
+    public func getProfileStateTool(): GetProfileStateTool {
+        match (getProfileState) {
+            case Some(g) => return g
+            case None => throw ContractError("ToolRegistry: get_profile_state tool is not registered")
+        }
+    }
+
+    public func getEnvStateTool(): GetEnvStateTool {
+        match (getEnvState) {
+            case Some(g) => return g
+            case None => throw ContractError("ToolRegistry: get_env_state tool is not registered")
         }
     }
 
