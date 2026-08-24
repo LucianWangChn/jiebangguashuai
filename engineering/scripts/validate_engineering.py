@@ -2568,6 +2568,9 @@ def _custom_checks() -> tuple[list[str], list[str]]:
         "def redact",
         "subprocess.Popen",
         "stderr=subprocess.STDOUT",
+        "configure_stdout",
+        "errors=\"replace\"",
+        "PYTHONIOENCODING",
         "ACCESS_CODE",
         "CODEARTS_CLI_SK",
     ):
@@ -2587,6 +2590,7 @@ def _custom_checks() -> tuple[list[str], list[str]]:
     huawei_env_test = runner_texts.get(REPO_ROOT / "engineering" / "tests" / "test_huawei_env_redaction.py", "")
     for token in (
         "test_secret_markers_cover_huawei_and_codearts_values",
+        "test_wrapper_redacts_streamed_unicode_child_output",
         "IOTDA_APP_ACCESS_KEY",
         "CODEARTS_CLI_SK",
         "visible-sk",

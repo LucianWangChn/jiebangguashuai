@@ -47,6 +47,7 @@ def load_environment(root: Path) -> dict[str, str]:
     missing = [name for name in required if not env.get(name)]
     if missing:
         raise ValueError("credential directory is missing: " + ", ".join(missing))
+    env.setdefault("PYTHONIOENCODING", "utf-8:replace")
     return env
 
 
@@ -66,6 +67,12 @@ def redact(text: str, markers: dict[str, str]) -> str:
     for value, name in markers.items():
         redacted = redacted.replace(value, f"[REDACTED:{name}]")
     return redacted
+
+
+def configure_stdout() -> None:
+    reconfigure = getattr(sys.stdout, "reconfigure", None)
+    if callable(reconfigure):
+        reconfigure(encoding="utf-8", errors="replace")
 
 
 def _is_secret_name(name: str) -> bool:
@@ -122,6 +129,7 @@ def _project_for_region(values: dict[str, list[str]], region: str) -> str:
 
 
 def main() -> int:
+    configure_stdout()
     parser = argparse.ArgumentParser(description="Inject Huawei credentials into one child process")
     parser.add_argument("--cred-dir", required=True)
     parser.add_argument("command", nargs=argparse.REMAINDER)

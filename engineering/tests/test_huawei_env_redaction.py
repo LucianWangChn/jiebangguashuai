@@ -1,8 +1,15 @@
 from __future__ import annotations
 
+import subprocess
+import sys
+import tempfile
 import unittest
+from pathlib import Path
 
 from tools.run_with_huawei_env import redact, secret_markers
+
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 class HuaweiEnvRedactionTests(unittest.TestCase):
@@ -32,6 +39,65 @@ class HuaweiEnvRedactionTests(unittest.TestCase):
         self.assertNotIn("visible-sk", output)
         self.assertIn("https://example.invalid", output)
         self.assertIn("instance-id", output)
+
+    def test_wrapper_redacts_streamed_unicode_child_output(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="huawei-env-redaction-") as directory:
+            root = Path(directory)
+            (root / "HTTP连接信息.txt").write_text(
+                "\n".join(
+                    [
+                        "接入地址: example.iotda.cn-north-4.myhuaweicloud.com",
+                        "IAM账号名: domain",
+                        "IAM用户名: user",
+                        "IAM密码: secret-password",
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            (root / "MQTT连接信息.txt").write_text(
+                "\n".join(
+                    [
+                        "iInstanceId: instance-id",
+                        "access_key: secret-key",
+                        "access_code: secret-code",
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            (root / "项目ID.txt").write_text(
+                "所属区域: cn-north-4\n项目ID: project-id\n",
+                encoding="utf-8",
+            )
+            (root / "用户key.csv").write_text(
+                "Access Key Id,Secret Access Key\nsecret-ak,secret-sk\n",
+                encoding="utf-8",
+            )
+
+            completed = subprocess.run(
+                [
+                    sys.executable,
+                    "tools/run_with_huawei_env.py",
+                    "--cred-dir",
+                    str(root),
+                    "--",
+                    sys.executable,
+                    "-c",
+                    "print('secret-key secret-code secret-sk ↔ ok')",
+                ],
+                cwd=REPO_ROOT,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                check=False,
+            )
+
+        self.assertEqual(completed.returncode, 0, completed.stdout)
+        self.assertNotIn("secret-key", completed.stdout)
+        self.assertNotIn("secret-code", completed.stdout)
+        self.assertNotIn("secret-sk", completed.stdout)
+        self.assertIn("↔ ok", completed.stdout)
 
 
 if __name__ == "__main__":
