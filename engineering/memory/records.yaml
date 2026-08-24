@@ -1220,11 +1220,11 @@ memories:
         locator: 5 分钟完成第一次真实 CodeArts 调用
         assertion: 文档明确区分可迁移仓库资产与外部运行时，给出离线验证、客户端 Skill bootstrap、安全 secret 初始化、严格 Doctor、真实 runner、PASS receipt 和故障定位顺序
         result: PASS
-        verified_at: "2026-08-24T15:28:34+08:00"
+        verified_at: "2026-08-25T02:14:00+08:00"
         repository_revision:
           kind: WORKTREE
           commit: fcce0f580a95b2371263d4ce91e69b9562b38bf1
-          content_sha256: c2d8d8e3d3ad7acd762637b3add3ed8ba09a71552a33b6c9fc4a6cba9e2c7cc7
+          content_sha256: 2c69653c04d4f6454f6422841e5cae86ee7e23270a82f094af768a2a8573c07b
         artifact: null
       - kind: INCIDENT_REPORT
         level: E1
@@ -1407,6 +1407,7 @@ memories:
         - 盲测任务启动前删除或隐藏默认 clone 路径中的旧答案实现，且 prompt 明确禁止读取旧答案工作树、`.local/`、raw/session/evidence 和 task-specific 完整示例
         - 云凭据只在当前 prompt 显式授权 scoped R3 cloud mutation 时可用；否则读取凭据即视为越界
         - 对大型 Memory、状态文档、raw log 和 session export 只做定向检索、结构化解析或小范围行读；执行阶段用 `PHASE_DONE` / `RESTART_RECOMMENDED` 标记进展与止损
+        - PowerShell launcher 参数不得重复写同名 `-RequestedCapability` 或 `-ForbidPath`；应在单个参数后使用逗号数组或逗号分隔字符串，底层 Python prepare 层才支持重复 flag
         - 会话越界后先中断、冻结 Git status/diff、脱敏本地日志、记录 incident，再从干净 baseline 重开
       stop_conditions:
         - 无法证明旧答案实现已离开默认 clone 路径时，不得声明盲测有效
@@ -1446,6 +1447,7 @@ memories:
         artifact: null
     limitations:
       - 该记忆只约束监督流程，不保存或恢复任何凭据
+      - PowerShell 在进入 launcher 脚本前会拒绝重复同名参数；跨机器一键调用文档必须使用逗号数组示例
       - 附件式 prompt 不能替代操作系统级 sandbox；默认 clone 中若仍含答案代码，盲测独立性仍不成立
       - 本记忆不授权 R4 烧录、RESET、串口或实体操作
     supersedes: []

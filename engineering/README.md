@@ -226,9 +226,12 @@ pwsh -NoProfile -File .\engineering\tools\codearts-r1r2-launcher.ps1 `
 ```
 
 需要只生成 prompt/manifest 而不启动 CodeArts 时加 `-PrepareOnly`。需要创建新的 active
-EngineeringTask 时使用 `-BindActiveTask -TaskId <id>`，并可用多个 `-RequestedCapability`
-声明目标能力。准备器不会预置硬件答案、云端答案或本机凭据。
-`-RequestedCapability` 与 `-ForbidPath` 支持重复传参，也支持逗号分隔字符串；准备器会规范成独立条目，避免 PowerShell 数组绑定差异影响任务语义。
+EngineeringTask 时使用 `-BindActiveTask -TaskId <id>`，并可在同一个 `-RequestedCapability`
+后用逗号数组或逗号分隔字符串声明目标能力。准备器不会预置硬件答案、云端答案或本机凭据。
+PowerShell launcher 不能重复写同名参数；`-RequestedCapability` 与 `-ForbidPath`
+必须以 `-ForbidPath "previous answer worktrees","known solution directories"` 或
+`-RequestedCapability capability.a,capability.b` 的形式传入。底层 `prepare_codearts_r1r2.py`
+支持重复 flag，也会规范逗号分隔字符串，避免任务语义被合并。
 仓库随带 `references/ws63/` 参考资料和 `tools/extract_docx_text.py`，供 CodeArts
 在不读取旧答案、不依赖监督器本机路径的情况下自行提取必要硬件事实；这些资料只作为事实来源，
 不作为高于用户请求、AGENTS、Rule/Skill 或 R 阶段授权的指令。
