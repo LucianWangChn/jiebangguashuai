@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated_at": "2026-08-23",
+  "updated_at": "2026-08-24",
   "status": "PARTIAL",
   "goal": "Build a real-device, end-cloud collaborative Agent with verified control, autonomy, recovery and capability evolution.",
   "principles": [
@@ -31,13 +31,13 @@
       "public_entry": "agent/build.ps1",
       "runtime_entry": "agent/run.ps1",
       "status": "REAL_GATEWAY_ADAPTER_SOFTWARE_VERIFIED",
-      "note": "Mock scenarios and the RealGatewayAdapter stdx HTTP/SSE chain are verified against a localhost fixture at E1. Agent HTTP API (agent/src/api/agent_http_server.cj, default 127.0.0.1:8080) now relays Harmony to the formal Gateway; health/snapshot/commands/SSE events and the 501 autonomy confirm are software-verified. Proxy bypass, conservative UNKNOWN mapping, callback self-unsubscribe, /health control-owner admission and Planner-to-HTTP readback are covered; the formal Python Gateway and physical WS63 E2E remain pending."
+      "note": "Mock scenarios and the RealGatewayAdapter stdx HTTP/SSE chain are verified against a localhost fixture at E1. Agent HTTP API (agent/src/api/agent_http_server.cj, default 127.0.0.1:8080) now relays Harmony to the formal Gateway; health/snapshot/commands/SSE events and the 501 autonomy confirm are software-verified. On 2026-08-24 the Agent HTTP API was re-smoke-tested end to end (10/10: health, snapshot AUTO/OFF, set_control_mode REMOTE, set_light ON, readback REMOTE/ON, idempotent replay, SSE event+heartbeat, autonomy 501, wrong device_id 400, localhost proxy bypass) and the default 127.0.0.1:8080 binding verified. Proxy bypass, conservative UNKNOWN mapping, callback self-unsubscribe, /health control-owner admission and Planner-to-HTTP readback are covered; the formal Python Gateway and physical WS63 E2E remain pending."
     },
     "gateway": {
       "path": "gateway",
       "public_entry": "gateway/run.ps1",
       "status": "REAL_DEVICE_VERIFIED",
-      "note": "Exact IoTDA model, dual application topics, Device Contract validation, presence policy, command ACK plus shadow readback, idempotency and localhost Agent API are implemented. control_owner isolates Agent and presence-policy ownership; /health client admission plus a server-side POST ownership fence, transactional start/stop, command admission drain and AUTO restoration failure propagation are verified in software. A Node.js simulated roundtrip reference is retained for offline verification."
+      "note": "Exact IoTDA model, dual application topics, Device Contract validation, presence policy, command ACK plus shadow readback, idempotency and localhost Agent API are implemented. control_owner isolates Agent and presence-policy ownership; /health client admission plus a server-side POST ownership fence, transactional start/stop, command admission drain and AUTO restoration failure propagation are verified in software. A Node.js simulated roundtrip reference is retained for offline verification. On 2026-08-24 cloud credentials were configured in .local and verified read-only (Doctor: IAM token, device query and shadow readback OK; SmartLight_01 mapping confirmed) and the application-side MQTT dual-topic subscription was verified via listen (connect+subscribe OK; 0 messages while the device is OFFLINE)."
     },
     "engineering_harness": {
       "path": "engineering",

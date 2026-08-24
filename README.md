@@ -9,9 +9,9 @@
 | [`book/`](book/) | 比赛目标、架构、路线与当前事实 | 持续维护 |
 | [`engineering/`](engineering/) | Device Manifest、Capability/Interface Registry、通用任务/结果、Engineering Memory、Rule、Skill 与验证脚本 | 仓库项目资产软件基线已验证 |
 | [`hardware/`](hardware/) | 实体硬件固件、配置、构建烧录与测试 | WS63 实板已接入 IoTDA/Gateway |
-| [`gateway/`](gateway/) | Python 真实 IoTDA Gateway；Node.js 离线模拟参考 | 实板闭环已验证 |
-| [`agent/`](agent/) | 契约模型、Mock/Real Adapter、Planner、Tool、Memory 与场景测试 | localhost RealGatewayAdapter 软件链已验证，实体链待验 |
-| [`harmony/`](harmony/) | OpenHarmony / ArkTS 交互界面 | 仅页面源码，待补齐工程 |
+| [`gateway/`](gateway/) | Python 真实 IoTDA Gateway；Node.js 离线模拟参考 | 实板闭环已验证；2026-08-24 云端只读 Doctor 与应用侧 MQTT 双 Topic 订阅验证通过 |
+| [`agent/`](agent/) | 契约模型、Mock/Real Adapter、Planner、Tool、Memory 与场景测试 | localhost RealGatewayAdapter 软件链已验证（49/49）；Agent HTTP API 10/10 实测；实体链待验 |
+| [`harmony/`](harmony/) | OpenHarmony / ArkTS 交互界面 | Stage 骨架 + 页面已接入 Agent API，HAP 已在 ASCII 副本构建；真机展示待补 |
 
 ## 当前入口
 

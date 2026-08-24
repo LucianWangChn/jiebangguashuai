@@ -4,6 +4,9 @@
 
 ## 已完成
 
+- 华为云凭据已配置到 `.local/cred/`（外部注入，不入库、不提交），并通过只读 `Doctor` 验证：IAM token、IoTDA 设备查询与影子回读均成功；`SmartLight_01` 的 cloud_device_id / product_id 映射与云端返回一致；正式 Gateway 所需配置已生成于 `.local/gateway/config.json`。
+- 正式 Gateway 应用侧 MQTT 双 Topic（`sensor_data` / `device_contract`）只读订阅验证通过（`listen` 25s：broker 连接与订阅建立成功；设备离线期间 0 消息）。
+- 全量软件回归于 2026-08-24 新鲜重验通过：Engineering Harness 23/23、Gateway Python 单测 56/56、Node 参考 21+21、Agent RealGatewayAdapter 49/49 与 Planner→HTTP fixture 闭环、ws63 无硬件回归 6/6（confirmation/pnp 需 UTF-8 正确解析环境，pwsh 7 语义）、Agent HTTP API 10/10（health/snapshot/REMOTE→ON 命令/幂等重放/SSE+心跳/501/device_id 400/代理绕过）与默认 8080 就绪、`project_doctor` 全绿。
 - Device Contract v0.1-rc1 与 JSON Schema 已固定在 `book/contracts/`。
 - WS63 `v0.2.2` 已完成 PIR、光敏、RGB、OLED 驱动、本地 AUTO/REMOTE、Wi-Fi 和 IoTDA MQTT 集成。
 - 实板已连续验证启动、NTP、MQTT、属性上报、命令响应、设备影子、PIR x 明暗四状态，以及 Gateway 的 `REMOTE -> ON -> OFF -> AUTO` 和 presence 双向策略闭环。
@@ -23,6 +26,7 @@
 ## 部分完成
 
 - Agent RealGatewayAdapter 目前证据为 localhost fixture 的 E1 软件验证；尚未执行 Agent → 正式 Python Gateway → IoTDA → WS63 的真实命令与事件 E2E。Agent HTTP API 同样只有 localhost fixture 的 E1 验证。
+- 正式 Gateway `Serve` 运行时实例尚未启动：其停止路径会尝试恢复 AUTO（命令调用边界），且设备离线时无数据可读；待硬件上电且授权后进行。
 - Harmony 工程骨架与页面已接入 Agent HTTP API，并已在 ASCII 副本路径（`C:\Users\Kealy\Desktop\jbg-harmony-build`）通过 ArkTS 编译与 HAP 打包（debug 未签名）；原仓库路径含中文「揭榜挂帅」触发 hvigor `00306003` 限制，需 ASCII 副本构建；真机安装与展示证据待补。
 - Gateway 新增的停机异常路径只有确定性软件测试；尚未在实体设备上执行断网、超时、进程中断和恢复失败注入。
 - OLED 驱动返回 `oled=ready`，但页面仍需人工目视确认。
@@ -33,6 +37,7 @@
 - Agent、正式 Python Gateway、IoTDA 和现有 WS63 的实体 E2E（Agent HTTP API 同样未接正式 Gateway 与实体板）；
 - Harmony 工程在 DevEco 环境的构建验证与真机展示（骨架与页面已就绪，HAP 已在 ASCII 副本构建成功；真机安装/展示待补）；
 - 实板故障降级与恢复注入；
+- 设备 `SmartLight_01` 当前 `OFFLINE`（硬件不在手边，未上电联网）；实体数据流（上报/命令/事件）待板上电后验证；
 - 下一项设备工程任务尚未指定；其身份、能力、硬件接口、拓扑、固件 profile、云映射及验收范围必须在收到用户任务后再发现和建模。
 
 ## 当前工程门
@@ -41,5 +46,6 @@
 2. 当前没有预置的新设备任务。用户向 CodeArts 提交具体设备目标后，Harness 才分类为 `CREATE_DEVICE` 或 `EVOLVE_DEVICE`，随后建立 Context、Gap、Impact、Plan 和草案；不从历史聊天或示例推断目标设备。
 3. Agent 实体链验证必须以 Gateway `control_owner=agent` 启动，并在单独授权后执行；结束时确认 AUTO 恢复。
 4. 后续任何云端写操作需要新的 R3 授权；每次烧录、复位或实体刺激需要绑定确切资产与固件身份的新 R4 授权。
+5. 华为云凭据仅存于 `.local/cred/` 与 `.local/gateway/config.json`（gitignored），不回显、不提交；本机 Python 验证建议使用 Store Python 3.13（win-amd64），PyPI 拉取需清华镜像 + `--trusted-host`；仓库脚本按 pwsh 7 语义编写，Windows PowerShell 5.1 会误解析 UTF-8 无 BOM 脚本。
 
 固件身份、端云证据和复盘见 [`../hardware/ws63/NOTES.md`](../hardware/ws63/NOTES.md)。
