@@ -11,6 +11,7 @@
 #include "iotda_mqtt.h"
 #include "oled_display.h"
 #include "soc_osal.h"
+#include "th_sensor.h"
 #include "tcxo.h"
 #include "trng.h"
 #include "watchdog.h"
@@ -21,6 +22,7 @@
 #define POLL_INTERVAL_MS 50U
 #define STATE_REPORT_INTERVAL_MS 5000ULL
 #define OLED_REFRESH_INTERVAL_MS 500ULL
+#define TH_SENSOR_INTERVAL_MS 2000ULL
 #define CONTRACT_JSON_SIZE 768U
 
 typedef struct {
@@ -70,9 +72,11 @@ static void queue_state(device_runtime_t *runtime, uint64_t now_ms)
         return;
     }
     osal_printk("DEVICE_JSON,%s\r\n", json);
-    osal_printk("SMART_ROOM_STATE,motion=%u,bright=%u,light=%s,mode=%s,seq=%llu\r\n",
+    osal_printk("SMART_ROOM_STATE,motion=%u,bright=%u,light=%s,mode=%s,temp_centi=%d,hum_centi=%d,th=%s,seq=%llu\r\n",
         runtime->state.motion_detected ? 1U : 0U, runtime->state.is_bright ? 1U : 0U,
         device_power_text(runtime->state.light_power), device_mode_text(runtime->state.control_mode),
+        runtime->state.temperature_centi, runtime->state.humidity_centi,
+        runtime->state.th_sensor_ok ? "ok" : "error",
         (unsigned long long)header.seq);
     (void)iotda_mqtt_enqueue_state(json, runtime->boot_id, header.seq, runtime->state.motion_detected,
         runtime->state.light_power);
@@ -150,12 +154,13 @@ static int smart_room_task(const char *argument)
     }
 
     int oled_status = oled_display_init();
+    int th_status = th_sensor_init();
     osal_printk("SMART_ROOM_BOOT,v%s,schema=%s,device_id=%s,boot_id=%s,pir_pin=%u,light_pin=%u,"
-        "rgb=%u/%u/%u,oled=%s\r\n",
+        "rgb=%u/%u/%u,oled=%s,th=%s\r\n",
         SMART_ROOM_VERSION, DEVICE_SCHEMA_VERSION, runtime.device_id, runtime.boot_id,
         CONFIG_SMART_ROOM_PIR_PIN, CONFIG_SMART_ROOM_LIGHT_SENSOR_PIN,
         CONFIG_SMART_ROOM_RED_PIN, CONFIG_SMART_ROOM_GREEN_PIN, CONFIG_SMART_ROOM_BLUE_PIN,
-        oled_status == 0 ? "ready" : "unavailable");
+        oled_status == 0 ? "ready" : "unavailable", th_status == 0 ? "ready" : "unavailable");
 
     if (iotda_mqtt_start() != 0) {
         osal_printk("SMART_ROOM_WARNING,stage=network_task_start\r\n");
@@ -166,6 +171,7 @@ static int smart_room_task(const char *argument)
     uint64_t now_ms = uapi_tcxo_get_ms();
     uint64_t last_state_ms = now_ms;
     uint64_t last_oled_ms = 0;
+    uint64_t last_th_ms = 0;
     bool previous_wifi = false;
     bool previous_mqtt = false;
     queue_state(&runtime, now_ms);
@@ -200,6 +206,18 @@ static int smart_room_task(const char *argument)
         if (now_ms - last_state_ms >= STATE_REPORT_INTERVAL_MS) {
             queue_state(&runtime, now_ms);
             last_state_ms = now_ms;
+        }
+        if (now_ms - last_th_ms >= TH_SENSOR_INTERVAL_MS) {
+            int16_t th_temp = 0;
+            int16_t th_hum = 0;
+            bool th_ok = th_sensor_read(&th_temp, &th_hum) == 0;
+            int16_t report_temp = th_ok ? th_temp : runtime.state.temperature_centi;
+            int16_t report_hum = th_ok ? th_hum : runtime.state.humidity_centi;
+            if (device_runtime_update_environment(&runtime, report_temp, report_hum, th_ok)) {
+                queue_state(&runtime, now_ms);
+                last_state_ms = now_ms;
+            }
+            last_th_ms = now_ms;
         }
         if (now_ms - last_oled_ms >= OLED_REFRESH_INTERVAL_MS || wifi_online != previous_wifi ||
             mqtt_online != previous_mqtt) {

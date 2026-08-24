@@ -42,6 +42,12 @@ hardware:
       semantics: 高电平表示 is_bright=true；不是 lux 数值
       status: VERIFIED
       source: hardware/ws63/README.md
+    - id: th_sensor
+      kind: aht20_temperature_humidity
+      interface: I2C1@0x38
+      semantics: AHT20 数字温湿度传感器，温度 centi-degrees（°C×100），湿度 centi-percent（%RH×100）；与 OLED 共用 I2C1（SCL=GPIO15/SDA=GPIO16，400kHz）；R1/R2 仓库实现与构建证据，尚未烧录到实板，未达 E4
+      status: PARTIAL
+      source: hardware/ws63/firmware/drivers/th_sensor.c
   actuators:
     - id: rgb_light
       kind: light_power
@@ -142,6 +148,9 @@ protocol:
   state_fields:
     - sensors.motion_detected
     - sensors.is_bright
+    - sensors.temperature_centi
+    - sensors.humidity_centi
+    - sensors.th_sensor_ok
     - actuators.light.reported.power
     - control_mode
   events:
@@ -228,6 +237,8 @@ agent:
   exposed_capabilities:
     - sensor.motion.read
     - sensor.ambient_brightness_binary.read
+    - sensor.temperature.read
+    - sensor.humidity.read
     - actuator.light.power.read
     - actuator.light.power.control
     - device.control_mode.read

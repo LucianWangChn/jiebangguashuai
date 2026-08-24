@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated_at": "2026-08-23",
+  "updated_at": "2026-08-24",
   "status": "PARTIAL",
   "goal": "Build a real-device, end-cloud collaborative Agent with verified control, autonomy, recovery and capability evolution.",
   "principles": [
@@ -49,7 +49,7 @@
         "path": "engineering/memory/records.yaml",
         "schema": "engineering/schemas/engineering-memory.schema.json",
         "status": "SOFTWARE_VERIFIED",
-        "active_records": 6,
+        "active_records": 7,
         "retrievable_status": "ACTIVE_ONLY",
         "evidence_model": "PER_ITEM_SOURCE_LOCATOR_REVISION_AND_E2_PLUS_ARTIFACT",
         "validation": "REPOSITORY_CONTAINMENT_LOCATOR_REVISION_SUPERSESSION_AND_ACTIVE_COUNT",
@@ -97,6 +97,11 @@
     "physical_fault_recovery": {
       "status": "TARGET",
       "target": "E5"
+    },
+    "sensor_temperature_humidity_read": {
+      "status": "PARTIAL",
+      "note": "AHT20 驱动已实现并构建通过（E1）；尚未烧录到实板验证采集行为（E4）",
+      "target": "E4"
     }
   },
   "physical_devices": [
@@ -114,11 +119,14 @@
       "board_revision": "UNKNOWN"
     }
   ],
-  "active_task": null,
+  "active_task": {
+    "task_id": "ws63-temperature-humidity-blind-r1r2",
+    "task_path": "engineering/examples/ws63-temperature-humidity-blind-r1r2.task.yaml"
+  },
   "next_engineering_gate": {
-    "status": "WAITING_FOR_USER_DEVICE_REQUEST",
-    "classification": "RUNTIME_CREATE_OR_EVOLVE",
-    "constraint": "COM3_PROTECTED_FOR_ROOM_NODE_01; CLOUD_R3_AND_EACH_PHYSICAL_R4_REQUIRE_FRESH_AUTHORIZATION",
-    "next_gate": "After the user supplies a concrete device goal, CodeArts must inspect current facts, discover missing information and create a task-specific draft without relying on pre-seeded future-device assumptions."
+    "status": "R1_R2_COMPLETED_E4_PENDING_R4",
+    "classification": "EVOLVE_DEVICE_COMPLETED_R1_R2",
+    "constraint": "COM3_PROTECTED_FOR_ROOM_NODE_01; AHT20_E4_REQUIRES_FRESH_R4_FLASH_AND_PHYSICAL_AUTHORIZATION",
+    "next_gate": "AHT20 温湿度 R1/R2 已完成（构建 E1，固件 SHA-256 6519aea7622879533275701d7e4d38da685651b66219c6aa7ec506e502ee15ec）；E4 实板采集验证需新 R4 烧录与实体刺激授权，且不得复用既有 room_node_01 的旧烧录授权。"
   }
 }

@@ -384,3 +384,58 @@ memories:
     superseded_by: null
     created_at: "2026-08-23T21:00:00+08:00"
     updated_at: "2026-08-23T21:00:00+08:00"
+
+  - memory_id: codearts.blind-r1r2-run-boundary
+    title: CodeArts 盲测 R1/R2 需要结构化隔离答案源并保留真实退出码
+    status: ACTIVE
+    status_reason: 本轮盲测已验证准备器、README 运行边界和 validator 约束；适合作为后续 CodeArts 盲测的流程检查项
+    category: TOOLCHAIN
+    scope:
+      layers: [TEST, DOCUMENTATION]
+      modules: [engineering]
+      environments: [Windows, CodeArts_CLI]
+      keywords: [blind-test, no-answer, exit-code, rg-fallback, schema-status]
+    problem:
+      symptoms:
+        - CodeArts 运行可能因错误 CLI 参数、Windows 搜索工具权限或日志管道吞退出码而提前卡住
+        - 仅用提示词禁止读取答案源时，无法证明 CodeArts 独立发现事实
+        - EngineeringTask 使用非 schema 状态值会导致实现完成后工程验证失败
+      context: 监督 CodeArts 在 R1/R2 范围内独立完成设备能力开发
+    root_cause: 盲测需要同时控制可搜索来源、CLI 调用方式、Windows 工具 fallback、日志退出码和 schema 枚举；缺任一项都会把工具问题误判为业务能力失败
+    resolution:
+      actions:
+        - 用 prepare_codearts_r1r2.py 绑定唯一 active task，并从搜索面结构化移除 .local、旧答案工作树和已知解答代码
+        - 通过准备器生成的 run_codearts.ps1 或 codearts run --format json --auto 调用 CodeArts
+        - rg.exe 拒绝访问时改用 PowerShell Get-ChildItem/Select-String 或 Git 原生命令
+        - 记录 raw log、session export、Git status/diff、Build/Test 日志，并确保 tee 或筛选命令不覆盖真实退出码
+        - EngineeringTask plan 状态只使用 PENDING、READY、BLOCKED、COMPLETED 或 SKIPPED
+      stop_conditions:
+        - 无法隔离已知答案源时，不声明盲测独立性
+        - 无法取得真实退出码和构建证据时，不声明 R2 通过
+    applicability:
+      when:
+        - 运行 CodeArts 盲测、R1/R2 自动开发或监督回归
+        - 工作区包含旧答案、.local 证据、外部 SDK 示例或 Windows App 包工具链
+      not_when:
+        - 直接由人工实现功能且不需要评估 CodeArts 独立发现能力
+        - 已在干净容器中用独立工具链完成可复现验证
+    evidence:
+      - kind: SOURCE_REVIEW
+        level: E1
+        source: engineering/README.md
+        locator: CodeArts 盲测监督启动清单
+        assertion: README 固化了答案源移除、CodeArts CLI 调用、Windows 搜索 fallback、退出码保留和 task 状态枚举要求
+        result: PASS
+        verified_at: "2026-08-24T20:58:00+08:00"
+        repository_revision:
+          kind: WORKTREE
+          commit: 3516a215fb93dcf9e16fe239622004db28d69557
+          content_sha256: e33de6383732b34bf7372db03c04c406a6722f6c6e3f2c65217c1259f166b139
+        artifact: null
+    limitations:
+      - 本记忆只约束 CodeArts 盲测流程，不提供任何具体设备、传感器、GPIO、协议或 SDK API 事实
+      - 本记忆不授予云端修改、烧录、RESET、串口硬件操作或实体刺激权限
+    supersedes: []
+    superseded_by: null
+    created_at: "2026-08-24T20:58:00+08:00"
+    updated_at: "2026-08-24T20:58:00+08:00"

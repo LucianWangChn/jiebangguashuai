@@ -151,6 +151,52 @@ capabilities:
       sources:
         - hardware/ws63/NOTES.md
 
+  - capability_id: sensor.temperature.read
+    provider: room_node_01
+    kind: SENSING
+    lifecycle: CURRENT
+    inputs: {}
+    outputs:
+      temperature_centi: integer
+    source_manifest: engineering/registry/devices/room_node_01.yaml
+    contract_path: sensors.temperature_centi
+    related_command: null
+    related_tool: get_state
+    preconditions:
+      - th_sensor_ok == true 才是当前事实
+      - gateway.availability == ONLINE 才能作为当前事实
+    verification:
+      claim: PRESENCE
+      status: PARTIAL
+      scope: DEVICE
+      evidence_level: E1
+      sources:
+        - hardware/ws63/firmware/drivers/th_sensor.c
+      note: R1/R2 仓库实现与构建证据；尚未在实板验证 AHT20 采集行为
+
+  - capability_id: sensor.humidity.read
+    provider: room_node_01
+    kind: SENSING
+    lifecycle: CURRENT
+    inputs: {}
+    outputs:
+      humidity_centi: integer
+    source_manifest: engineering/registry/devices/room_node_01.yaml
+    contract_path: sensors.humidity_centi
+    related_command: null
+    related_tool: get_state
+    preconditions:
+      - th_sensor_ok == true 才是当前事实
+      - gateway.availability == ONLINE 才能作为当前事实
+    verification:
+      claim: PRESENCE
+      status: PARTIAL
+      scope: DEVICE
+      evidence_level: E1
+      sources:
+        - hardware/ws63/firmware/drivers/th_sensor.c
+      note: R1/R2 仓库实现与构建证据；尚未在实板验证 AHT20 采集行为
+
   - capability_id: agent.gateway.device_state
     provider: agent
     kind: AGENT

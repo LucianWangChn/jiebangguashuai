@@ -1,6 +1,6 @@
 # 当前状态
 
-> 更新日期：2026-08-23。状态只描述当前证据支持的范围。
+> 更新日期：2026-08-24。状态只描述当前证据支持的范围。
 
 ## 已完成
 
@@ -20,6 +20,7 @@
 
 ## 部分完成
 
+- AHT20 温湿度采集（`sensor.temperature.read` / `sensor.humidity.read`）已完成 R1 仓库实现与 R2 构建/软件测试：驱动 `hardware/ws63/firmware/drivers/th_sensor.c` 基于 AHT20 规格（I2C1@0x38，与 OLED 共用总线，初始化 0xBE、触发 0xAC 0x33 0x00、80ms 等待、7 字节 CRC 校验、整数 centi 换算）实现；`device_state_t`、`device_codec`、`smart_room` 主循环、CMakeLists、链接 map 守卫、Device Contract、Manifest 与 Capability Registry 已同步；工程验证、WS63 软件测试套件（含 `th_sensor.ps1` 换算/CRC 测试）和固件构建均通过（E1，固件 SHA-256 `6519aea7622879533275701d7e4d38da685651b66219c6aa7ec506e502ee15ec`）。尚未烧录到实板验证 AHT20 真实采集行为（E4），需后续 R4 授权。
 - Agent RealGatewayAdapter 目前证据为 localhost fixture 的 E1 软件验证；尚未执行 Agent → 正式 Python Gateway → IoTDA → WS63 的真实命令与事件 E2E。
 - 正式运行时拓扑已固定为 `OpenHarmony ↔ Agent ↔ Gateway ↔ IoTDA/设备`；但 Agent 当前只有命令行入口，尚未实现供 OpenHarmony 使用的请求、授权、任务状态和事件服务边界。
 - Gateway 新增的停机异常路径只有确定性软件测试；尚未在实体设备上执行断网、超时、进程中断和恢复失败注入。

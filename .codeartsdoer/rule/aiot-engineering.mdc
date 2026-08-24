@@ -16,3 +16,4 @@
 15. `engineering/memory/records.yaml` 可隔离保存已脱敏、范围明确但根因尚待验证的 `CANDIDATE`，但只在具体任务与当前事实已知后按适用范围检索 `ACTIVE`。记忆低于新鲜实测、现行源码、活动 Manifest、Registry 和当前状态文档，只能提示检查项，不能填充 UNKNOWN、提升能力状态或授予 R3/R4 权限。
 16. 每项 Engineering Memory 证据必须绑定仓库内文件、精确 locator、校验时间和提交或 WORKTREE 内容哈希；E2+ 另绑定脱敏 evidence ID 或固件哈希。原始日志、聊天、附件、engineering/examples、运行期 Agent Memory、当前状态文件、普通常识和无边界猜测不得作为证据。
 17. 只有根因成立且至少有通过或已观察的 E1+ 证据时才能晋升 `ACTIVE`。失效、推翻和替代必须显式标为 `STALE`、`INVALIDATED` 或 `SUPERSEDED`；替代关系必须双向一致并保留历史，不能静默覆盖。
+18. CodeArts 盲测监督任务必须保持独立性边界：启动 APPLY 前绑定唯一当前 EngineeringTask，并优先使用 `engineering/scripts/prepare_codearts_r1r2.py` 生成本地 prompt、evidence 目录、dummy runtime 和 forbidden-source 边界；从可读搜索面移除 `.local/`、旧答案工作树和已知解答代码，不能只靠提示词禁止查看；R2 Build 可使用不含真实凭据的 dummy runtime，本轮真实凭据只能通过进程环境注入。最终报告必须区分 CodeArts-discovered、Supervisor-provided、Repository-existing 和 Reference-extracted 事实。

@@ -51,12 +51,89 @@ REQUIRED_ENVIRONMENT_DEPENDENCY_IDS = {
     "codearts_project_assets",
     "codearts_doer_runtime",
 }
+REQUIRED_REFERENCE_ASSET_IDS = {
+    "ws63_sdk_reference_policy",
+}
+REQUIRED_REFERENCE_POLICY_FACTS = {
+    "allowed",
+    "forbidden",
+    "attribution",
+    "repository_boundary",
+}
 REQUIRED_INTERFACE_FACTS = {
     "firmware_iotda": "command_result",
 }
 REQUIRED_INTERFACE_IDS = {
     "codearts_engineering_harness",
 }
+REQUIRED_BLIND_SUPERVISION_README_TOKENS = (
+    "CodeArts 盲测监督启动清单",
+    "EngineeringTask",
+    "active_task: null",
+    "prepare_codearts_r1r2.py",
+    ".local/",
+    "旧答案",
+    "dummy runtime",
+    "Supervisor-provided",
+    "CodeArts-discovered",
+    "R3",
+    "R4",
+)
+REQUIRED_BLIND_SUPERVISION_RULE_TOKENS = (
+    "CodeArts 盲测监督",
+    "EngineeringTask",
+    "prepare_codearts_r1r2.py",
+    ".local/",
+    "旧答案",
+    "dummy runtime",
+    "CodeArts-discovered",
+    "Supervisor-provided",
+    "Repository-existing",
+    "Reference-extracted",
+)
+REQUIRED_BLIND_SUPERVISION_SKILL_TOKENS = {
+    "inspect-aiot-project": (
+        "blind-test supervision",
+        "ws63_sdk_reference_policy",
+        "prepare_codearts_r1r2.py",
+        ".local/",
+        "old answer worktrees",
+        "CodeArts-discovered",
+        "Supervisor-provided",
+        "Repository-existing",
+        "Reference-extracted",
+    ),
+    "evolve-device": (
+        "blind-test supervision",
+        "ws63_sdk_reference_policy",
+        "prepare_codearts_r1r2.py",
+        ".local/",
+        "old answer worktrees",
+        "known solution code",
+        "CodeArts-discovered",
+        "Supervisor-provided",
+        "Repository-existing",
+        "Reference-extracted",
+    ),
+    "verify-engineering-change": (
+        "blind-test supervision",
+        "prepare_codearts_r1r2.py",
+        ".local/",
+        "old answer worktrees",
+        "known solution code",
+        "CodeArts-discovered",
+        "Supervisor-provided",
+        "Repository-existing",
+        "Reference-extracted",
+        "Physical `PASS` requires",
+    ),
+}
+REQUIRED_BLIND_FACT_ATTRIBUTIONS = (
+    "CodeArts-discovered:",
+    "Supervisor-provided:",
+    "Repository-existing:",
+    "Reference-extracted",
+)
 EVIDENCE_LEVELS = {"E0", "E1", "E2", "E3", "E4", "E5"}
 ABSOLUTE_PATH_RE = re.compile(r"(?i)^(?:[A-Z]:[\\/]|/)")
 MEMORY_EVIDENCE_LEVELS_REQUIRING_ARTIFACT = {"E2", "E3", "E4", "E5"}
@@ -188,6 +265,57 @@ def _capability_snapshot_semantic_errors(document: dict[str, Any], label: str) -
     return errors
 
 
+def _evidence_contains(result: dict[str, Any], pattern: str) -> bool:
+    return any(re.search(pattern, str(item)) for item in result.get("evidence", []))
+
+
+def _result_evidence_semantic_errors(
+    document: dict[str, Any], side_effects: set[str], label: str
+) -> list[str]:
+    errors: list[str] = []
+    build_result = document.get("build_result", {})
+    test_result = document.get("test_result", {})
+
+    if "BUILD_TEST" in side_effects:
+        if build_result.get("status") != "PASS":
+            errors.append(f"{label}: BUILD_TEST side effect requires build_result PASS")
+        if test_result.get("status") != "PASS":
+            errors.append(f"{label}: BUILD_TEST side effect requires test_result PASS")
+    if build_result.get("status") == "PASS":
+        for description, pattern in (
+            ("exit-code evidence", r"\bexited 0\b"),
+            ("build artifact evidence directory", r"\.local/ws63/evidence/build/"),
+            ("build log path", r"\.log\b"),
+        ):
+            if not _evidence_contains(build_result, pattern):
+                errors.append(f"{label}: build_result PASS missing {description}")
+    if test_result.get("status") == "PASS" and not _evidence_contains(test_result, r"\bexited 0\b"):
+        errors.append(f"{label}: test_result PASS missing exit-code evidence")
+    return errors
+
+
+def _result_path_and_attribution_errors(document: dict[str, Any], label: str) -> list[str]:
+    errors: list[str] = []
+    changed = [str(item) for item in document.get("files_changed", [])]
+    if len(changed) != len(set(changed)):
+        errors.append(f"{label}: files_changed values must be unique")
+    for path in changed:
+        if ABSOLUTE_PATH_RE.search(path):
+            errors.append(f"{label}: files_changed must not contain absolute path {path!r}")
+        if "\\" in path:
+            errors.append(f"{label}: files_changed must use repository-relative '/' path {path!r}")
+        if path.startswith(".local/"):
+            errors.append(f"{label}: files_changed must not include local evidence path {path!r}")
+
+    facts_used = [str(item) for item in document.get("facts_used", [])]
+    fact_text = "\n".join(facts_used)
+    if "CodeArts-discovered:" in fact_text or "Supervisor-provided:" in fact_text:
+        missing = [token for token in REQUIRED_BLIND_FACT_ATTRIBUTIONS if token not in fact_text]
+        if missing:
+            errors.append(f"{label}: blind-result facts_used missing attribution categories {missing}")
+    return errors
+
+
 def _completed_result_semantic_errors(document: dict[str, Any], label: str) -> list[str]:
     if document.get("status") != "COMPLETED":
         return []
@@ -294,7 +422,13 @@ def _result_semantic_errors(document: dict[str, Any], label: str) -> list[str]:
             errors.append(
                 f"{label}: FLASH/PHYSICAL_INTERACTION requires physical verification to run"
             )
+    elif verification.get("physical", {}).get("status") == "PASS":
+        errors.append(
+            f"{label}: physical verification PASS requires FLASH or PHYSICAL_INTERACTION side effect"
+        )
 
+    errors.extend(_result_evidence_semantic_errors(document, side_effects, label))
+    errors.extend(_result_path_and_attribution_errors(document, label))
     errors.extend(_completed_result_semantic_errors(document, label))
     return errors
 
@@ -387,8 +521,15 @@ def _result_completion_self_test() -> list[str]:
         "impact_report": [],
         "files_changed": [],
         "contract_changes": [],
-        "build_result": {"status": "NOT_APPLICABLE", "evidence": []},
-        "test_result": {"status": "PASS", "evidence": ["validator positive control"]},
+        "build_result": {
+            "status": "PASS",
+            "evidence": [
+                "validator synthetic build exited 0",
+                ".local/ws63/evidence/build/self-test",
+                ".local/validator/self-test-build.log",
+            ],
+        },
+        "test_result": {"status": "PASS", "evidence": ["validator synthetic test exited 0"]},
         "side_effects_performed": ["BUILD_TEST"],
         "authorization_evidence": [],
         "verification": {
@@ -432,6 +573,43 @@ def _result_completion_self_test() -> list[str]:
     partial_check = copy.deepcopy(completed)
     partial_check["build_result"] = {"status": "PARTIAL", "evidence": []}
     negative_cases["partial-check"] = (partial_check, True, True)
+
+    build_test_without_build_pass = copy.deepcopy(completed)
+    build_test_without_build_pass["build_result"] = {
+        "status": "NOT_APPLICABLE",
+        "evidence": [],
+    }
+    negative_cases["build-test-without-build-pass"] = (build_test_without_build_pass, False, True)
+
+    build_pass_without_log = copy.deepcopy(completed)
+    build_pass_without_log["build_result"]["evidence"] = [
+        "validator synthetic build exited 0",
+        ".local/ws63/evidence/build/self-test",
+    ]
+    negative_cases["build-pass-without-log"] = (build_pass_without_log, False, True)
+
+    test_pass_without_exit = copy.deepcopy(completed)
+    test_pass_without_exit["test_result"]["evidence"] = ["validator synthetic test passed"]
+    negative_cases["test-pass-without-exit"] = (test_pass_without_exit, False, True)
+
+    absolute_changed_file = copy.deepcopy(completed)
+    absolute_changed_file["files_changed"] = ["C:/repo/secret.c"]
+    negative_cases["absolute-files-changed"] = (absolute_changed_file, False, True)
+
+    local_changed_file = copy.deepcopy(completed)
+    local_changed_file["files_changed"] = [".local/evidence/build.log"]
+    negative_cases["local-files-changed"] = (local_changed_file, False, True)
+
+    blind_attribution_missing = copy.deepcopy(completed)
+    blind_attribution_missing["facts_used"] = [
+        "CodeArts-discovered: synthetic SDK fact",
+        "Supervisor-provided: synthetic hint",
+    ]
+    negative_cases["blind-attribution-missing-categories"] = (
+        blind_attribution_missing,
+        False,
+        True,
+    )
 
     unknown_check = copy.deepcopy(completed)
     unknown_check["verification"]["software"] = {"status": "UNKNOWN", "evidence": []}
@@ -545,6 +723,17 @@ def _result_completion_self_test() -> list[str]:
     cloud_not_run["authorization_evidence"] = [r3_authorization]
     cloud_not_run["verification"]["cloud"] = {"status": "NOT_RUN", "evidence": []}
     negative_cases["cloud-mutation-not-run"] = (cloud_not_run, True, True)
+
+    physical_pass_without_r4_side_effect = copy.deepcopy(completed)
+    physical_pass_without_r4_side_effect["verification"]["physical"] = {
+        "status": "PASS",
+        "evidence": ["validator synthetic physical check"],
+    }
+    negative_cases["physical-pass-without-r4-side-effect"] = (
+        physical_pass_without_r4_side_effect,
+        False,
+        True,
+    )
 
     r4_authorization = {
         "risk": "R4_FLASH_OR_PHYSICAL",
@@ -1126,6 +1315,45 @@ def _memory_active_count_errors(
     return []
 
 
+def _engineering_readme_guardrail_errors(text: str, label: str) -> list[str]:
+    missing = [token for token in REQUIRED_BLIND_SUPERVISION_README_TOKENS if token not in text]
+    if missing:
+        return [f"{label}: blind supervision checklist missing tokens {missing}"]
+    return []
+
+
+def _required_text_tokens_errors(text: str, tokens: tuple[str, ...], label: str) -> list[str]:
+    missing = [token for token in tokens if token not in text]
+    if missing:
+        return [f"{label}: missing required blind supervision tokens {missing}"]
+    return []
+
+
+def _engineering_readme_guardrail_self_test() -> list[str]:
+    positive = "\n".join(REQUIRED_BLIND_SUPERVISION_README_TOKENS)
+    errors: list[str] = []
+    if _engineering_readme_guardrail_errors(positive, "readme-guardrail-positive-control"):
+        errors.append("Engineering README guardrail self-test: positive control was rejected")
+    negative = positive.replace(".local/", "")
+    if not _engineering_readme_guardrail_errors(negative, "readme-guardrail-negative-control"):
+        errors.append("Engineering README guardrail self-test: missing search-scope token was accepted")
+    skill_positive = "\n".join(REQUIRED_BLIND_SUPERVISION_SKILL_TOKENS["evolve-device"])
+    if _required_text_tokens_errors(
+        skill_positive,
+        REQUIRED_BLIND_SUPERVISION_SKILL_TOKENS["evolve-device"],
+        "skill-token-positive-control",
+    ):
+        errors.append("Engineering README guardrail self-test: skill token positive control was rejected")
+    skill_negative = skill_positive.replace("known solution code", "")
+    if not _required_text_tokens_errors(
+        skill_negative,
+        REQUIRED_BLIND_SUPERVISION_SKILL_TOKENS["evolve-device"],
+        "skill-token-negative-control",
+    ):
+        errors.append("Engineering README guardrail self-test: missing skill token was accepted")
+    return errors
+
+
 def _memory_semantic_self_test() -> list[str]:
     head = _git_head()
     errors: list[str] = []
@@ -1297,6 +1525,15 @@ def _custom_checks() -> tuple[list[str], list[str]]:
         errors.extend(
             _example_fixture_binding_errors(
                 _load(project_path), all_example_relative, task_ids_by_path, "book/project.json"
+            )
+        )
+
+    engineering_readme_path = ENGINEERING_ROOT / "README.md"
+    if record(engineering_readme_path):
+        errors.extend(
+            _engineering_readme_guardrail_errors(
+                engineering_readme_path.read_text(encoding="utf-8"),
+                "engineering/README.md",
             )
         )
 
@@ -1630,6 +1867,36 @@ def _custom_checks() -> tuple[list[str], list[str]]:
             "engineering/registry/environments.yaml: missing required dependency ids "
             f"{sorted(missing_environment_ids)}"
         )
+    reference_assets = {
+        str(item.get("id", "")): item for item in environment_document.get("reference_assets", [])
+    }
+    missing_reference_ids = REQUIRED_REFERENCE_ASSET_IDS - set(reference_assets)
+    if missing_reference_ids:
+        errors.append(
+            "engineering/registry/environments.yaml: missing required reference asset ids "
+            f"{sorted(missing_reference_ids)}"
+        )
+    reference_policy = reference_assets.get("ws63_sdk_reference_policy", {})
+    if reference_policy:
+        facts = reference_policy.get("facts", {})
+        missing_reference_facts = REQUIRED_REFERENCE_POLICY_FACTS - set(facts)
+        if missing_reference_facts:
+            errors.append(
+                "engineering/registry/environments.yaml: ws63_sdk_reference_policy missing facts "
+                f"{sorted(missing_reference_facts)}"
+            )
+        policy_text = json.dumps(reference_policy, ensure_ascii=False)
+        for token in (
+            "previous answer worktrees",
+            "known solution code",
+            ".local",
+            "Reference-extracted",
+        ):
+            if token not in policy_text:
+                errors.append(
+                    "engineering/registry/environments.yaml: "
+                    f"ws63_sdk_reference_policy missing token {token!r}"
+                )
 
     interface_document = _load(ENGINEERING_ROOT / "registry" / "interfaces.yaml")
     interfaces_by_id = {str(item.get("id", "")): item for item in interface_document["interfaces"]}
@@ -1732,6 +1999,7 @@ def _custom_checks() -> tuple[list[str], list[str]]:
             "engineering/memory/records.yaml",
             "engineering/schemas/engineering-memory.schema.json",
             ".codeartsdoer/skills/record-engineering-memory/SKILL.md",
+            "engineering/scripts/prepare_codearts_r1r2.py",
         ):
             if token not in doctor_text:
                 errors.append(f"engineering/scripts/project_doctor.py: must require {token}")
@@ -1756,6 +2024,13 @@ def _custom_checks() -> tuple[list[str], list[str]]:
             errors.append(
                 f"{rule_path.relative_to(REPO_ROOT)}: must reference book/ROADMAP.md as evidence authority"
             )
+        errors.extend(
+            _required_text_tokens_errors(
+                rule_text,
+                REQUIRED_BLIND_SUPERVISION_RULE_TOKENS,
+                str(rule_path.relative_to(REPO_ROOT)),
+            )
+        )
         missing_evidence_levels = {
             level for level in EVIDENCE_LEVELS if not re.search(rf"\b{level}\b", rule_text)
         }
@@ -1832,6 +2107,15 @@ def _custom_checks() -> tuple[list[str], list[str]]:
         if skill_name == "verify-engineering-change" and "book/ROADMAP.md" not in text:
             errors.append(
                 f"{skill_path.relative_to(REPO_ROOT)}: must use book/ROADMAP.md for E0-E5 definitions"
+            )
+        blind_tokens = REQUIRED_BLIND_SUPERVISION_SKILL_TOKENS.get(skill_name)
+        if blind_tokens is not None:
+            errors.extend(
+                _required_text_tokens_errors(
+                    text,
+                    blind_tokens,
+                    str(skill_path.relative_to(REPO_ROOT)),
+                )
             )
         if skill_name == "record-engineering-memory":
             for token in (
@@ -1953,6 +2237,8 @@ def main() -> int:
     errors.extend(_example_fixture_binding_self_test())
     checked.append("engineering/schemas/engineering-memory.schema.json#semantic-negative-self-test")
     errors.extend(_memory_semantic_self_test())
+    checked.append("engineering/README.md#blind-supervision-guardrail-self-test")
+    errors.extend(_engineering_readme_guardrail_self_test())
 
     result = {"ok": not errors, "checked": checked, "errors": errors}
     if args.json:

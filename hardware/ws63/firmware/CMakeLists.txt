@@ -6,6 +6,7 @@ set(SMART_ROOM_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/runtime/device_codec.c
     ${CMAKE_CURRENT_SOURCE_DIR}/drivers/board_io.c
     ${CMAKE_CURRENT_SOURCE_DIR}/drivers/oled_display.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/drivers/th_sensor.c
     ${CMAKE_CURRENT_SOURCE_DIR}/connectivity/wifi_station.c
     ${CMAKE_CURRENT_SOURCE_DIR}/connectivity/iotda_time.c
     ${CMAKE_CURRENT_SOURCE_DIR}/connectivity/iotda_mqtt.c

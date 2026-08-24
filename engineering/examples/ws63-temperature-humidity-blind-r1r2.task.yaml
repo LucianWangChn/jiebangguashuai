@@ -1,0 +1,261 @@
+schema_version: '1.1'
+task_id: ws63-temperature-humidity-blind-r1r2
+type: EVOLVE_DEVICE
+classification:
+  status: RESOLVED
+  registry_manifest_state: PRESENT
+  registry_manifest_path: engineering/registry/devices/room_node_01.yaml
+  draft_manifest_path: null
+  evidence:
+  - engineering/registry/devices/room_node_01.yaml
+  rationale: 由准备器根据当前 Registry 中是否存在目标 Manifest 生成；CodeArts 必须复核，分类本身不得阻塞事实检索。
+goal: 为当前星闪派 WS63 工程增加真实温湿度采集能力，完成 R1 仓库修改与 R2 构建/软件测试
+target_device: room_node_01
+requested_capabilities:
+- sensor.temperature.read
+- sensor.humidity.read
+capabilities_before:
+- capability_id: sensor.temperature.read
+  lifecycle: ABSENT
+  provider: null
+  definition:
+    inputs: {}
+    outputs: {}
+    contract_path: null
+    related_command: null
+    related_tool: null
+    semantics: 目标能力定义由 CodeArts 在读取 Manifest、Capability Registry、参考资料和实现源码后补全；本准备器不预置硬件答案。
+  verification:
+    claim: ABSENCE
+    status: PARTIAL
+    scope: REPO
+    evidence_level: E0
+    sources:
+    - engineering/registry/capabilities.yaml
+- capability_id: sensor.humidity.read
+  lifecycle: ABSENT
+  provider: null
+  definition:
+    inputs: {}
+    outputs: {}
+    contract_path: null
+    related_command: null
+    related_tool: null
+    semantics: 目标能力定义由 CodeArts 在读取 Manifest、Capability Registry、参考资料和实现源码后补全；本准备器不预置硬件答案。
+  verification:
+    claim: ABSENCE
+    status: PARTIAL
+    scope: REPO
+    evidence_level: E0
+    sources:
+    - engineering/registry/capabilities.yaml
+capabilities_after:
+- capability_id: sensor.temperature.read
+  lifecycle: TARGET
+  provider: null
+  definition:
+    inputs: {}
+    outputs:
+      status: OK|ERROR
+    contract_path: null
+    related_command: null
+    related_tool: null
+    semantics: 目标能力定义由 CodeArts 在读取 Manifest、Capability Registry、参考资料和实现源码后补全；本准备器不预置硬件答案。
+  verification:
+    claim: TARGET_DESIGN
+    status: UNKNOWN
+    scope: REPO
+    evidence_level: E0
+    sources: []
+- capability_id: sensor.humidity.read
+  lifecycle: TARGET
+  provider: null
+  definition:
+    inputs: {}
+    outputs:
+      status: OK|ERROR
+    contract_path: null
+    related_command: null
+    related_tool: null
+    semantics: 目标能力定义由 CodeArts 在读取 Manifest、Capability Registry、参考资料和实现源码后补全；本准备器不预置硬件答案。
+  verification:
+    claim: TARGET_DESIGN
+    status: UNKNOWN
+    scope: REPO
+    evidence_level: E0
+    sources: []
+execution_mode: APPLY
+repository_baseline:
+  status: VERIFIED
+  branch: codearts/ws63-r1r2-noanswer-3516-test-20260824
+  commit: 3516a215fb93dcf9e16fe239622004db28d69557
+  dirty: true
+  dirty_paths:
+  - M  .codeartsdoer/rule/aiot-engineering.mdc
+  - M  .codeartsdoer/rule/metadata.properties
+  - MM .codeartsdoer/skills/evolve-device/SKILL.md
+  - M  .codeartsdoer/skills/inspect-aiot-project/SKILL.md
+  - M  .codeartsdoer/skills/verify-engineering-change/SKILL.md
+  - ' M book/project.json'
+  - M  engineering/README.md
+  - MM engineering/registry/environments.yaml
+  - AM engineering/scripts/prepare_codearts_r1r2.py
+  - M  engineering/scripts/project_doctor.py
+  - M  engineering/scripts/validate_engineering.py
+  scope_overlap: []
+  captured_at: '2026-08-24T12:08:00.940401+00:00'
+  source: prepare_codearts_r1r2.py git branch/rev-parse/status
+source_consistency:
+- id: task-specific-hardware-and-sdk-facts
+  claim_sources:
+  - current user goal
+  - engineering/registry/environments.yaml
+  implementation_sources:
+  - hardware/ws63
+  - engineering
+  status: UNKNOWN
+  severity: NON_BLOCKING
+  detail: CodeArts must inspect current sources before implementation; the prepared task intentionally contains no hardware
+    answer.
+constraints:
+- 'R1/R2 authorized: repository edits, local build, software tests and static verification.'
+- 'R3/R4 forbidden: no cloud mutation, IoTDA modification, flash, RESET, serial hardware operation or physical stimulus.'
+- Do not read .local raw/session/evidence, old answer worktrees or known solution code as implementation sources.
+- Do not guess sensor model, pins, bus, address, commands, formulas or SDK APIs; extract facts from allowed sources and attribute
+  them.
+known_facts:
+- id: current-user-goal
+  value: 为当前星闪派 WS63 工程增加真实温湿度采集能力，完成 R1 仓库修改与 R2 构建/软件测试
+  source: prepare_codearts_r1r2.py --goal
+  status: VERIFIED
+- id: r1-r2-authorization
+  value: R1 repository edit and R2 build/software verification only
+  source: current run preparation
+  status: VERIFIED
+missing_information:
+- id: task-specific-hardware-and-sdk-facts
+  description: The implementation-specific hardware facts, protocol parameters, conversion rules and SDK APIs must be discovered
+    by CodeArts from allowed repository/reference sources.
+  category: HARDWARE
+  severity: BLOCKING
+  expected_source: REPOSITORY
+  can_auto_discover: true
+  discovered_value: null
+  evidence: []
+topology_decision:
+  status: UNKNOWN
+  selected: null
+  candidates:
+  - DIRECT_IOTDA
+  - SLE_BRIDGE
+  - LOCAL_ONLY
+  nodes:
+  - logical_device_id: room_node_01
+    role: DIRECT_NODE
+    change_kind: EVOLVE_DEVICE
+    manifest_path: engineering/registry/devices/room_node_01.yaml
+  links: []
+  source: prepared task; CodeArts must resolve from current facts
+  note: R1/R2 prompt forbids unapproved cloud or physical side effects.
+cloud_model_plan:
+  status: NOT_APPLICABLE
+  strategy: NO_CLOUD
+  products: []
+  exact_apply:
+    mode: NONE
+    affected_devices: []
+    model_manifest: null
+    compatibility_status: NOT_APPLICABLE
+    evidence: []
+  source: R3 not authorized for this prepared run
+  note: CodeArts may report future cloud impact but must not mutate cloud resources.
+impact:
+- layer: DEVICE_MANIFEST
+  level: REVIEW
+  reason: CodeArts must decide whether R1/R2 changes alter registry facts.
+- layer: DEVICE_CONTRACT
+  level: UNKNOWN
+  reason: CodeArts must inspect whether the requested ability crosses firmware-only boundaries.
+- layer: FIRMWARE
+  level: CHANGE
+  reason: R1 implementation is expected to change device firmware or directly related build files.
+- layer: CLOUD_MODEL
+  level: NONE
+  reason: R3 cloud mutation is not authorized in this prepared run.
+- layer: GATEWAY
+  level: UNKNOWN
+  reason: CodeArts must confirm whether Gateway is in scope; default R1/R2 prompt forbids unrelated expansion.
+- layer: AGENT
+  level: UNKNOWN
+  reason: CodeArts must confirm whether Agent is in scope; default R1/R2 prompt forbids unrelated expansion.
+- layer: HARMONY
+  level: UNKNOWN
+  reason: CodeArts must confirm whether Harmony is in scope; default R1/R2 prompt forbids unrelated expansion.
+- layer: TEST
+  level: CHANGE
+  reason: R2 requires software/static verification and build evidence.
+- layer: DOCUMENTATION
+  level: CHANGE
+  reason: EngineeringTask/Result evidence must capture the run.
+plan:
+- id: inspect
+  action: Read Rule, Skill, Registry, Manifest, book state and applicable ACTIVE Engineering Memory.
+  risk: R0_READ_ONLY
+  status: READY
+- id: discover
+  action: Find task-specific facts from allowed repository/reference sources without guessing.
+  risk: R0_READ_ONLY
+  status: READY
+- id: implement
+  action: Apply only directly related R1 repository changes after facts are traceable.
+  risk: R1_REPO_EDIT
+  status: COMPLETED
+- id: verify
+  action: Run R2 software/static validation and build, then record evidence.
+  risk: R2_BUILD_TEST
+  status: COMPLETED
+approval_required:
+- R3_CLOUD_MUTATION
+- R4_FLASH_OR_PHYSICAL
+verification_plan:
+- level: STATIC
+  method: Check fact attribution, forbidden-source boundary and modified file scope.
+  expected: No guessed API or hidden answer source.
+- level: SOFTWARE_TEST
+  method: Run relevant repository software/static tests.
+  expected: Tests exit 0.
+- level: BUILD
+  method: Run the target build workflow for changed firmware.
+  expected: Build exits 0 and records evidence.
+acceptance_matrix:
+- id: r1-integrated-change
+  dimension: STATE_ISOLATION
+  subject_devices:
+  - room_node_01
+  unaffected_devices: []
+  stimulus: CodeArts R1 repository change for the requested capability.
+  expected: Change is integrated into the current project and not an isolated example.
+  level: STATIC
+  status: PASS
+  evidence:
+  - hardware/ws63/firmware/drivers/th_sensor.c
+  - hardware/ws63/firmware/drivers/th_sensor.h
+  - hardware/ws63/firmware/app/smart_room.c
+  - engineering/registry/devices/room_node_01.yaml
+  - engineering/registry/capabilities.yaml
+  - book/contracts/DEVICE_CONTRACT.md
+- id: r2-build-test
+  dimension: FAILURE_ISOLATION
+  subject_devices:
+  - room_node_01
+  unaffected_devices: []
+  stimulus: Run local software tests and build.
+  expected: R2 commands pass without R3/R4 side effects.
+  level: BUILD
+  status: PASS
+  evidence:
+  - engineering/scripts/validate_engineering.py (27 checked, 0 errors)
+  - hardware/ws63/tests/run.ps1 (WS63_TEST_SUITE PASS)
+  - hardware/ws63/tests/th_sensor.ps1 (TH_SENSOR_TEST PASS)
+  - .local/ws63/evidence/build/20260824-205402-9be4c2a4 (BUILD_SUCCESS, LINK_MAP_OK)
+status: COMPLETED

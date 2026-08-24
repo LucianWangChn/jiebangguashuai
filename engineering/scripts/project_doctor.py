@@ -106,6 +106,7 @@ def main() -> int:
         "engineering/schemas/environment-registry.schema.json",
         "engineering/schemas/interface-catalog.schema.json",
         "engineering/scripts/validate_engineering.py",
+        "engineering/scripts/prepare_codearts_r1r2.py",
     ]
     missing = [path for path in required_files if not (REPO_ROOT / path).is_file()]
     checks["repository_files"] = {"ok": not missing, "missing": missing}

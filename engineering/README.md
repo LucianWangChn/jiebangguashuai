@@ -33,7 +33,31 @@ Harness `1.1` 要求关键身份、固件、契约和云字段使用带 `value/s
 
 仓库只保留通用 `CREATE_DEVICE` / `EVOLVE_DEVICE` 模板。具体目标、能力、候选 SDK 与草案必须从当轮用户需求和新鲜事实生成；不得把上一次演练或示例当作下一设备知识。`book/project.json.active_task` 为 null 时，Validator 会递归拒绝 `engineering/examples/` 下的任何文件；非空时必须同时记录 `task_id` 与仓库相对 `task_path`，且它们必须与目录中唯一的当前 `*.task.yaml` 一致。具体草案只能在当前用户任务绑定后生成。
 
-EngineeringResult 必须记录 `execution_mode`、目标设备、请求能力、结构化拓扑/云快照和授权证据。`PLAN_ONLY` 不能宣称完成或记录 R3/R4 副作用；`COMPLETED` 的 build/test/software/cloud/physical 与验收行只允许 `PASS` 或 `NOT_APPLICABLE`，并且至少有一项真实 `PASS`。
+## CodeArts 盲测监督启动清单
+
+当目标是验证 CodeArts 独立完成设备能力开发，而不是由 Supervisor 直接实现时，启动前先完成以下仓库准备：
+
+1. 绑定 exactly one 当前 EngineeringTask；不要让 CodeArts 在 `active_task: null` 的状态下进入 APPLY。
+2. 从工作区搜索面移除或隔离 `.local/` 证据目录、旧答案工作树和已知解答代码；不得只依赖提示词要求 CodeArts 不看答案。
+3. R2 包含 Build 时，预置不含真实凭据的本地 dummy runtime 配置；真实 key 只能经进程环境注入，不写入仓库、日志或 Engineering Memory。
+4. 首次提示不泄露硬件答案；后续每次披露都记录为 Supervisor-provided，并与 CodeArts-discovered、Repository-existing、Reference-extracted 事实分开。
+5. 只授权当前轮次需要的风险等级。R1/R2 不能隐含云端修改、烧录、RESET、串口硬件操作或实体刺激。
+6. 如果 CodeArts 连续卡在同一 Harness/构建前置问题，先更换运行准备方式；不要反复重跑同一只读审计。
+
+外部 WS63 SDK 头文件、通用外设示例、项目实验手册和硬件参考资料的使用边界记录在 `engineering/registry/environments.yaml` 的 `ws63_sdk_reference_policy`。它们可以帮助确认 API 签名、通信流程和硬件事实，但不能作为仓库已有实现或实体行为证据；旧答案工作树、已知解答代码和 `.local/` 原始证据不得作为实现来源。
+
+新一轮 R1/R2 开发前，先用准备器生成本地运行现场：
+
+```powershell
+python .\engineering\scripts\prepare_codearts_r1r2.py --goal "为当前 WS63 工程增加某项真实设备能力"
+pwsh -NoProfile -File .\.local\codearts_r1r2_runs\<run-id>\run_codearts.ps1
+```
+
+准备器只写 `.local/`：它会记录当前 Git baseline、检查 active EngineeringTask、生成 CodeArts prompt、准备 raw log/session/diff 位置，并在缺失时创建不含真实凭据的 dummy runtime 以便 R2 Build。具体任务事实仍必须由 CodeArts 从当前仓库、ACTIVE Engineering Memory、允许的参考资料和 SDK 头文件中提取；如果是盲测任务，Supervisor 还应通过 `--forbid-path` 把旧答案工作树或已知解答路径写入 prompt，并从工作区搜索面结构化移除这些内容。
+
+本地运行 CodeArts 时使用 `codearts run --format json --auto <message>` 或准备器生成的 `run_codearts.ps1`；不要使用不存在的 `--prompt` 参数。Windows 下 `rg.exe` 可能因应用包权限失败，遇到 `拒绝访问` 时应改用 PowerShell `Get-ChildItem` / `Select-String` 或 Git 原生命令继续搜索。日志管道、`Tee-Object` 和筛选命令不得吞掉 CodeArts 或构建命令的真实退出码；EngineeringTask plan 状态必须使用 schema 枚举 `PENDING`、`READY`、`BLOCKED`、`COMPLETED` 或 `SKIPPED`。
+
+EngineeringResult 必须记录 `execution_mode`、目标设备、请求能力、结构化拓扑/云快照和授权证据。`PLAN_ONLY` 不能宣称完成或记录 R3/R4 副作用；`COMPLETED` 的 build/test/software/cloud/physical 与验收行只允许 `PASS` 或 `NOT_APPLICABLE`，并且至少有一项真实 `PASS`。`BUILD_TEST` 结果必须包含退出码、构建 evidence 目录和日志路径；未记录 `FLASH` 或 `PHYSICAL_INTERACTION` 时不得声明 physical `PASS`。`files_changed` 只记录仓库相对改动路径，不记录 `.local/`、绝对路径或本机证据；盲测结果一旦使用 CodeArts/Supervisor 归因，就必须同时区分 CodeArts-discovered、Supervisor-provided、Repository-existing 和 Reference-extracted 事实。
 
 Engineering Memory 与 `agent/src/memory/` 的运行期事件记忆不同。已脱敏且问题边界明确、但根因或解决办法尚待验证的观察可以进入隔离态 `CANDIDATE`；只有根因成立并具有通过或已观察的 E1+ 证据才能晋升 `ACTIVE`。它低于新鲜实测、现行源码、活动 Manifest、Registry 和当前状态，只能提示检查项，不能补写设备事实、提升能力状态或授予 R3/R4 权限。
 
@@ -44,6 +68,7 @@ Engineering Memory 与 `agent/src/memory/` 的运行期事件记忆不同。已�
 ```powershell
 python .\engineering\scripts\validate_engineering.py
 python .\engineering\scripts\project_doctor.py
+python .\engineering\scripts\prepare_codearts_r1r2.py --goal "dry-run R1/R2 preparation"
 python .\engineering\scripts\project_doctor.py --hardware
 ```
 

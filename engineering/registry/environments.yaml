@@ -135,4 +135,21 @@ dependencies:
     missing_behavior: MISSING_INFORMATION
     status: UNKNOWN
 
-reference_assets: []
+reference_assets:
+  - id: ws63_sdk_reference_policy
+    repository_policy: EXTERNAL
+    locator: ws63_sdk discovered by .local/ws63/environment.json; do not hard-code local absolute paths
+    status: PARTIAL
+    facts:
+      allowed:
+        - vendor SDK public headers required to compile the current firmware
+        - vendor SDK generic peripheral samples unrelated to the current blind target, used only to confirm API signatures and protocol flow
+        - project-provided experiment manuals and hardware references
+      forbidden:
+        - previous answer worktrees
+        - known solution code for the current blind task
+        - vendor SDK task-specific complete examples for the current blind capability
+        - .local raw/session/evidence directories as implementation sources
+      attribution: external SDK/manual facts must be recorded as Reference-extracted unless CodeArts independently derives them from current repository code
+      repository_boundary: do not copy external SDK samples into this repository; extract only minimal cited facts needed for the task
+    provenance_note: External SDK and manuals may guide API discovery, but they are not repository implementation evidence and cannot by themselves verify board behavior.
