@@ -18,8 +18,8 @@
     "hardware_ws63": {
       "path": "hardware/ws63",
       "public_entry": "hardware/ws63/workflow.ps1",
-      "status": "REAL_DEVICE_BASELINE_AND_DUAL_PROFILE_BUILD_E1",
-      "note": "现役 room_node_01 仍是 v0.2.2 SMART_ROOM/DIRECT_IOTDA 的 E4 基线。修复后 ENV_NODE 与 ROOM_NODE clean build 分别为 ENV_NODE-20260824-043119-f2ab33a3 / 0a13e934...06a2 和 ROOM_NODE-20260824-043313-5f76f27e / 8f9f5538...3186，map 隔离守卫均通过。PowerShell 5.1/7 的显式 UTF-8 JSON 读取和 native stderr/exit-code 边界已有 E1 回归，但新固件仍未烧录、启动或实测，不能继承现役 E4。"
+      "status": "REAL_DEVICE_BASELINE_AND_ENV_PLACEHOLDER",
+      "note": "现役 room_node_01 仍是 v0.2.2 SMART_ROOM/DIRECT_IOTDA 的 E4 基线。为保证 CodeArts 温湿度盲测独立性，默认 clone 中的旧具体传感器答案实现已移除；ENV_NODE 仅保留无传感器事实的占位入口与 SLE Client 骨架，需由后续任务重新发现硬件事实、实现并构建。PowerShell 5.1/7 的显式 UTF-8 JSON 读取和 native stderr/exit-code 边界已有 E1 回归。"
     },
     "device_contract": {
       "path": "book/contracts/DEVICE_CONTRACT.md",
@@ -61,7 +61,7 @@
         "path": "engineering/memory/records.yaml",
         "schema": "engineering/schemas/engineering-memory.schema.json",
         "status": "SOFTWARE_VERIFIED",
-        "active_records": 14,
+        "active_records": 15,
         "candidate_records": 5,
         "retrievable_status": "ACTIVE_ONLY",
         "evidence_model": "PER_ITEM_SOURCE_LOCATOR_REVISION_AND_E2_PLUS_ARTIFACT",
@@ -69,14 +69,14 @@
         "precedence": "CURRENT_EVIDENCE_AND_FACTS_OVER_MEMORY"
       },
       "risk_gates": {
-        "cloud_change_plan": "engineering/examples/env_node_01.cloud-change-plan.json",
-        "cloud_plan_id": "sha256:e7f3579eaefe5233a6bbb44bcc47fde20dbddaa29aa1134115cdb422ec6cbbb7",
-        "device_deployment_preflight": "engineering/examples/env_node_01.device-deployment-preflight.json",
-        "device_preflight_id": "sha256:d0328c4f6d771392eafe3c858357a5e7aa73ded1ec236f704d0fadf6cbc12541",
-        "tests": "15_PASS",
-        "cloud_status": "BLOCKED_NEEDS_DECISION_APPLY_FALSE",
-        "physical_status": "BLOCKED_APPLY_FALSE",
-        "execution_semantics": "OFFLINE_ARTIFACT_NOT_AUTHORIZATION_GRANT_OR_EXECUTION_RECEIPT"
+        "cloud_change_plan": null,
+        "cloud_plan_id": null,
+        "device_deployment_preflight": null,
+        "device_preflight_id": null,
+        "tests": "REPLACED_BY_ACTIVE_TASK",
+        "cloud_status": "CURRENT_ACTIVE_TASK_CLOUD_GATEWAY_SUPERVISION",
+        "physical_status": "R4_BLOCKED",
+        "execution_semantics": "ACTIVE_TASK_ARTIFACTS_AND_CODEARTS_EVIDENCE_ARE_NOT_SECRET_STORAGE"
       },
       "latest_codearts_audit": {
         "evidence_id": "20260824-143857-2d4f13c18ab3",
@@ -162,7 +162,7 @@
         "credentials": "EXTERNAL_IGNORED_CURRENT_USER_ACL_FILE_TO_EXPLICIT_CHILD_ENVIRONMENT",
         "limitations": "OFFLINE_TESTS_ALONE_DO_NOT_PROVE_AUTH_ENV_ALLOWLIST_NOT_OS_CONTAINMENT_CALLER_SHELL_NOT_CLEARED_APPLY_R1_R2_ALLOWED_CHANGE_PATHS_STRUCTURED_REQUEST_RECEIPT_COMPLETE_STDOUT_AND_PRODUCT_AGENT_ORCHESTRATION_NOT_IMPLEMENTED"
       },
-      "note": "Machine-readable manifests and registries, generic CREATE_DEVICE/EVOLVE_DEVICE templates, EngineeringTask/Result/Memory schemas, six CodeArts project skills, project rules, validator and doctor are software-verified. Engineering Memory contains 14 ACTIVE and 5 quarantined CANDIDATE records; ACTIVE-only retrieval, source/locator/revision anchoring and E2+ artifact rules remain enforced. A real CodeArts CLI 26.8.8 invocation through the strict credential Launcher completed Launcher, Doctor, Runner and post-run checker with PASS under evidence 20260824-143857-2d4f13c18ab3. This time-bound E1 receipt proves that invocation's authentication, Skill loading and read-only audit, not future availability, OS containment, Product Agent orchestration, APPLY_R1_R2, cloud or physical behavior. The old 20260824-051300 audit remains historical CURRENT_POLICY_INCOMPLETE because three required reads were truncated. Credentials remain external; historical chats, sessions and logs are not credential discovery sources, and no future device identity or capability is pre-seeded."
+      "note": "Machine-readable manifests and registries, generic CREATE_DEVICE/EVOLVE_DEVICE templates, EngineeringTask/Result/Memory schemas, six CodeArts project skills, project rules, validator, doctor and R1/R2 prompt preparation are software-verified. Engineering Memory uses ACTIVE-only retrieval, source/locator/revision anchoring and E2+ artifact rules. A real CodeArts CLI 26.8.8 invocation through the strict credential Launcher completed Launcher, Doctor, Runner and post-run checker with PASS under evidence 20260824-143857-2d4f13c18ab3. This time-bound E1 receipt proves that invocation's authentication, Skill loading and read-only audit, not future availability, OS containment, Product Agent orchestration, cloud or physical behavior. Old answer sources and credentials remain outside valid implementation sources; credentials remain external and no future device identity or capability is pre-seeded."
     },
     "harmony": {
       "path": "harmony",
@@ -206,18 +206,18 @@
       "target": "E5"
     },
     "env_temperature_read": {
-      "status": "TARGET",
-      "note": "0.2-env-draft1、Gateway Runtime、Agent env Tool 和 ENV_NODE/AHT20 固件均有 E1 软件或构建证据；候选传感器型号/接线、SLE、云端和真实读数未验证",
+      "status": "ABSENT",
+      "note": "0.2-env-draft1、Gateway Runtime 和 Agent env Tool 保留通用 E1 软件路径；旧具体传感器答案实现已从默认 clone 移除，真实温度采集需后续盲测重新发现并实现",
       "target": "E4"
     },
     "env_humidity_read": {
-      "status": "TARGET",
-      "note": "0.2-env-draft1、Gateway Runtime、Agent env Tool 和 ENV_NODE/AHT20 固件均有 E1 软件或构建证据；候选传感器型号/接线、SLE、云端和真实读数未验证",
+      "status": "ABSENT",
+      "note": "0.2-env-draft1、Gateway Runtime 和 Agent env Tool 保留通用 E1 软件路径；旧具体传感器答案实现已从默认 clone 移除，真实湿度采集需后续盲测重新发现并实现",
       "target": "E4"
     },
     "sle_bridge_uplink": {
       "status": "TARGET",
-      "note": "sle_env_client、sle_gateway_server 与 env_wire_codec 已分别进入 ENV/ROOM 真实 SDK clean build；T/G 未烧录、配对、传帧或执行断链恢复实测",
+      "note": "sle_env_client、sle_gateway_server 与 env_wire_codec 保留为 ENV/ROOM 骨架；旧传感器答案已移除，需重新构建后才能恢复 ENV/ROOM build 证据，T/G 仍未烧录、配对、传帧或执行断链恢复实测",
       "target": "E4"
     },
     "multi_device_gateway_partition": {
@@ -252,15 +252,8 @@
     }
   ],
   "active_task": {
-    "task_id": "env-node-01-sle-bridge-20260824",
-    "task_path": "engineering/examples/env_node_01.task.yaml",
-    "result_path": "engineering/examples/env_node_01.result.yaml",
-    "task_state": "IN_PROGRESS",
-    "result_status": "PARTIAL",
-    "highest_evidence_level": "E1",
-    "target_binding_status": "UNBOUND",
-    "cloud_verification": "NOT_RUN",
-    "physical_verification": "NOT_RUN"
+    "task_id": "cloud-gateway-registration-r1-r3-20260824",
+    "task_path": "engineering/examples/cloud-gateway-registration-r1-r3-20260824.task.yaml"
   },
   "conditional_evolution_demo": {
     "path": "engineering/scenarios/actuator-evolution-demo.md",

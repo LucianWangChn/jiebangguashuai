@@ -182,10 +182,10 @@ cloud:
     status: UNKNOWN
     source: 云端产品 ID 由外部配置和云端读回提供，仓库尚未登记稳定逻辑别名
   cloud_device_id:
-    value: null
-    status: UNKNOWN
-    source: .local/gateway/config.json
-    note: 云设备 ID 保持外部注入，不以 logical_device_id 或 asset_id 代替
+    value: 6a7a8f667f2e6c302f8e069d_SmartLight_01
+    status: VERIFIED
+    source: .local/gateway/config.json + cloud readback
+    note: 云设备 ID 由外部注入，不以 logical_device_id 或 asset_id 代替
   services:
     - service_id:
         value: smarthome

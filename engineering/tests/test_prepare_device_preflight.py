@@ -31,27 +31,62 @@ class DeviceDeploymentPreflightTests(unittest.TestCase):
         self.assertEqual([], [f"{list(item.path)}: {item.message}" for item in errors])
 
     def test_current_env_preflight_preserves_unknown_identity_and_blocks(self) -> None:
-        preflight = build_device_preflight(
-            "engineering/examples/env_node_01.task.yaml",
-            "engineering/examples/env_node_01.manifest.yaml",
-            peer_manifest_path="engineering/registry/devices/room_node_01.yaml",
-        )
-        self.assert_schema_valid(preflight)
-        self.assertEqual("BLOCKED", preflight["status"])
-        self.assertIsNone(preflight["target"]["asset_id"]["value"])
-        self.assertEqual("UNKNOWN", preflight["target"]["asset_id"]["status"])
-        self.assertEqual(
-            "0a13e934848fabd6e45d6006f6b3d23f80bc247cf81eba136458ac207a2a06a2",
-            preflight["firmware"]["sha256"],
-        )
-        self.assertEqual("PARTIAL", preflight["peer_binding"]["status"])
-        self.assertFalse(preflight["apply"])
-        self.assertTrue(all(value is False for value in preflight["external_actions"].values()))
-        codes = {item["code"] for item in preflight["blockers"]}
-        self.assertIn("DEVICE_UNBOUND", codes)
-        self.assertIn("SERIAL_PORT_UNKNOWN", codes)
-        self.assertIn("BUILD_MAP_EVIDENCE_MISSING", codes)
-        self.assertIn("SLE_PEER_RUNTIME_UNVERIFIED", codes)
+        with tempfile.TemporaryDirectory(prefix="device-preflight-blocked-") as directory:
+            root = Path(directory)
+            verified = lambda value: {"value": value, "status": "VERIFIED", "source": "synthetic"}
+            task = {"task_id": "synthetic-blocked", "target_device": "env_node_01"}
+            manifest = {
+                "identity": {
+                    "logical_device_id": verified("env_node_01"),
+                    "asset_id": {"value": None, "status": "UNKNOWN", "source": "synthetic"},
+                    "binding_status": "UNBOUND",
+                    "board_family": verified("WS63"),
+                    "board_model": {"value": None, "status": "UNKNOWN", "source": "synthetic"},
+                    "hardware_revision": {"value": None, "status": "UNKNOWN", "source": "synthetic"},
+                },
+                "firmware": {
+                    "build_profile": verified("ENV_NODE"),
+                    "expected_boot_marker": {
+                        "value": "ENV_NODE_BOOT",
+                        "status": "PARTIAL",
+                        "source": "synthetic source marker",
+                    },
+                },
+                "topology": {
+                    "mode": {
+                        "value": "SLE_BRIDGE",
+                        "status": "PARTIAL",
+                        "source": "synthetic",
+                    },
+                    "links": [{"peer_logical_device_id": "room_node_01", "transport": "SLE"}],
+                },
+            }
+            peer = {
+                "identity": {
+                    "logical_device_id": verified("room_node_01"),
+                    "binding_status": "BOUND",
+                }
+            }
+            task_path = root / "task.yaml"
+            manifest_path = root / "manifest.yaml"
+            peer_path = root / "peer.yaml"
+            task_path.write_text(yaml.safe_dump(task), encoding="utf-8")
+            manifest_path.write_text(yaml.safe_dump(manifest, sort_keys=False), encoding="utf-8")
+            peer_path.write_text(yaml.safe_dump(peer, sort_keys=False), encoding="utf-8")
+
+            preflight = build_device_preflight(task_path, manifest_path, peer_manifest_path=peer_path)
+            self.assert_schema_valid(preflight)
+            self.assertEqual("BLOCKED", preflight["status"])
+            self.assertIsNone(preflight["target"]["asset_id"]["value"])
+            self.assertEqual("UNKNOWN", preflight["target"]["asset_id"]["status"])
+            self.assertEqual("PARTIAL", preflight["peer_binding"]["status"])
+            self.assertFalse(preflight["apply"])
+            self.assertTrue(all(value is False for value in preflight["external_actions"].values()))
+            codes = {item["code"] for item in preflight["blockers"]}
+            self.assertIn("DEVICE_UNBOUND", codes)
+            self.assertIn("SERIAL_PORT_UNKNOWN", codes)
+            self.assertIn("BUILD_MAP_EVIDENCE_MISSING", codes)
+            self.assertIn("SLE_PEER_RUNTIME_UNVERIFIED", codes)
 
     def _write_ready_inputs(self, root: Path) -> dict[str, Path]:
         verified = lambda value: {"value": value, "status": "VERIFIED", "source": "synthetic"}
@@ -72,10 +107,10 @@ class DeviceDeploymentPreflightTests(unittest.TestCase):
                 ],
                 "actuators": [],
                 "displays": [],
-                "buses": [{"id": "aht20_i2c", "status": "VERIFIED"}],
+                "buses": [{"id": "env_sensor_bus", "status": "VERIFIED"}],
                 "pins": [
-                    {"id": "aht20_scl", "status": "VERIFIED"},
-                    {"id": "aht20_sda", "status": "VERIFIED"},
+                    {"id": "env_sensor_signal_0", "status": "VERIFIED"},
+                    {"id": "env_sensor_signal_1", "status": "VERIFIED"},
                 ],
             },
             "firmware": {

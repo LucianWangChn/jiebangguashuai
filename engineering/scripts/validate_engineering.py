@@ -2542,7 +2542,7 @@ def _custom_checks() -> tuple[list[str], list[str]]:
     ):
         if prompt_text and token not in prompt_text:
             errors.append(f"engineering/templates/codearts-readonly-audit-prompt.md: missing audit token {token!r}")
-    if prompt_text and re.search(r"(?i)(?:env_node|AHT20|fan\.control|COM\d+|cloud_device_id)", prompt_text):
+    if prompt_text and re.search(r"(?i)(?:env_node|sensor|fan\.control|COM\d+|cloud_device_id)", prompt_text):
         errors.append("engineering/templates/codearts-readonly-audit-prompt.md: task-specific device facts are forbidden")
 
     allowed_bash_text = runner_texts.get(runner_paths[6], "")

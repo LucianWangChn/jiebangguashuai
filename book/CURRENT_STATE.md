@@ -22,13 +22,13 @@
 - IoTDA `smarthome` 已精确对齐为 `power/presence` 与 `set_light/set_control_mode`；课程遗留模型字段已清理，路由规则 `jbg_device_contract_v1` 已激活。
 - Engineering Harness 已建立 Device Manifest、Capability/Interface/Environment Registry、EngineeringTask/Result/Memory Schema、项目 Rule、6 个项目 Skill、结构化 Engineering Memory、Validator 与 Doctor；仓库内项目资产已通过软件校验。2026-08-24 的真实 Launcher evidence `20260824-143857-2d4f13c18ab3` 完成 Launcher → 严格 Doctor → CodeArts Runner → checker 全链 PASS；CLI `26.8.8`、session `ses_fcd815e86ffer5RHzFOGXwrq11` 实际加载 `inspect-aiot-project` 与 `verify-engineering-change`，72 个 JSONL 事件、6/6 白名单命令、30 次 read、18/18 必读覆盖、无写工具及 11 组 Git 完整性均通过。12 个 truncated read 事件均由连续续读闭合，`incomplete_truncated=0`。凭据只在本机受控进程中临时注入并完成值扫描与清理；该结论只绑定本轮只读调用，不代表永久认证状态。
 - Harness 已提供通用 `CREATE_DEVICE` 与 `EVOLVE_DEVICE` 模板及纯内存语义自测。仓库不预置下一台设备的名称、能力、硬件、接口、拓扑或云映射；这些信息只在用户向 CodeArts 提交具体任务后由 Gap Analysis 发现并生成草案。
-- 用户已向 CodeArts 明确提交 `env_node_01` 温湿度节点目标。CodeArts 完成一次 `PLAN_ONLY` 和一次仅限 R1/R2 的 APPLY；完整 CLI JSONL、授权提示、Git patch 与未跟踪文件快照保存在忽略目录 `.local/codearts-device-evidence/`。这证明 CodeArts 能加载 Harness、生成文件并运行校验，不证明生成的业务实现正确。
+- 用户曾向 CodeArts 明确提交 `env_node_01` 温湿度节点目标，并完成一次 `PLAN_ONLY` 与一次 R1/R2 APPLY；该轮旧答案代码已从默认 clone 移除，相关 raw/session/evidence 仍仅保存在忽略目录 `.local/`，不能作为后续盲测实现来源。
 - CodeArts 初稿已经过独立事实纠正和真实实现替换。Gateway 的 `devices[]` 路由现已接入正式 Config、Runtime、MQTT 与 API；当前完整回归为 `74` 项 Python 测试加 `21` 项 Node 契约检查。状态、事件和只读环境命令按 logical route 隔离，错误 Schema、Topic、cloud envelope 和未知设备会被拒绝。这是 E1 软件证据，未接入新的真实云映射或环境节点。
 - 历史 CodeArts CLI 26.8.8 会话 evidence `20260824-051300-harmony-preflight-codearts`、session `ses_fcf8828a7ffez7TnAKGxe7mt83` 的 raw JSONL 仍证明 70 个事件、14/14 条精确白名单命令退出 0、无写工具、唯一会话、session export、凭据值扫描和原仓库/副本 11 组 branch/HEAD/status/diff/tree 一致；模型最终报告两处“15 条”仍是计数口误。但按新 runner 规则复核，12 次 read 中 `env_node_01.result.yaml`、`engineering/memory/records.yaml`、`engineering/registry/interfaces.yaml` 三项同时为 `status=completed` 与 `metadata.truncated=true`。因此旧 checker 的 PASS 已降为 `LEGACY_CHECKER_PASS / CURRENT_POLICY_INCOMPLETE`，只作为历史失败经验保留，不能再支持四层 `ALL_MATCH` 或当前完整 Harness PASS；独立本地构建/测试的 E1 不受连带降级。
 - 仓库已新增固定 canonical prompt/allowlist 的公共入口 `engineering/tools/codearts-runner.ps1` 与持证入口 `engineering/tools/codearts-env-launcher.ps1`。Launcher 严格解析 ignored、当前用户独占 ACL 的三键文件，先跑严格 Doctor，再向受控 child 投影显式最小环境；它不从聊天、session、终端历史或旧日志恢复凭据，且只能清除自身和受控 child，调用者 Shell 需另行清理。Runner 在 ignored 隔离 clone 中默认使用 sandbox；只有显式 R2 例外才允许 isolated auto，且 checker 与环境 allowlist 都不是操作系统级文件、网络、串口、子进程或外部副作用安全边界。每轮用 nonce/session 核对精确任务、CLI 版本、workspace、canonical 附件、Skill 顺序、精确命令清单、全部工具终态、truncated read 的连续续读闭合、最终 sentinel、凭据值标记和 source/copy Git 完整性；run 与 export 在同一短生命周期持证 worker 中完成。真实 receipt 已记录当前用户独占 ACL、显式子环境白名单、Doctor 120 秒与 Runner 1800 秒超时配置、退出码传播及凭据清理；源码已实现超时后的进程树终止，本轮 `timed_out=false`，因此不把超时分支本身冒充实测证据。超时配置与终止实现已具备，不再列为后续能力。当前仍只支持 `READ_ONLY_AUDIT`，未实现 APPLY_R1_R2、允许变更路径、结构化 Agent request/receipt、完整命令 stdout receipt 或 Product Agent 自动调度。
 - Engineering Memory 当前为 14 条 ACTIVE、5 条 CANDIDATE。新增凭据最小传播边界，expanded Git inventory 和 fresh-clone/runtime readiness 分离保持 ACTIVE；多 actor 归因因尚无 APPLY receipt 闭环保持 CANDIDATE，与 Windows 搜索子进程 EPERM、APPLY single-writer 和中断不回滚一并隔离。CANDIDATE 仍不参与任务检索，任何记录都不能补写设备事实或授予 R3/R4。活动 Result 已补齐当前 162 个展开后的 Git 可见路径；Validator 仅在活动 Result 的 VERIFIED clean baseline commit 仍等于当前 HEAD 时执行 `files_changed` 与 `git status --porcelain=v1 -z -uall` 的集合等值门。
 - Cangjie Product Agent 已实现 `--serve`、独立 Agent/Gateway Token、请求/授权/任务/快照四接口、主体绑定、幂等冲突、UNKNOWN 保守语义和进程内 TaskStore；`agent/build.ps1 -Tests`、正式 service 单测与 localhost HTTP 黑盒均通过。它尚未连接正式 Gateway、IoTDA 或实体设备。
-- WS63 已以真实外部 SDK 对 `ENV_NODE` 和 `ROOM_NODE` 分别执行 clean build。修复后 ENV build `ENV_NODE-20260824-043119-f2ab33a3` 的 map 只含 `env_node/aht20/env_wire_codec/sle_env_client`，固件 SHA-256 为 `0a13e934848fabd6e45d6006f6b3d23f80bc247cf81eba136458ac207a2a06a2`；ROOM build `ROOM_NODE-20260824-043313-5f76f27e` 的 map 含 `smart_room/device_runtime/env_wire_codec/sle_gateway_server/iotda_mqtt/Paho` 且排除 ENV 入口，固件 SHA-256 为 `8f9f553887038c33844a7ff719ec2a7583da3a90a3a0623f3a2560d3e3153186`。两者均只有 E1 构建证据，未烧录。
+- WS63 `ROOM_NODE` 曾以真实外部 SDK 完成 clean build；为保证温湿度盲测独立性，默认 clone 中的旧 `ENV_NODE` 传感器答案实现已移除，当前 `ENV_NODE` 只保留无具体传感器事实的占位入口与 SLE Client 骨架，需后续重新构建。现有构建证据均只有 E1，不代表烧录、启动或实体读数。
 - WS63 PowerShell 工具链已统一显式按 UTF-8 读取 JSON/结构化文本，并兼容 Windows PowerShell 5.1 将原生 stderr 包装为 `ErrorRecord` 的行为；构建成败仍由原生退出码与 map 守卫决定。新增回归同时覆盖 PowerShell 5.1、PowerShell 7 和复制后的 Build workflow，修复后的 ENV_NODE/ROOM_NODE clean build 均通过。这是可复用的 E1 工具链证据，不提升任何设备能力或实体等级。
 - Harmony 页面与完整 Stage/HAP 工程只消费 Product Agent 的 requests、authorizations、tasks、snapshot 四接口，不含 Gateway URL/Token、SSE、WebSocket、IoTDA 或底层 Command JSON。EntryAbility 通过受控 Want parameters 注入 Agent 地址、Token、principal 与逻辑设备 ID；12 项静态边界测试、ArkTS 类型检查和 clean build 通过，生成 `harmony/entry/build/default/outputs/default/entry-default-unsigned.hap`。每轮 raw SHA 只绑定该次 preserved artifact 与构建日志；HAP ZIP 元数据会使跨构建哈希漂移，当前不声明 reproducible build。证据仅适用于 DevEco Studio 6.1.1 / Hvigor 6.24.4 / HarmonyOS SDK 6.1.1.125 API 24 的 E1 unsigned build，不声明任意 OpenHarmony 发行版兼容、签名、安装、真机网络或实体闭环。
 - Harness 已新增纯离线、确定性的 R3 Cloud Change Plan 与 R4 Device Deployment Preflight Schema、生成器和 Validator 门，15 项测试通过。当前示例分别保持 `BLOCKED / NEEDS_DECISION / apply=false` 与 `BLOCKED / apply=false`，所有 cloud、Gateway、串口、PnP、烧录、复位和实体动作字段均为 `false`；它们只是未来申请精确绑定授权的材料，不是 AuthorizationGrant 或执行证据。
@@ -42,11 +42,11 @@
 - 正式 Gateway `Serve` 运行时实例尚未启动：停止路径会尝试恢复 AUTO，且设备离线时无数据可读；待硬件上电并取得授权后验证。
 - Gateway 新增的停机异常路径只有确定性软件测试；尚未在实体设备上执行断网、超时、进程中断和恢复失败注入。
 - Harmony 已有可 clean build 的 Stage/HAP 工程、Product Agent 四接口边界和 unsigned HAP E1 证据；诊断 relay 兼容路径还通过 SSE 有界退避重连、轮询兜底、501 语义及 ASCII 副本构建验证。仓库非 ASCII 路径触发过 hvigor `00306003`，但这些软件证据均不能替代签名、目标 API 兼容、安装、受控部署参数、真机网络、Product Agent 互操作或实体闭环。
-- 当前活动工程任务是 `env-node-01-sle-bridge-20260824`。`env_node_01` 仍为 `UNBOUND`，只存在 `engineering/examples/env_node_01.manifest.yaml` 草案；它不在活动 Device Registry，也不在 `book/project.json.physical_devices` 中。`room_node_01` 的活动 Manifest 继续描述已验证的 SMART_ROOM/DIRECT_IOTDA 基线，目标 SLE G 演化另存为 draft Manifest。
+- 当前活动工程任务是 `cloud-gateway-registration-r1-r3-20260824`。`env_node_01` 仍为 `UNBOUND`，旧温湿度答案 Manifest 已移除；它不在活动 Device Registry，也不在 `book/project.json.physical_devices` 中。`room_node_01` 的活动 Manifest 继续描述已验证的 SMART_ROOM/DIRECT_IOTDA 基线。
 - 通用环境读数契约为 `0.2-env-draft1`，Harmony/OpenHarmony—Product Agent 契约为 `0.1-draft1`。两者已完成 2026-08-24 E1 兼容审查，但因云表示、签名安装、真机部署和端到端错误语义仍未知而保持 DRAFT。
 - Gateway 多设备 Runtime、异构 Schema 和 SLE 归属逻辑已达到 E1，但 `env_node_01` 没有已授权的 IoTDA 产品/服务/cloud ID，真实 bridge envelope、设备离线和 SLE 断链均未验证。
 - Cangjie `get_env_state`、profile 分流、RealGatewayAdapter 与 Product Agent 读取路径已构建并通过 E1；目前数据来自 fixture，不能宣称温湿度能力已成立。
-- WS63 的 AHT20、SSAP Client/Server、36 字节 versioned wire frame、队列和重连代码已进入双 profile 构建；真实传感器型号/接线、板间配对、帧传输、断链恢复、启动标志和读数均未验证。
+- WS63 的 SSAP Client/Server、36 字节 versioned wire frame、队列和重连骨架仍在；具体温湿度传感器驱动、通信参数、换算公式和采样逻辑已从默认 clone 移除，需后续 CodeArts 盲测重新发现并实现。
 - OLED 驱动返回 `oled=ready`，但页面仍需人工目视确认。
 - 30 分钟稳定性与实体影像证据尚待补充。
 
@@ -55,7 +55,7 @@
 - OpenHarmony → Product Agent 四接口 → 正式 Python Gateway → IoTDA → 现有 WS63 → 回读 → Product Agent → OpenHarmony 的实体 E2E；
 - Harmony/OpenHarmony—Agent 与 env-sensing 契约的 RC 冻结、HAP 签名/目标 API 兼容/安装、受控部署配置和真机展示；
 - `env_node_01` 云表示所需的 strategy、当前快照、期望模型与完整受影响 inventory，重算 plan 后的精确绑定授权、R3 应用和云端回读；
-- `env_node_01` 的 asset、确切板型/硬件版本、串口/PnP、逐资产结构化 BUILD_SUCCESS/map 结果，重算 preflight 后的精确绑定授权，以及 ENV_NODE/ROOM_NODE 烧录、启动身份、AHT20 真实读数、SLE 配对/传输/断链恢复与 Gateway 真实环境快照；
+- `env_node_01` 的 asset、确切板型/硬件版本、串口/PnP、真实温湿度传感器事实、逐资产结构化 BUILD_SUCCESS/map 结果，重算 preflight 后的精确绑定授权，以及 ENV_NODE/ROOM_NODE 烧录、启动身份、真实读数、SLE 配对/传输/断链恢复与 Gateway 真实环境快照；
 - 实板故障降级与恢复注入；
 - `env_node_01` 的物理 asset、确切板卡/传感器型号、接线、串口、已烧录固件哈希、云表示与真实链路尚未绑定或验证。
 - 设备 `SmartLight_01` 当前 `OFFLINE`（硬件不在手边，未上电联网）；实体数据流（上报/命令/事件）待板上电后验证；

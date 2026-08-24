@@ -6,7 +6,7 @@ config WS63_PROFILE_ROOM_NODE
     bool "ROOM_NODE: smart room plus SLE environment bridge"
 
 config WS63_PROFILE_ENV_NODE
-    bool "ENV_NODE: AHT20 plus SLE client"
+    bool "ENV_NODE: environment sensor placeholder plus SLE client"
 endchoice
 
 config ENV_SLE_SERVICE_UUID
@@ -118,26 +118,3 @@ config SMART_ROOM_OLED_PIN_MODE
     int "OLED I2C pin mode"
     range 0 8
     default 2
-
-config ENV_NODE_AHT20_SCL_PIN
-    int "AHT20 I2C SCL pin"
-    default 15
-
-config ENV_NODE_AHT20_SDA_PIN
-    int "AHT20 I2C SDA pin"
-    default 16
-
-config ENV_NODE_AHT20_PIN_MODE
-    int "AHT20 I2C pin mode"
-    range 0 8
-    default 2
-
-config ENV_NODE_AHT20_I2C_ADDR
-    int "AHT20 I2C address"
-    range 1 127
-    default 56
-
-config ENV_NODE_AHT20_I2C_BAUDRATE
-    int "AHT20 I2C baud rate"
-    range 100000 400000
-    default 400000

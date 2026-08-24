@@ -670,7 +670,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: fcce0f580a95b2371263d4ce91e69b9562b38bf1
-          content_sha256: d6edd5bd387612887f8e6f64e246d2c0ee5f35bc0678ae60a36e03c2b9630c8c
+          content_sha256: e24880891ad3cc902107c6dc39078307192c0bde9b6f902217872f4c8c11301c
         artifact: null
       - kind: INCIDENT_REPORT
         level: E1
@@ -945,7 +945,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: fcce0f580a95b2371263d4ce91e69b9562b38bf1
-          content_sha256: d6edd5bd387612887f8e6f64e246d2c0ee5f35bc0678ae60a36e03c2b9630c8c
+          content_sha256: e24880891ad3cc902107c6dc39078307192c0bde9b6f902217872f4c8c11301c
         artifact: null
     limitations:
       - 本记忆只定义仓库可见文件集合，不证明文件内容正确或任务已经达到更高证据等级
@@ -1383,3 +1383,71 @@ memories:
     superseded_by: null
     created_at: "2026-08-24T13:01:51+08:00"
     updated_at: "2026-08-24T15:26:04+08:00"
+
+  - memory_id: codearts.blind-run-source-and-secret-boundaries
+    title: CodeArts 盲测必须同时隔离旧答案来源和云凭据边界
+    status: ACTIVE
+    status_reason: 已观察到旧温湿度 R1/R2 会话在后续云端授权语境中读取云凭据文件；仓库已增加附件式 prompt 准备器、forbidden-source 边界和脱敏事件记录，后续盲测必须按该边界重开
+    category: SAFETY
+    scope:
+      layers: [TEST, DOCUMENTATION]
+      modules: [engineering/scripts/prepare_codearts_r1r2.py, .codeartsdoer/skills, engineering/memory]
+      environments: [CodeArts_CLI_26.8.8, Windows, Huawei_IoTDA]
+      keywords: [blind-test, known-solution-code, credentials, forbidden-source, run-boundary]
+    problem:
+      symptoms:
+        - 旧 CodeArts 会话继续运行时跨越了原始 R1/R2 任务边界
+        - 非云端任务读取了本机华为云凭据文件
+        - 默认仓库仍存在上一轮温湿度答案代码时，盲测独立性无法成立
+      context: 监督器连续运行 CodeArts 盲测、云端注册和 Gateway 开发任务时
+    root_cause: 任务会话、实现来源和凭据权限没有绑定到单一 fresh run；只靠对话中的口头约束不能随 clone 迁移，也不能阻止旧答案文件被当前 CodeArts 读取
+    resolution:
+      actions:
+        - 每个 CodeArts 写入任务使用新的 run directory、附件式 prompt 和单一 active EngineeringTask
+        - 盲测任务启动前删除或隐藏默认 clone 路径中的旧答案实现，且 prompt 明确禁止读取旧答案工作树、`.local/`、raw/session/evidence 和 task-specific 完整示例
+        - 云凭据只在当前 prompt 显式授权 scoped R3 cloud mutation 时可用；否则读取凭据即视为越界
+        - 会话越界后先中断、冻结 Git status/diff、脱敏本地日志、记录 incident，再从干净 baseline 重开
+      stop_conditions:
+        - 无法证明旧答案实现已离开默认 clone 路径时，不得声明盲测有效
+        - raw log 或 session export 含未脱敏 secret 时，不得提交或推送证据
+        - 旧会话与新任务授权边界混杂时，不得继续在同一会话 APPLY
+    applicability:
+      when:
+        - 监督 CodeArts 独立完成设备能力、云端注册或 Gateway 改写
+        - 仓库历史或邻近工作树存在上一轮答案代码
+      not_when:
+        - 普通人工开发且用户明确要求直接复用历史实现
+        - 完全离线、不调用 CodeArts、不访问外部凭据的静态仓库检查
+    evidence:
+      - kind: INCIDENT_REPORT
+        level: E0
+        source: engineering/memory/incidents/codearts-blind-run-source-and-secret-boundaries.md
+        locator: "## Required Guardrails"
+        assertion: 脱敏事件报告记录了旧会话越界、默认 clone 答案污染和重开边界
+        result: OBSERVED
+        verified_at: "2026-08-24T23:28:00+08:00"
+        repository_revision:
+          kind: WORKTREE
+          commit: 0e128d594f202f2522b26cdd3a32e9fdb1bc4cf6
+          content_sha256: b41d73d06833600d47efd507ccf3732b8c26c2c7255fa2e77f5deed6d795ff93
+        artifact: null
+      - kind: SOURCE_REVIEW
+        level: E1
+        source: engineering/scripts/prepare_codearts_r1r2.py
+        locator: def _write_prompt
+        assertion: 准备器生成附件式 CodeArts prompt，并写入 forbidden-source、R3 凭据、失败重开和 cloud-gateway 约束
+        result: PASS
+        verified_at: "2026-08-24T23:28:00+08:00"
+        repository_revision:
+          kind: WORKTREE
+          commit: 0e128d594f202f2522b26cdd3a32e9fdb1bc4cf6
+          content_sha256: 725fc8692b3dc9ee753121ddc7024e9fccc71ca0287ae7b619b61965fffbaccf
+        artifact: null
+    limitations:
+      - 该记忆只约束监督流程，不保存或恢复任何凭据
+      - 附件式 prompt 不能替代操作系统级 sandbox；默认 clone 中若仍含答案代码，盲测独立性仍不成立
+      - 本记忆不授权 R4 烧录、RESET、串口或实体操作
+    supersedes: []
+    superseded_by: null
+    created_at: "2026-08-24T23:28:00+08:00"
+    updated_at: "2026-08-24T23:28:00+08:00"

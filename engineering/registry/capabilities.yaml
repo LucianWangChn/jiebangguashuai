@@ -179,63 +179,59 @@ capabilities:
         - hardware/ws63/firmware/connectivity/sle_gateway_server.c
         - hardware/ws63/firmware/runtime/env_wire_codec.c
         - hardware/ws63/config/device.json
-      note: ENV_NODE/ROOM_NODE 已分别通过真实 SDK clean build 与 map 隔离守卫；尚无烧录、配对、真实 SLE 帧或断链重连证据
+      note: ENV_NODE 当前仅保留无传感器答案的占位入口与 SLE Client 骨架；尚无烧录、配对、真实 SLE 帧或断链重连证据
 
   - capability_id: sensor.temperature.read
-    provider: env_node_01
+    provider: null
     kind: SENSING
-    lifecycle: TARGET
+    lifecycle: ABSENT
     inputs: {}
     outputs:
       temperature: number
-    source_manifest: engineering/examples/env_node_01.manifest.yaml
+    source_manifest: null
     contract_path: sensors.temperature
     related_command: null
     related_tool: get_env_state
     preconditions:
-      - AHT20 驱动已初始化
-      - SLE 桥接链路可用
+      - 真实传感器型号、接线、协议和 SDK API 需由具体任务重新发现
+      - SLE 桥接链路可用后才能进入实体验证
     verification:
-      claim: TARGET_DESIGN
-      status: PARTIAL
-      scope: BUILD
+      claim: ABSENCE
+      status: VERIFIED
+      scope: REPO
       evidence_level: E1
       sources:
-        - engineering/examples/env_node_01.manifest.yaml
         - book/contracts/env-sensing-contract.md
-        - gateway/iot_gateway/aht20.py
-        - hardware/ws63/firmware/drivers/aht20.c
         - hardware/ws63/firmware/app/env_node.c
+        - hardware/ws63/firmware/CMakeLists.txt
         - hardware/ws63/config/device.json
-      note: AHT20 驱动、ENV_NODE 入口和 SLE Client 已进入真实 SDK clean build；候选器件型号、接线和真实温度读数仍未验证
+      note: 旧温湿度答案实现已从默认 clone 移除；ENV_NODE 仅保留占位入口，后续盲测必须从允许参考资料重新提取硬件事实并实现
 
   - capability_id: sensor.humidity.read
-    provider: env_node_01
+    provider: null
     kind: SENSING
-    lifecycle: TARGET
+    lifecycle: ABSENT
     inputs: {}
     outputs:
       humidity: number
-    source_manifest: engineering/examples/env_node_01.manifest.yaml
+    source_manifest: null
     contract_path: sensors.humidity
     related_command: null
     related_tool: get_env_state
     preconditions:
-      - AHT20 驱动已初始化
-      - SLE 桥接链路可用
+      - 真实传感器型号、接线、协议和 SDK API 需由具体任务重新发现
+      - SLE 桥接链路可用后才能进入实体验证
     verification:
-      claim: TARGET_DESIGN
-      status: PARTIAL
-      scope: BUILD
+      claim: ABSENCE
+      status: VERIFIED
+      scope: REPO
       evidence_level: E1
       sources:
-        - engineering/examples/env_node_01.manifest.yaml
         - book/contracts/env-sensing-contract.md
-        - gateway/iot_gateway/aht20.py
-        - hardware/ws63/firmware/drivers/aht20.c
         - hardware/ws63/firmware/app/env_node.c
+        - hardware/ws63/firmware/CMakeLists.txt
         - hardware/ws63/config/device.json
-      note: AHT20 驱动、ENV_NODE 入口和 SLE Client 已进入真实 SDK clean build；候选器件型号、接线和真实湿度读数仍未验证
+      note: 旧温湿度答案实现已从默认 clone 移除；ENV_NODE 仅保留占位入口，后续盲测必须从允许参考资料重新提取硬件事实并实现
 
   - capability_id: agent.gateway.device_state
     provider: agent

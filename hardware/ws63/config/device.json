@@ -58,7 +58,6 @@
       ],
       "forbidden_patterns": [
         "env_node\\.c\\.obj",
-        "aht20\\.c\\.obj",
         "sle_env_client\\.c\\.obj",
         "room_bridge\\.c\\.obj",
         "sle_bridge\\.c\\.obj",
@@ -70,7 +69,6 @@
       "map_relative_to_sdk": "output\\ws63\\acore\\ws63-liteos-app\\ws63-liteos-app.map",
       "required_patterns": [
         "env_node\\.c\\.obj",
-        "aht20\\.c\\.obj",
         "env_wire_codec\\.c\\.obj",
         "sle_env_client\\.c\\.obj"
       ],

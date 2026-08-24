@@ -44,7 +44,7 @@ interfaces:
       maturity: DRAFT
       canonical_path: book/contracts/env-sensing-contract.md
       schema_path: book/contracts/env-sensing-contract.schema.json
-      current_scope: 通用摄氏温度与相对湿度语义，不绑定 AHT20、总线、引脚、SLE 或云产品
+      current_scope: 通用摄氏温度与相对湿度语义，不绑定具体传感器、总线、引脚、SLE 或云产品
       heterogeneous_sensor_nodes_supported: true
       backward_compatible_with: 0.1-rc1
       gateway_codec: gateway/iot_gateway/env_contract.py
@@ -62,7 +62,7 @@ interfaces:
     status: PARTIAL
     facts:
       transport: SLE
-      repository_implementation: SDK_CLEAN_BUILD_VERIFIED_E1_NOT_DEVICE_VERIFIED
+      repository_implementation: PLACEHOLDER_WITH_SLE_CLIENT_NO_SENSOR_DRIVER
       target_t_node_entry: hardware/ws63/firmware/app/env_node.c
       target_g_node_entry: hardware/ws63/firmware/app/smart_room.c
       t_node_client: hardware/ws63/firmware/connectivity/sle_env_client.c
@@ -78,9 +78,9 @@ interfaces:
       reference_direction: ENV_NODE_SSAP_CLIENT_TO_ROOM_NODE_SSAP_SERVER
       reference_direction_status: SDK_CLEAN_BUILD_VERIFIED_E1
       build_verification:
-        ENV_NODE: BUILD_SUCCESS_MAP_ISOLATED_E1
+        ENV_NODE: PLACEHOLDER_PENDING_REBUILD
         ROOM_NODE: BUILD_SUCCESS_MAP_ISOLATED_E1
-      note: Client、Server、编解码和重连路径已进入真实 SDK clean build；尚未烧录、配对或观察真实 SLE 帧、断链与重连，因此传输能力仍为 PARTIAL
+      note: ENV_NODE 的旧传感器答案实现已移除，只保留占位入口与 SLE Client 骨架；尚未重新构建、烧录、配对或观察真实 SLE 帧、断链与重连，因此传输能力仍为 PARTIAL
     sources:
       - hardware/ws63/firmware/connectivity/sle_env_client.h
       - hardware/ws63/firmware/connectivity/sle_env_client.c
@@ -109,12 +109,11 @@ interfaces:
       failure_isolation: PARTIAL_SOFTWARE_E1_NO_PHYSICAL_LINK_FAILURE
       no_hardcoded_device_ids: true
       env_contract_codec: gateway/iot_gateway/env_contract.py
-      aht20_conversion: gateway/iot_gateway/aht20.py
       software_verification:
         status: VERIFIED
         scope: SOFTWARE
         evidence_level: E1
-        detail: Gateway 74 项 Python unittest 与 21 项 Node 契约/roundtrip 检查全部通过；正式 Config、Runtime、MQTT、API 已按显式 route 分区状态/事件并拒绝错误 envelope、Schema 和只读环境命令。未连接真实 env_node_01、SLE 或新云映射
+        detail: Gateway 多设备 route、异构 Schema、状态/事件分区和只读环境命令隔离保持软件验证；旧温湿度转换答案已移除，未连接真实 env_node_01、SLE 或新云映射
     sources:
       - gateway/iot_gateway/config.py
       - gateway/iot_gateway/device_registry.py
@@ -124,12 +123,10 @@ interfaces:
       - gateway/iot_gateway/api.py
       - gateway/iot_gateway/sle_attribution.py
       - gateway/iot_gateway/env_contract.py
-      - gateway/iot_gateway/aht20.py
       - gateway/tests/test_gateway_routing.py
       - gateway/tests/test_device_registry.py
       - gateway/tests/test_sle_attribution.py
       - gateway/tests/test_env_contract.py
-      - gateway/tests/test_aht20.py
 
   - id: oh_agent_boundary
     owner: book/contracts
@@ -594,7 +591,7 @@ fact_conflicts:
     resolution: 补齐云表示和真机互操作证据后再次审查，再决定是否冻结 RC
   - id: env_device_physical_binding_missing
     severity: BLOCKING
-    detail: env_node_01 仍为 UNBOUND；AHT20 型号/接线、第二串口、SLE 对端、云表示、固件启动和传感器读数均无实体证据
+    detail: env_node_01 仍为 UNBOUND；具体传感器型号/接线、第二串口、SLE 对端、云表示、固件启动和传感器读数均无实体证据
     resolution: 先补齐 R3 strategy/current snapshot/desired model/full inventory 与 R4 asset/model/revision/config/structured BUILD_SUCCESS map result，重算离线 gate artifact；之后才可申请精确绑定的新授权并执行云回读、烧录、启动、SLE、传感器和全链路验证
   - id: harmony_diagnostic_relay_boundary
     severity: LOW

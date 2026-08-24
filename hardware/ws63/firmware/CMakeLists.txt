@@ -10,7 +10,6 @@ set(COMMON_HEADERS
 set(ENV_NODE_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/app/env_node.c
     ${CMAKE_CURRENT_SOURCE_DIR}/runtime/env_wire_codec.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/drivers/aht20.c
     ${CMAKE_CURRENT_SOURCE_DIR}/connectivity/sle_env_client.c
 )
 

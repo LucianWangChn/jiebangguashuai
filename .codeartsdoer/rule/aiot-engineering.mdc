@@ -21,3 +21,5 @@
 20. EngineeringResult `files_changed` 必须与任务范围内展开后的 Git 可见路径集合精确相等；使用 `git status --porcelain=v1 -uall` 与 tracked/非忽略 untracked union，不能只用默认 short status、diff 或模型计数。活动 Result 的 VERIFIED clean baseline commit 仍等于当前 HEAD 时，Validator 必须执行 worktree 集合等值门。
 21. 除非当前写入引擎有单独验证的事务回滚证据，否则 APPLY 按非事务、单写者处理。stale-read、未知 dirty 变化或中断后先冻结 expanded status、binary diff 与 Git-visible tree/hash，再重读并建立新 baseline；不得假设回滚或把后续监督器修正归因给原会话。
 22. 搜索工具启动、权限或正则模式失败不等于零匹配。Windows fallback 使用 exact read、`Get-ChildItem`、`Select-String -SimpleMatch` 或显式转义 regex，并启用 terminating error 语义；fallback 成功前保持存在性 `UNKNOWN`，不得据此分类 `CREATE_DEVICE`。
+23. CodeArts 盲测或独立开发任务必须绑定单一 fresh run、单一 active EngineeringTask 和当前 prompt 的授权边界。不得把 `.local/` raw/session/evidence、旧答案工作树、上一轮同任务实现、task-specific 完整 SDK 示例或 Git 历史中的已知答案作为实现来源；若默认 clone 路径仍含目标答案代码，必须先停止并报告 `KNOWN_SOLUTION_CONTAMINATION`。
+24. 云凭据、设备 secret 和本机参考资源路径不是普通实现资料。只有当前 prompt 明确授权 scoped R3 cloud mutation 时，才能读取当前任务所需的云端凭据或执行 IoTDA 写操作；非云端 R1/R2 任务读取凭据即为越界。任何 raw log、session export 或证据含未脱敏 secret 时不得提交、推送或写入 Engineering Memory。

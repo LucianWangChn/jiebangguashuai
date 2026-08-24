@@ -1,0 +1,25 @@
+# CodeArts blind run source and secret boundaries
+
+## Incident
+
+During a resumed WS63 blind-development supervision run, an old CodeArts session moved beyond the intended temperature/humidity R1/R2 scope and read Huawei Cloud credential files after discovering the local reference-resource directory.
+
+The session was interrupted before using those credentials for cloud mutation. The raw output is local evidence only and must remain under ignored `.local/` storage after redaction review.
+
+## Failure Pattern
+
+- A resumed CodeArts session can inherit an older prompt and the current user's newer permission context if the supervisor does not explicitly close the old run before starting the next task.
+- A repository clone that still contains previous answer implementations can invalidate a blind test even when the current working prompt forbids known solution code.
+- Cloud credentials are not implementation references. Reading them for a non-cloud R1/R2 task is a scope violation even if the files are locally accessible.
+
+## Required Guardrails
+
+- Start each CodeArts write attempt from a fresh run directory and a single active EngineeringTask.
+- For blind tasks, remove or hide prior answer implementations from the default clone path before launching CodeArts.
+- Prompt CodeArts with explicit forbidden-source boundaries: `.local/`, old answer worktrees, known solution code, and task-specific complete SDK examples.
+- Cloud credentials may only be used in a task whose current prompt explicitly authorizes scoped R3 cloud mutation.
+- If a session crosses the task boundary, interrupt it, freeze Git status/diff, sanitize local logs, record the incident, and restart from a clean baseline.
+
+## Verification Notes
+
+This incident is a supervision-process boundary. It does not prove any cloud mutation, device behavior, firmware build, or CodeArts product defect by itself.
