@@ -240,10 +240,11 @@ class CodeArtsR1R2PrepareTests(unittest.TestCase):
                 encoding="utf-8",
             )
             keep = examples / "keep.manifest.yaml"
+            draft = examples / "draft.manifest.yaml"
             active = examples / "active.task.yaml"
             stale = examples / "stale.task.yaml"
             stale_json = examples / "stale.json"
-            for path in (keep, active, stale, stale_json):
+            for path in (keep, draft, active, stale, stale_json):
                 path.write_text("x: y\n", encoding="utf-8")
 
             with mock.patch.object(prepare, "REPO_ROOT", root), mock.patch.object(
@@ -260,6 +261,7 @@ class CodeArtsR1R2PrepareTests(unittest.TestCase):
                 )
 
             self.assertTrue(keep.exists())
+            self.assertTrue(draft.exists())
             self.assertFalse(active.exists())
             self.assertFalse(stale.exists())
             self.assertFalse(stale_json.exists())

@@ -256,6 +256,8 @@ def _bind_active_task(
         protected_examples = _collect_protected_example_paths(include_active_task=False)
         for path in EXAMPLES_ROOT.iterdir():
             if path.is_file() and path.suffix.lower() in {".yaml", ".json"}:
+                if path.name.endswith(".manifest.yaml"):
+                    continue
                 if path.resolve() in protected_examples:
                     continue
                 path.unlink()
