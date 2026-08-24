@@ -115,6 +115,10 @@ A cloud-gateway one-shot run correctly used the canonical Gateway check and obta
 
 After the final4 preparer fix, CodeArts completed the canonical cloud-gateway check with Engineering Validator 52/52, Gateway tests 74/74, compileall, doctor and sync-cloud all passing. During task closeout it first wrote schema-invalid cloud plan fields, then fixed them, but still placed `.local/gateway/checks/...` log paths into Git-tracked EngineeringTask sources/evidence. The supervisor replaced those with sanitized summaries and added a validator/prompt guard so future saved task/result evidence cannot depend on local-only log paths.
 
+### Cloud Gateway Final6 2026-08-25 09:23
+
+A fresh cloud-gateway run failed before useful apply because the prepared active EngineeringTask preserved already registered `CURRENT` capability snapshots identically in `capabilities_before[]` and `capabilities_after[]`. The Engineering Validator correctly reported that an `EVOLVE_DEVICE` task must record an observable requested capability change. CodeArts then tried to patch the task by hand and wrote invalid acceptance statuses, so the run was interrupted and its worktree must not be merged. Future cloud-gateway preparation must keep `capabilities_before[]` immutable while seeding `capabilities_after[]` with a distinct, schema-valid target verification state for the current R2/R3 readback goal.
+
 ## Verification Notes
 
 This incident is a supervision-process boundary. It does not prove any cloud mutation, device behavior, firmware build, or CodeArts product defect by itself.

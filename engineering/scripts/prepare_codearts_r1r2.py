@@ -265,6 +265,37 @@ def _registered_capability_snapshot(
     }
 
 
+def _planned_capability_after_snapshot(
+    capability_id: str,
+    capability: dict[str, Any] | None,
+    target_device: str,
+    fallback_lifecycle: str,
+    profile: str,
+    allow_r3_cloud: bool,
+) -> dict[str, Any]:
+    snapshot = _registered_capability_snapshot(
+        capability_id,
+        capability,
+        target_device,
+        fallback_lifecycle,
+    )
+    if (
+        profile == "cloud-gateway"
+        and allow_r3_cloud
+        and snapshot.get("lifecycle") == "CURRENT"
+    ):
+        verification = dict(snapshot.get("verification") or {})
+        verification["status"] = "UNKNOWN"
+        verification["scope"] = "CLOUD" if capability_id.startswith("cloud.") else "GATEWAY"
+        verification["evidence_level"] = "E0"
+        verification["note"] = (
+            "Target for this run: refresh this already-registered capability with "
+            "fresh canonical R2/R3 evidence; do not rewrite capabilities_before."
+        )
+        snapshot["verification"] = verification
+    return snapshot
+
+
 def _impact_rows(profile: str, allow_r3_cloud: bool) -> list[dict[str, str]]:
     cloud_level = "CHANGE" if allow_r3_cloud else "NONE"
     if profile == "cloud-gateway":
@@ -632,11 +663,13 @@ def _bind_active_task(
             for capability_id in requested
         ],
         "capabilities_after": [
-            _registered_capability_snapshot(
+            _planned_capability_after_snapshot(
                 capability_id,
                 registered_capabilities.get(capability_id),
                 target_device,
                 "TARGET",
+                profile,
+                allow_r3_cloud,
             )
             for capability_id in requested
         ],
