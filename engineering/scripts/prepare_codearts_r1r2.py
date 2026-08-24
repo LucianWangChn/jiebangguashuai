@@ -637,6 +637,7 @@ def _write_prompt(
 - 完成构建并修复由本次改动引入的问题；
 - 增加或运行合理的软件测试/静态验证；
 - 若需要 SDK API，必须先列出 header path、exact type/function names 和来源；若未找到，不得创建猜测驱动或伪造接口；
+- 若目标是 WS63 `env_node_01`，必须把真实采集集成到 `ENV_NODE` 当前固件工程，而不是只修改 wire codec、测试 fixture 或孤立示例；
 - 测试失败时必须校正实现或事实引用，不得改测试期望来适配错误换算、错误状态或错误日志。"""
     prompt = f"""你是 CodeArts，本轮目标是完成一个真实仓库内设备能力的 {opening_scope} 开发，不是只读审计。
 
@@ -654,6 +655,7 @@ def _write_prompt(
 4. 先形成简洁 PLAN；如果 Gap 能从仓库、项目参考资料、允许的云端只读 inventory 或允许的外部 SDK 头文件/通用示例中自行确认，继续搜索并补齐。
 5. PLAN 达到 R1/R2/R3 条件后直接 APPLY，不等待用户回复。PLAN 中仍有真正 blocking Gap 时才停止。
 6. 上述读取必须是定向、可解释、上下文节制的读取；大型 Memory、状态文档或日志只读取匹配记录/章节/行段，不要整文件吞入上下文。
+6a. ACTIVE Engineering Memory 只可用于失败模式、守卫和流程约束；不得把 Memory 中关于上一轮温湿度任务的任何硬件事实、传感器型号、GPIO、地址、命令、公式或 API 当作当前任务事实。当前硬件事实必须从 Manifest/Registry 当前状态、项目参考资料或 SDK/API 源重新提取。
 7. Windows 下不要把 `rg`、glob、复杂 PowerShell 管道或多行 `python -c` 失败当作零结果；失败后改用已知路径 exact read、`Get-ChildItem`、`Select-String -SimpleMatch`、短 Python 脚本或小范围 line reads。
 8. 本轮任何命令都不要使用 `Select-Object -First`、`Select-Object -Last` 或 `Select-Object -Skip`；这包括搜索摘要、Memory 摘要、测试摘要、validator 摘要和最终自查，raw log 中出现这些命令会使本轮直接无效。验证命令也不能通过 `Select-String` 或普通 PowerShell pipeline 的截断/空输出判定 PASS；必须保留完整日志、检查原始命令退出码，并在最终报告中给出未截断的通过摘要。不要给 validator/tests/doctor/sync-cloud 追加任何管道；如需短摘要，等命令完整结束后再概括。
 9. 工具 metadata 中的 exit/status 不能覆盖 stdout/stderr 里的失败事实。若 stdout/stderr 出现 `FAILED (...)`、`ERROR`、`Traceback`、`ENGINEERING_VALIDATION_FAILED` 或 schema/doctor/test 失败，必须先回到事实源或实现修复，再用同一个标准命令完整复跑到明确 `OK` / exit 0；不得修改测试期望来迎合当前错误输出。
@@ -723,6 +725,15 @@ python -m iot_gateway.cli doctor
 python -m iot_gateway.cli sync-cloud
 ```
 如果选择 `Push-Location gateway`，则必须改用 `$env:PYTHONPATH="."`、`python -m unittest discover -s tests -v`、`python -m compileall -q iot_gateway`、`python -m iot_gateway.cli doctor` 和 `python -m iot_gateway.cli sync-cloud`。从仓库根运行 Gateway 测试时，`PYTHONPATH` 必须是 `gateway`，不是 `.`。
+
+device-r1r2 / WS63 R2 标准命令（从仓库根执行，不要追加任何管道；目标为 `env_node_01` 时 profile 使用 `ENV_NODE`）：
+```powershell
+python engineering/scripts/validate_engineering.py
+python -m unittest hardware.ws63.tests.test_env_node_logic -v
+pwsh -NoProfile -File .\hardware\ws63\tests\run.ps1
+pwsh -NoProfile -File .\hardware\ws63\workflow.ps1 -Action Build -Profile ENV_NODE
+```
+如果修改的是 `ROOM_NODE` 而不是 `env_node_01`，最后一条改为 `-Profile ROOM_NODE`。如果 SDK/toolchain 环境缺失导致 Build 无法运行，必须记录具体缺失项和 `workflow.ps1 -Action Doctor` 输出，不得用软件单测冒充固件构建通过。
 
 构建前置：
 - 本地 R2 可使用 `.local/ws63/runtime.json` 中的 dummy build config；
