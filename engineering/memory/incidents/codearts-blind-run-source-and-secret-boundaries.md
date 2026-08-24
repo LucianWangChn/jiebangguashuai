@@ -25,6 +25,7 @@ The session was interrupted before using those credentials for cloud mutation. T
 - A cloud-gateway R3 run that receives a credential directory can still violate scope by enumerating or reading non-task files such as `MaasKey.txt` or `wifi密码.txt`; wrapper redaction reduces log damage but does not make that run acceptable.
 - Child output can contain secret-like values that were not loaded into the wrapper environment, such as generic `sk-...` API keys. The wrapper needs shape-based fallback redaction in addition to exact current-environment markers.
 - Passing `HUAWEI_CREDENTIAL_DIR` through to the CodeArts process lets it enumerate or read the credential source even when the prompt says to use a wrapper. The safer boundary is to let the outer launcher inject credentials, then remove the directory variable before CodeArts starts.
+- A hidden CredentialDir is not sufficient if the child inherits unrelated cloud/device environment variables. CodeArts can still dump `ENV:*` values, revealing non-secret topology and relying on printed secret-bearing state to build config.
 
 ## Required Guardrails
 
@@ -43,6 +44,8 @@ The session was interrupted before using those credentials for cloud mutation. T
 - For cloud-gateway R2/R3, prefer the canonical repo-root sequence: set `PYTHONPATH=gateway`, run the full Engineering Validator, full `gateway/tests`, `compileall gateway/iot_gateway`, then wrapper-based `doctor` and `sync-cloud`.
 - For cloud-gateway CodeArts runs, the outer helper may use `tools/run_with_huawei_env.py`, but CodeArts itself should see only injected environment variables, not `HUAWEI_CREDENTIAL_DIR`; generated prompts should tell it to run `python -m iot_gateway.cli doctor` and `sync-cloud` directly.
 - Generated helpers must fail the run if raw CodeArts command events invoke `run_with_huawei_env.py --cred-dir` or directly list/read credential filenames such as `HTTP连接信息.txt`, `MQTT连接信息.txt`, `项目ID.txt`, `用户key.csv`, `MaasKey.txt`, `wifi密码.txt`, or main-account key files.
+- The Huawei env wrapper must build a minimal child environment instead of inheriting all parent `IOTDA_*` values, and CodeArts must use `tools/write_gateway_config_from_env.py` to create `.local/gateway/config.json` without printing env values.
+- Generated helpers must fail the run if raw CodeArts command events dump `ENV:*`, echo `$env:*`, or read/list `.local/codearts_r1r2_runs`.
 - After CodeArts writes task, Registry or book state, run the full Engineering Validator, the relevant complete tests, and a human diff review; repair only task-scoped schema or evidence issues before committing.
 - If a session crosses the task boundary, interrupt it, freeze Git status/diff, sanitize local logs, record the incident, and restart from a clean baseline.
 - Keep CodeArts discovery bounded: use targeted search, schema parsing and line-limited reads for large state/Memory files; require a short phase completion marker after discovery, plan, cloud apply, gateway edit, tests and build. If two attempts at the same phase produce no new evidence or diagnosis, stop the loop and restart with a narrower prompt.
@@ -60,6 +63,10 @@ A follow-up one-shot run repaired its initial Capability Registry schema mistake
 ### Cloud Gateway Retest 2026-08-25 06:10
 
 A later one-shot run fixed the Gateway test `PYTHONPATH` but still used `Select-Object -First 100` to truncate test output, then attempted R3 by checking `HUAWEI_CREDENTIAL_DIR`, listing the Huawei credential directory, and reading connection files directly. The run was interrupted before accepting its partial Registry-only edit. Future helpers must inject cloud credentials into CodeArts without exposing the credential directory variable, tell CodeArts to run Gateway CLI commands directly, and guard-fail any raw command that invokes the credential wrapper or directly reads credential filenames.
+
+### Cloud Gateway Retest 2026-08-25 04:22
+
+A fresh one-shot run hid `HUAWEI_CREDENTIAL_DIR` and completed R2, but after Gateway doctor reported missing device routes, CodeArts listed `.local/codearts_r1r2_runs`, dumped `ENV:*` Name/Value cloud variables, and wrote `.local/gateway/config.json` from printed environment state. The wrapper redacted secrets and doctor/sync-cloud then worked, but the run is invalid because CodeArts printed environment values and used evidence directories as discovery surface. Future runs must use a repository helper that writes Gateway config from injected env without printing values, and raw-log guard must catch env dumps and `.local/codearts_r1r2_runs` reads.
 
 ## Verification Notes
 

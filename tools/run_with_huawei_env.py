@@ -19,10 +19,49 @@ GENERIC_SECRET_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     ),
 )
 
+PASSTHROUGH_ENV_NAMES = (
+    "ALLUSERSPROFILE",
+    "APPDATA",
+    "CODEARTS_CLI_AK",
+    "CODEARTS_CLI_PATH",
+    "CODEARTS_CLI_SK",
+    "CODEARTS_HOME",
+    "CODEARTS_MODEL",
+    "COMSPEC",
+    "HOME",
+    "HOMEDRIVE",
+    "HOMEPATH",
+    "LOCALAPPDATA",
+    "NUMBER_OF_PROCESSORS",
+    "OS",
+    "PATH",
+    "PATHEXT",
+    "PROCESSOR_ARCHITECTURE",
+    "PROGRAMDATA",
+    "PROGRAMFILES",
+    "PROGRAMFILES(X86)",
+    "PSMODULEPATH",
+    "PUBLIC",
+    "PYTHONHOME",
+    "PYTHONIOENCODING",
+    "PYTHONPATH",
+    "SYSTEMDRIVE",
+    "SYSTEMROOT",
+    "TEMP",
+    "TMP",
+    "USERDOMAIN",
+    "USERNAME",
+    "USERPROFILE",
+    "WINDIR",
+)
+
 
 def load_environment(root: Path) -> dict[str, str]:
-    env = dict(os.environ)
-    env.pop("HUAWEI_CREDENTIAL_DIR", None)
+    env = {
+        name: os.environ[name]
+        for name in PASSTHROUGH_ENV_NAMES
+        if os.environ.get(name)
+    }
     env["HUAWEI_CREDENTIALS_INJECTED"] = "1"
     http = _read_kv(root / "HTTP连接信息.txt")
     mqtt = _read_kv(root / "MQTT连接信息.txt")

@@ -71,10 +71,18 @@ class HuaweiEnvRedactionTests(unittest.TestCase):
                 encoding="utf-8",
             )
 
-            with mock.patch.dict("os.environ", {"HUAWEI_CREDENTIAL_DIR": str(root)}):
+            with mock.patch.dict(
+                "os.environ",
+                {
+                    "HUAWEI_CREDENTIAL_DIR": str(root),
+                    "IOTDA_SMART_LIGHT_DEVICE_SECRET": "unrelated-secret",
+                },
+                clear=False,
+            ):
                 env = load_environment(root)
 
         self.assertNotIn("HUAWEI_CREDENTIAL_DIR", env)
+        self.assertNotIn("IOTDA_SMART_LIGHT_DEVICE_SECRET", env)
         self.assertEqual(env["HUAWEI_CREDENTIALS_INJECTED"], "1")
 
     def test_secret_markers_cover_huawei_and_codearts_values(self) -> None:
