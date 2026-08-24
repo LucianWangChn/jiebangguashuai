@@ -1387,7 +1387,7 @@ memories:
   - memory_id: codearts.blind-run-source-and-secret-boundaries
     title: CodeArts 盲测必须同时隔离旧答案来源和云凭据边界
     status: ACTIVE
-    status_reason: 已观察到旧温湿度 R1/R2 会话在后续云端授权语境中读取云凭据文件，cloud-gateway run 可因整文件吞入大型状态/Memory 后长时间无产物，Windows 验证管道可能掩盖失败，且 PowerShell pipeline stdout 会污染函数返回值并阻断模型 fallback；仓库已增加附件式 prompt 准备器、forbidden-source 边界、bounded discovery/phase marker、脱敏凭据映射、完整验证日志约束和显式子进程退出码捕获，后续盲测必须按该边界重开
+    status_reason: 已观察到旧温湿度 R1/R2 会话在后续云端授权语境中读取云凭据文件，cloud-gateway run 可因整文件吞入大型状态/Memory 后长时间无产物，Windows 验证管道可能掩盖失败，PowerShell pipeline stdout 会污染函数返回值并阻断模型 fallback，且 CodeArts 可能用截断日志和未收口 task/book 的 Registry-only 修改冒充完成；仓库已增加附件式 prompt 准备器、forbidden-source 边界、bounded discovery/phase marker、脱敏凭据映射、完整验证日志约束、显式子进程退出码捕获和完成收口要求，后续盲测必须按该边界重开
     category: SAFETY
     scope:
       layers: [TEST, DOCUMENTATION]
@@ -1414,6 +1414,7 @@ memories:
         - "`用户key.csv` 可在短生命周期 wrapper 内映射为 CodeArts CLI AK/SK，但不得覆盖调用者显式提供的 `CODEARTS_CLI_AK/SK`，也不得打印或提交真实值"
         - "验证命令不得通过截断或过滤 PowerShell pipeline 的空输出判定 PASS；必须保存完整日志、检查原始命令退出码，并由监督器复跑关键验证"
         - "CodeArts 默认模型返回 `InferHub.ModelArts.81112.403` 时，launcher helper 应保留默认失败日志、查询 models 并优先重试 `huaweicloud-maas/openpangu-2.0-pro`；PowerShell helper 必须用脚本变量显式保存子进程退出码，不能把 pipeline stdout 当函数返回值"
+        - "cloud-gateway 完成条件必须包括 active EngineeringTask acceptance matrix/status、`book/project.json.next_engineering_gate` 和 Capability Registry 一致收口；`.local/` 只能作为忽略的本机证据或临时配置，不能列入 Git diff 产物"
         - 会话越界后先中断、冻结 Git status/diff、脱敏本地日志、记录 incident，再从干净 baseline 重开
       stop_conditions:
         - 无法证明旧答案实现已离开默认 clone 路径时，不得声明盲测有效
@@ -1443,37 +1444,37 @@ memories:
         level: E1
         source: engineering/scripts/prepare_codearts_r1r2.py
         locator: def _write_prompt
-        assertion: 准备器生成附件式 CodeArts prompt，并写入 Skill 顺序、forbidden-source、R3 凭据、禁止 echo secret、失败重开、fresh clone probe 禁止源、cloud-gateway 约束、Windows 搜索 fallback、禁止截断/过滤验证作为 PASS、模型 403 fallback、数组参数规范化、ASCII-only PowerShell helper、显式子进程退出码捕获、路径安全的可选 CredentialDir env wrapper 和 codearts.cmd 解析
+        assertion: 准备器生成附件式 CodeArts prompt，并写入 Skill 顺序、forbidden-source、R3 凭据、禁止 echo secret、失败重开、fresh clone probe 禁止源、cloud-gateway 约束、Windows 搜索 fallback、禁止截断/过滤验证作为 PASS、模型 403 fallback、active task/book/Registry 收口、`.local` 非 Git 产物、数组参数规范化、ASCII-only PowerShell helper、显式子进程退出码捕获、路径安全的可选 CredentialDir env wrapper 和 codearts.cmd 解析
         result: PASS
         verified_at: "2026-08-25T01:50:00+08:00"
         repository_revision:
           kind: WORKTREE
           commit: 0e128d594f202f2522b26cdd3a32e9fdb1bc4cf6
-          content_sha256: daaab2ebfa17497887df3e1eab74bec0f9958b4f652eb5d474d3363e720d87c7
+          content_sha256: 61f9b5bccbb762d4516294b2cb371494195b2d12d477c4a5bee4e2826f58861e
         artifact: null
       - kind: SOURCE_REVIEW
         level: E1
         source: engineering/scripts/prepare_codearts_r1r2.py
         locator: DEFAULT_FORBIDDEN_SOURCES =
-        assertion: 准备器默认禁止旧 blind worktree、邻近 clean run、fresh clone probe 和 .local 作为实现来源，并在 replace-examples 时保留 Registry 仍引用的 example 文件；默认模型 403 fallback 使用显式退出码，避免 PowerShell pipeline 输出阻断重试
+        assertion: 准备器默认禁止旧 blind worktree、邻近 clean run、fresh clone probe 和 .local raw/session/evidence 作为实现来源，并在 replace-examples 时保留 Registry 仍引用的 example 文件；默认模型 403 fallback 使用显式退出码，避免 PowerShell pipeline 输出阻断重试
         result: PASS
         verified_at: "2026-08-25T03:05:00+08:00"
         repository_revision:
           kind: WORKTREE
           commit: f2dc951eafeb63d2a02d9f6ad1547b9f6f0c29eb
-          content_sha256: daaab2ebfa17497887df3e1eab74bec0f9958b4f652eb5d474d3363e720d87c7
+          content_sha256: 61f9b5bccbb762d4516294b2cb371494195b2d12d477c4a5bee4e2826f58861e
         artifact: null
       - kind: TEST
         level: E1
         source: engineering/tests/test_prepare_codearts_r1r2.py
         locator: test_cloud_gateway_prompt_contains_bounded_phase_guardrails
-        assertion: 回归测试验证 cloud-gateway prompt 包含 bounded 阶段守卫、secret 禁打、fresh clone probe 禁止源、禁止截断/过滤验证作为 PASS，并验证生成 helper 为 ASCII、可解析、包含模型 403 fallback 且不会用 PowerShell pipeline stdout 作为退出码
+        assertion: 回归测试验证 cloud-gateway prompt 包含 bounded 阶段守卫、secret 禁打、fresh clone probe 禁止源、禁止截断/过滤验证作为 PASS、active task/book/Registry 收口、`.local` 非 Git 产物，并验证生成 helper 为 ASCII、可解析、包含模型 403 fallback 且不会用 PowerShell pipeline stdout 作为退出码
         result: PASS
         verified_at: "2026-08-25T03:05:00+08:00"
         repository_revision:
           kind: WORKTREE
           commit: f2dc951eafeb63d2a02d9f6ad1547b9f6f0c29eb
-          content_sha256: 7ba6cda0ae930fbfbf1db3e70ad0276a3c519b291eb81f6a1eba991fbc7f8d9e
+          content_sha256: 9e976272640c24e75228a83c4fc2c100f85f2eb6cf2553c76a7c9059c871a524
         artifact: null
       - kind: SOURCE_REVIEW
         level: E1
@@ -1507,4 +1508,4 @@ memories:
     supersedes: []
     superseded_by: null
     created_at: "2026-08-24T23:28:00+08:00"
-    updated_at: "2026-08-25T04:10:00+08:00"
+    updated_at: "2026-08-25T04:35:00+08:00"

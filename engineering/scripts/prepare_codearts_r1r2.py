@@ -289,6 +289,7 @@ def _bind_active_task(
             [
                 "Cloud-gateway profile: finalize gateway/iot_gateway production functions, not only Node simulation reference.",
                 "Registering a cloud device is incomplete until Gateway config/schema/mapping/readback/tests agree with the cloud identity.",
+                "Completion is incomplete until the active EngineeringTask acceptance matrix, status and book/project.json gate are updated with fresh evidence.",
                 "If a cloud mutation or Gateway rewrite fails without a new diagnosis, clean up or document the residual cloud state before starting a new CodeArts round.",
             ]
         )
@@ -568,7 +569,7 @@ def _write_prompt(
 5. PLAN 达到 R1/R2/R3 条件后直接 APPLY，不等待用户回复。PLAN 中仍有真正 blocking Gap 时才停止。
 6. 上述读取必须是定向、可解释、上下文节制的读取；大型 Memory、状态文档或日志只读取匹配记录/章节/行段，不要整文件吞入上下文。
 7. Windows 下不要把 `rg`、glob、复杂 PowerShell 管道或多行 `python -c` 失败当作零结果；失败后改用已知路径 exact read、`Get-ChildItem`、`Select-String -SimpleMatch`、短 Python 脚本或小范围 line reads。
-8. 验证命令不能通过 `Select-Object -First`、`Select-String` 或普通 PowerShell pipeline 的空输出判定 PASS；必须保留完整日志、检查原始命令退出码，并在最终报告中给出未截断的通过摘要。
+8. 验证命令不能通过 `Select-Object -First`、`Select-Object -Last`、`Select-Object -Skip`、`Select-String` 或普通 PowerShell pipeline 的截断/空输出判定 PASS；必须保留完整日志、检查原始命令退出码，并在最终报告中给出未截断的通过摘要。
 
 本轮已授权：
 - R1 仓库代码修改；
@@ -610,14 +611,17 @@ cloud-gateway profile 额外要求：
 - 如果当前仓库已有生产函数和测试均满足目标，必须明确说出“不需要仓库改动”的依据，并仍完成云端 readback 与证据记录；
 - 注册或更新云设备后必须 readback，并把 cloud device identity 与仓库 logical_device_id、Gateway config/schema、state store、command/readback 函数对齐；
 - Gateway 函数必须有单元测试覆盖：配置解析、设备映射、状态分区、命令目标选择、shadow/readback、Agent API admission；
+- Registry 修改必须符合 `engineering/registry/capabilities.yaml` schema；`provider` 使用实现提供方（如 `gateway`），设备身份放入 `source_manifest`/输入字段/说明，不要把 logical device 写成 Gateway 能力 provider；
+- 完成时必须更新当前 active EngineeringTask acceptance matrix/status，并更新 `book/project.json.next_engineering_gate`；只改 Capability Registry 不算完成；
 - 如果 R3 或 Gateway 改写失败且两次没有新判断，停止重复尝试，清理已创建的临时云资源或记录残留状态，然后开启新一轮。
 
 构建前置：
 - 本地 R2 可使用 `.local/ws63/runtime.json` 中的 dummy build config；
 - dummy config 只用于编译，不代表真实 Wi-Fi、IoTDA 或设备凭据；
 - 真实 key 只能由当前进程环境注入，不得写入仓库、prompt、日志或 Engineering Memory。
-- cloud-gateway R3 如需华为云凭据，优先使用启动 helper 通过 `HUAWEI_CREDENTIAL_DIR` 注入到同一短生命周期子进程的环境变量；不要把凭据目录、值或本机 `.local/` 文件作为仓库事实或实现来源。
+- cloud-gateway R3 如需华为云凭据，优先使用启动 helper 通过 `HUAWEI_CREDENTIAL_DIR` 注入到同一短生命周期子进程的环境变量；报告中的云端验证命令必须显式使用 `python ./tools/run_with_huawei_env.py --cred-dir $env:HUAWEI_CREDENTIAL_DIR -- ...` 或等价仓库 wrapper；不要把凭据目录、值或本机 `.local/` 文件作为仓库事实、实现来源或 Git diff 产物。
 - 不得用 `echo $env:...`、打印环境变量、打印配置原文等方式检查 secret 值；只能输出 `present/missing`、`[SET]` 或脱敏摘要。
+- `.local/` 只能保存忽略的本机运行证据或临时配置；最终 Git diff 摘要不得把 `.local` 文件列为仓库修改，且 clone 可复用能力必须来自提交的 Rule/Skill/Registry/代码/文档。
 
 完成后输出：
 1. cold PLAN 的事实和 Gap；
@@ -627,6 +631,7 @@ cloud-gateway profile 额外要求：
 5. build/test 命令、退出码和 evidence 路径；
 6. Git diff 摘要；
 7. 仍需 R4 验证的实体事项。
+8. active task、book gate、Registry 三者是否已一致收口。
 """
     prompt_path.write_text(prompt, encoding="utf-8")
 
