@@ -67,12 +67,18 @@ class CodeArtsR1R2PrepareTests(unittest.TestCase):
             self.assertIn("Get-Command codearts.cmd", text)
             self.assertIn("$CodeArtsExecutable", text)
             self.assertIn("function Invoke-CodeArtsRun", text)
+            self.assertIn("$script:CodeArtsChildExit = 1", text)
+            self.assertIn("$CodeArtsExit = $script:CodeArtsChildExit", text)
+            self.assertIn("$ModelsExit = $script:CodeArtsChildExit", text)
+            self.assertIn("Invoke-CodeArtsRun -Model $FallbackModel", text)
             self.assertIn("InferHub.ModelArts.81112.403", text)
             self.assertIn("CODEARTS_MODEL_FALLBACK", text)
             self.assertIn("huaweicloud-maas/openpangu-2.0-pro", text)
             self.assertIn("HUAWEI_CREDENTIAL_DIR", text)
             self.assertIn("./tools/run_with_huawei_env.py", text)
             self.assertIn("& $CodeArtsExecutable @ChildArgs", text)
+            self.assertNotIn("$CodeArtsExit = Invoke-CodeArtsRun", text)
+            self.assertNotIn("$ModelsExit = Invoke-CodeArtsChild", text)
             self.assertNotIn("请读取附件", text)
 
             parsed = subprocess.run(

@@ -643,6 +643,7 @@ if ($null -eq $CodeArtsCommand) {{
     $CodeArtsCommand = Get-Command codearts -ErrorAction Stop
 }}
 $CodeArtsExecutable = $CodeArtsCommand.Source
+$script:CodeArtsChildExit = 1
 
 function Invoke-CodeArtsChild {{
     param(
@@ -654,7 +655,7 @@ function Invoke-CodeArtsChild {{
     }} else {{
         & $CodeArtsExecutable @ChildArgs *>&1 | Tee-Object -FilePath $OutputPath
     }}
-    return $LASTEXITCODE
+    $script:CodeArtsChildExit = $LASTEXITCODE
 }}
 
 function Invoke-CodeArtsRun {{
@@ -667,11 +668,12 @@ function Invoke-CodeArtsRun {{
         $ModelArgs = @("--model", $Model)
     }}
     $CodeArtsArgs = @("run", "--format", "json", "--auto") + $ModelArgs + @($Instruction, "--file", $PromptPath)
-    return Invoke-CodeArtsChild -ChildArgs $CodeArtsArgs -OutputPath $OutputPath
+    Invoke-CodeArtsChild -ChildArgs $CodeArtsArgs -OutputPath $OutputPath
 }}
 
 $RequestedModel = $env:CODEARTS_MODEL
-$CodeArtsExit = Invoke-CodeArtsRun -Model $RequestedModel -OutputPath $RawLog
+Invoke-CodeArtsRun -Model $RequestedModel -OutputPath $RawLog
+$CodeArtsExit = $script:CodeArtsChildExit
 $RawText = ""
 if (Test-Path -LiteralPath $RawLog) {{
     $RawText = Get-Content -LiteralPath $RawLog -Raw -Encoding UTF8
@@ -679,7 +681,8 @@ if (Test-Path -LiteralPath $RawLog) {{
 if ([string]::IsNullOrWhiteSpace($RequestedModel) -and $RawText.Contains("InferHub.ModelArts.81112.403")) {{
     Copy-Item -LiteralPath $RawLog -Destination (Join-Path $RunDir "codearts.default-model-error.log") -Force
     $ModelsLog = Join-Path $RunDir "codearts.models.log"
-    $ModelsExit = Invoke-CodeArtsChild -ChildArgs @("models") -OutputPath $ModelsLog
+    Invoke-CodeArtsChild -ChildArgs @("models") -OutputPath $ModelsLog
+    $ModelsExit = $script:CodeArtsChildExit
     if ($ModelsExit -eq 0 -and (Test-Path -LiteralPath $ModelsLog)) {{
         $ModelsText = Get-Content -LiteralPath $ModelsLog -Raw -Encoding UTF8
         $FallbackModel = ""
@@ -692,7 +695,8 @@ if ([string]::IsNullOrWhiteSpace($RequestedModel) -and $RawText.Contains("InferH
         }}
         if (-not [string]::IsNullOrWhiteSpace($FallbackModel)) {{
             Write-Host "CODEARTS_MODEL_FALLBACK model=$FallbackModel"
-            $CodeArtsExit = Invoke-CodeArtsRun -Model $FallbackModel -OutputPath $RawLog
+            Invoke-CodeArtsRun -Model $FallbackModel -OutputPath $RawLog
+            $CodeArtsExit = $script:CodeArtsChildExit
         }}
     }}
 }}
