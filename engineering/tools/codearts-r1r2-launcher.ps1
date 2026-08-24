@@ -48,7 +48,7 @@ foreach ($path in $ForbidPath) {
     }
 }
 if ($BindActiveTask) { $prepareArgs += "--bind-active-task" }
-$autoReplaceExamples = $BindActiveTask -and $Profile -eq "cloud-gateway" -and -not $KeepExamples
+$autoReplaceExamples = $BindActiveTask -and -not $KeepExamples
 if ($ReplaceExamples -or $autoReplaceExamples) { $prepareArgs += "--replace-examples" }
 
 Push-Location $repoRoot

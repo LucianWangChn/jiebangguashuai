@@ -112,7 +112,7 @@ def _example_fixture_binding_errors(
     task_ids_by_path: dict[str, str],
     label: str,
 ) -> list[str]:
-    """Bind every saved example fixture to one explicit current EngineeringTask."""
+    """Bind current root-level example fixtures to one active EngineeringTask."""
     errors: list[str] = []
     supported_paths = {
         path
@@ -135,10 +135,10 @@ def _example_fixture_binding_errors(
 
     active_task = project_document.get("active_task")
     if active_task is None:
-        if fixture_paths:
+        if task_ids_by_path:
             errors.append(
-                f"{label}: active_task is null, so engineering/examples must be empty: "
-                f"{sorted(fixture_paths)}"
+                f"{label}: active_task is null, so root engineering/examples active tasks "
+                f"must be empty: {sorted(task_ids_by_path)}"
             )
         return errors
 
@@ -170,6 +170,10 @@ def _example_fixture_binding_errors(
             f"{task_path} task_id {task_ids_by_path[task_path]!r}"
         )
     return errors
+
+
+def _is_active_task_fixture_path(path: Path) -> bool:
+    return path.parent == ENGINEERING_ROOT / "examples" and path.name.endswith(".task.yaml")
 
 
 def _canonical_artifact_id(document: dict[str, Any], id_field: str) -> str:
@@ -1297,11 +1301,12 @@ def _example_fixture_binding_self_test() -> list[str]:
             "engineering/examples/synthetic_current_device.manifest.yaml",
             "engineering/examples/synthetic_current_device.cloud-change-plan.json",
             "engineering/examples/synthetic_current_device.device-deployment-preflight.json",
+            "engineering/examples/archive/synthetic_old_device.task.yaml",
         ],
         {active_path: "synthetic-current-task"},
         "active-control",
     ):
-        errors.append("Inactive-task fixture self-test: active task fixture was rejected")
+        errors.append("Inactive-task fixture self-test: active task fixture with archived history was rejected")
     if not _example_fixture_binding_errors(
         {"active_task": {"task_id": "different-task", "task_path": active_path}},
         [active_path],
@@ -1810,9 +1815,10 @@ def _custom_checks() -> tuple[list[str], list[str]]:
         str(path.relative_to(REPO_ROOT)).replace("\\", "/"): _load(path)
         for path in task_fixture_paths
     }
-    task_ids_by_path = {
+    active_task_ids_by_path = {
         path: str(document.get("task_id", ""))
         for path, document in task_documents_by_path.items()
+        if _is_active_task_fixture_path(REPO_ROOT / path)
     }
     project_path = REPO_ROOT / "book" / "project.json"
     active_task_document: dict[str, Any] | None = None
@@ -1821,13 +1827,13 @@ def _custom_checks() -> tuple[list[str], list[str]]:
         project_document = _load(project_path)
         errors.extend(
             _example_fixture_binding_errors(
-                project_document, all_example_relative, task_ids_by_path, "book/project.json"
+                project_document, all_example_relative, active_task_ids_by_path, "book/project.json"
             )
         )
         active_task = project_document.get("active_task")
         if isinstance(active_task, dict):
             active_task_path = active_task.get("task_path")
-            if isinstance(active_task_path, str):
+            if isinstance(active_task_path, str) and active_task_path in active_task_ids_by_path:
                 candidate = task_documents_by_path.get(active_task_path)
                 if isinstance(candidate, dict):
                     active_task_document = candidate

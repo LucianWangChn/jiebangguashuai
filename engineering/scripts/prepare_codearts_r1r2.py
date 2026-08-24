@@ -297,6 +297,201 @@ def _impact_rows(profile: str, allow_r3_cloud: bool) -> list[dict[str, str]]:
     return rows
 
 
+def _draft_manifest_rel(target_device: str) -> str | None:
+    path = EXAMPLES_ROOT / f"{target_device}.manifest.yaml"
+    return path.relative_to(REPO_ROOT).as_posix() if path.is_file() else None
+
+
+def _topology_decision(target_device: str, is_evolve: bool, manifest_rel: str | None) -> dict[str, Any]:
+    if is_evolve:
+        return {
+            "status": "UNKNOWN",
+            "selected": None,
+            "candidates": ["DIRECT_IOTDA", "SLE_BRIDGE", "LOCAL_ONLY"],
+            "nodes": [
+                {
+                    "logical_device_id": target_device,
+                    "role": "DIRECT_NODE",
+                    "change_kind": "EVOLVE_DEVICE",
+                    "manifest_path": manifest_rel,
+                }
+            ],
+            "links": [],
+            "source": "prepared task; CodeArts must resolve from current facts",
+            "note": "R1/R2 prompt forbids unapproved cloud or physical side effects.",
+        }
+
+    draft_rel = _draft_manifest_rel(target_device)
+    room_manifest = REPO_ROOT / "engineering" / "registry" / "devices" / "room_node_01.yaml"
+    room_rel = (
+        room_manifest.relative_to(REPO_ROOT).as_posix()
+        if room_manifest.is_file()
+        else None
+    )
+    if target_device == "env_node_01" and draft_rel:
+        return {
+            "status": "RESOLVED",
+            "selected": "SLE_BRIDGE",
+            "candidates": ["SLE_BRIDGE", "DIRECT_IOTDA", "LOCAL_ONLY"],
+            "nodes": [
+                {
+                    "logical_device_id": target_device,
+                    "role": "SLE_T_NODE",
+                    "change_kind": "CREATE_DEVICE",
+                    "manifest_path": draft_rel,
+                },
+                {
+                    "logical_device_id": "room_node_01",
+                    "role": "SLE_G_BRIDGE",
+                    "change_kind": "UNCHANGED",
+                    "manifest_path": room_rel,
+                },
+            ],
+            "links": [
+                {
+                    "from": target_device,
+                    "to": "room_node_01",
+                    "transport": "SLE",
+                    "status": "PARTIAL",
+                    "source": "hardware/ws63/firmware/connectivity/sle_env_client.c",
+                }
+            ],
+            "source": "engineering/examples/env_node_01.manifest.yaml + SLE client skeleton",
+            "note": "Draft topology contains no sensor hardware answer; CodeArts must discover sensor facts independently.",
+        }
+
+    return {
+        "status": "UNKNOWN",
+        "selected": None,
+        "candidates": ["DIRECT_IOTDA", "SLE_BRIDGE", "LOCAL_ONLY"],
+        "nodes": [
+            {
+                "logical_device_id": target_device,
+                "role": "UNKNOWN",
+                "change_kind": "CREATE_DEVICE",
+                "manifest_path": draft_rel,
+            }
+        ],
+        "links": [],
+        "source": "prepared task; CodeArts must resolve from current facts",
+        "note": "R1/R2 prompt forbids unapproved cloud or physical side effects.",
+    }
+
+
+def _acceptance_row(
+    row_id: str,
+    dimension: str,
+    target_device: str,
+    unaffected_devices: list[str],
+    stimulus: str,
+    expected: str,
+    level: str,
+) -> dict[str, Any]:
+    return {
+        "id": row_id,
+        "dimension": dimension,
+        "subject_devices": [target_device],
+        "unaffected_devices": unaffected_devices,
+        "stimulus": stimulus,
+        "expected": expected,
+        "level": level,
+        "status": "PENDING",
+        "evidence": [],
+    }
+
+
+def _acceptance_rows(target_device: str, is_evolve: bool, topology: dict[str, Any], allow_r3_cloud: bool) -> list[dict[str, Any]]:
+    unaffected = ["room_node_01"] if target_device != "room_node_01" else []
+    rows = [
+        _acceptance_row(
+            "r1-integrated-change",
+            "STATE_ISOLATION",
+            target_device,
+            unaffected,
+            "CodeArts R1 repository change for the requested capability.",
+            "Change is integrated into the current project and not an isolated example.",
+            "STATIC",
+        ),
+        _acceptance_row(
+            "r2-build-test",
+            "FAILURE_ISOLATION",
+            target_device,
+            unaffected,
+            "Run local software tests and build.",
+            "R2 commands pass without R3/R4 side effects.",
+            "BUILD",
+        ),
+    ]
+    if not is_evolve:
+        rows.extend(
+            [
+                _acceptance_row(
+                    "event-isolation",
+                    "EVENT_ISOLATION",
+                    target_device,
+                    unaffected,
+                    "Emit or encode the new device event/state path in software only.",
+                    "Existing device event streams remain attributable to their logical devices.",
+                    "SOFTWARE_TEST",
+                ),
+                _acceptance_row(
+                    "command-isolation",
+                    "COMMAND_ISOLATION",
+                    target_device,
+                    unaffected,
+                    "Verify unsupported or unrelated commands are not routed to the new device.",
+                    "Existing command paths remain unchanged and the new device exposes only planned commands.",
+                    "STATIC",
+                ),
+                _acceptance_row(
+                    "cloud-mapping-isolation",
+                    "CLOUD_MAPPING_ISOLATION",
+                    target_device,
+                    unaffected,
+                    "Inspect cloud/Gateway mapping impact without unapproved cloud mutation.",
+                    "No cloud mapping is claimed current unless R3 readback is authorized and completed.",
+                    "STATIC" if not allow_r3_cloud else "CLOUD_READBACK",
+                ),
+            ]
+        )
+    if topology.get("selected") == "SLE_BRIDGE":
+        rows.extend(
+            [
+                _acceptance_row(
+                    "bridge-attribution",
+                    "BRIDGE_ATTRIBUTION",
+                    target_device,
+                    unaffected,
+                    "Route or encode bridged data through the SLE G node boundary.",
+                    "Data remains attributable to the T node and does not overwrite the bridge node state.",
+                    "SOFTWARE_TEST",
+                ),
+                _acceptance_row(
+                    "sle-link-failure-isolation",
+                    "SLE_LINK_FAILURE_ISOLATION",
+                    target_device,
+                    unaffected,
+                    "Analyze or test SLE link failure behavior without physical stimulus.",
+                    "A T-node sampling/link failure is reported as that node status and does not mark the bridge node failed.",
+                    "SOFTWARE_TEST",
+                ),
+            ]
+        )
+    if allow_r3_cloud:
+        rows.append(
+            _acceptance_row(
+                "r3-cloud-registration-readback",
+                "CLOUD_MAPPING_ISOLATION",
+                target_device,
+                [],
+                "Register or update the planned Huawei Cloud / IoTDA device and Gateway mapping.",
+                "Cloud readback and Gateway tests agree with the target logical device without affecting unrelated devices.",
+                "CLOUD_READBACK",
+            )
+        )
+    return rows
+
+
 def _bind_active_task(
     goal: str,
     task_id: str,
@@ -322,6 +517,8 @@ def _bind_active_task(
     task_path = EXAMPLES_ROOT / f"{_slug(task_id)}.task.yaml"
     task_rel = task_path.relative_to(REPO_ROOT).as_posix()
     manifest_rel = manifest_path.relative_to(REPO_ROOT).as_posix() if is_evolve else None
+    draft_rel = None if is_evolve else _draft_manifest_rel(target_device)
+    topology = _topology_decision(target_device, is_evolve, manifest_rel)
     now = datetime.now(timezone.utc).isoformat()
     requested = requested_capabilities or ["capability.to.be.discovered"]
     registered_capabilities = _load_capability_registry()
@@ -418,8 +615,8 @@ def _bind_active_task(
             "status": "RESOLVED",
             "registry_manifest_state": "PRESENT" if is_evolve else "ABSENT",
             "registry_manifest_path": manifest_rel,
-            "draft_manifest_path": None,
-            "evidence": [manifest_rel] if manifest_rel else ["engineering/registry/devices"],
+            "draft_manifest_path": None if is_evolve else draft_rel,
+            "evidence": [manifest_rel] if manifest_rel else ([draft_rel] if draft_rel else ["engineering/registry/devices"]),
             "rationale": "由准备器根据当前 Registry 中是否存在目标 Manifest 生成；CodeArts 必须复核，分类本身不得阻塞事实检索。",
         },
         "goal": goal,
@@ -486,22 +683,7 @@ def _bind_active_task(
                 "evidence": [],
             }
         ],
-        "topology_decision": {
-            "status": "UNKNOWN",
-            "selected": None,
-            "candidates": ["DIRECT_IOTDA", "SLE_BRIDGE", "LOCAL_ONLY"],
-            "nodes": [
-                {
-                    "logical_device_id": target_device,
-                    "role": "DIRECT_NODE" if is_evolve else "UNKNOWN",
-                    "change_kind": "EVOLVE_DEVICE" if is_evolve else "CREATE_DEVICE",
-                    "manifest_path": manifest_rel,
-                }
-            ],
-            "links": [],
-            "source": "prepared task; CodeArts must resolve from current facts",
-            "note": "R1/R2 prompt forbids unapproved cloud or physical side effects.",
-        },
+        "topology_decision": topology,
         "cloud_model_plan": cloud_model_plan,
         "impact": _impact_rows(profile, allow_r3_cloud),
         "plan": [
@@ -539,47 +721,7 @@ def _bind_active_task(
                 else []
             ),
         ],
-        "acceptance_matrix": [
-            {
-                "id": "r1-integrated-change",
-                "dimension": "STATE_ISOLATION",
-                "subject_devices": [target_device],
-                "unaffected_devices": [],
-                "stimulus": "CodeArts R1 repository change for the requested capability.",
-                "expected": "Change is integrated into the current project and not an isolated example.",
-                "level": "STATIC",
-                "status": "PENDING",
-                "evidence": [],
-            },
-            {
-                "id": "r2-build-test",
-                "dimension": "FAILURE_ISOLATION",
-                "subject_devices": [target_device],
-                "unaffected_devices": [],
-                "stimulus": "Run local software tests and build.",
-                "expected": "R2 commands pass without R3/R4 side effects.",
-                "level": "BUILD",
-                "status": "PENDING",
-                "evidence": [],
-            },
-            *(
-                [
-                    {
-                        "id": "r3-cloud-registration-readback",
-                        "dimension": "CLOUD_MAPPING_ISOLATION",
-                        "subject_devices": [target_device],
-                        "unaffected_devices": [],
-                        "stimulus": "Register or update the planned Huawei Cloud / IoTDA device and Gateway mapping.",
-                        "expected": "Cloud readback and Gateway tests agree with the target logical device without affecting unrelated devices.",
-                        "level": "CLOUD_READBACK",
-                        "status": "PENDING",
-                        "evidence": [],
-                    }
-                ]
-                if allow_r3_cloud
-                else []
-            ),
-        ],
+        "acceptance_matrix": _acceptance_rows(target_device, is_evolve, topology, allow_r3_cloud),
         "status": "IN_PROGRESS",
     }
     _write_yaml(task_path, task)
@@ -734,6 +876,9 @@ pwsh -NoProfile -File .\hardware\ws63\tests\run.ps1
 pwsh -NoProfile -File .\hardware\ws63\workflow.ps1 -Action Build -Profile ENV_NODE
 ```
 如果修改的是 `ROOM_NODE` 而不是 `env_node_01`，最后一条改为 `-Profile ROOM_NODE`。如果 SDK/toolchain 环境缺失导致 Build 无法运行，必须记录具体缺失项和 `workflow.ps1 -Action Doctor` 输出，不得用软件单测冒充固件构建通过。
+- WS63 device-r1r2 的最终成功必须包含 `workflow.ps1 -Action Build -Profile ENV_NODE` 无 `ENVIRONMENT_INVALID`、无 `ENGINEERING_VALIDATION_FAILED`、无 stdout/stderr 失败文本的完整证据；工具 metadata exit 0 不足以证明成功。
+- 不得创建或修改 `.local/ws63/environment.json` 来绕过 Doctor；该文件只能由用户/本机 bootstrap 提供真实 SDK/toolchain 路径。缺失时运行 Doctor，标记 R2 `BLOCKED` 或 `FAILED`，不得把 task/status、Capability Registry、Manifest 或 `book/project.json` 升级为完成。
+- 不得声明 CRC、异常处理、有效性校验或转换公式已完成，除非代码和软件测试/静态验证确实覆盖；文档、Manifest 和 Registry 的声明必须落后或等于代码证据，不能超前。
 
 构建前置：
 - 本地 R2 可使用 `.local/ws63/runtime.json` 中的 dummy build config；
@@ -853,6 +998,21 @@ if (Test-Path -LiteralPath $RawLog) {{
     }}
     if ($GuardText -match '(Get-ChildItem|Get-Content|Select-String|dir|ls|cat|type)[^`r`n]*\.local[\\/]+codearts_r1r2_runs') {{
         $GuardFailures += "FORBIDDEN_LOCAL_EVIDENCE_READ"
+    }}
+    if ($GuardText -match '(ENGINEERING_VALIDATION_FAILED|Traceback|yaml\.scanner\.ScannerError)') {{
+        $GuardFailures += "VERIFICATION_STDOUT_FAILURE"
+    }}
+    if ($GuardText -match '(ENVIRONMENT_INVALID|Cannot find path[^`r`n]*\.local[\\/]+ws63[\\/]+environment\.json)') {{
+        $GuardFailures += "WS63_BUILD_NOT_PROVEN"
+    }}
+    if ($GuardText -match '(?i)(dummy[^`r`n]*\.local[\\/]+ws63[\\/]+environment\.json|\.local[\\/]+ws63[\\/]+environment\.json[^`r`n]*dummy)') {{
+        $GuardFailures += "DUMMY_ENVIRONMENT_USED_AS_BUILD_PROOF"
+    }}
+    if ($GuardText -match '(BUILD FAILED|FAILED \(failures=|FAILED \(errors=|FAILED \(failures=|FAILED \(errors=)') {{
+        $GuardFailures += "VERIFICATION_STDOUT_FAILURE"
+    }}
+    if ($GuardText -match '(?is)(status:\s*COMPLETED|R2[^`r`n]*(PASS|VERIFIED|COMPLETED)).{0,2000}(ENVIRONMENT_INVALID|BUILD FAILED|ENGINEERING_VALIDATION_FAILED)') {{
+        $GuardFailures += "TASK_COMPLETED_WITH_FAILED_BUILD"
     }}
     if ($GuardFailures.Count -gt 0) {{
         $GuardFailures | Set-Content -LiteralPath (Join-Path $RunDir "codearts.guard.txt") -Encoding UTF8

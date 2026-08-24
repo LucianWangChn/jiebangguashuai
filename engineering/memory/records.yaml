@@ -1,4 +1,4 @@
-﻿schema_version: "1.0"
+schema_version: "1.0"
 memories:
   - memory_id: ws63.stale-static-archive
     title: Kconfig 变化后旧样例对象仍可能留在静态归档
@@ -670,7 +670,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: fcce0f580a95b2371263d4ce91e69b9562b38bf1
-          content_sha256: c68e014a9a09041d917465502474cd2407744583589ccc881d1ba5868f31320f
+          content_sha256: bb5ff8f3e86a63481ce70893188fd8accbac205154ffdd594180fac32a1f0779
         artifact: null
       - kind: INCIDENT_REPORT
         level: E1
@@ -945,7 +945,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: fcce0f580a95b2371263d4ce91e69b9562b38bf1
-          content_sha256: c68e014a9a09041d917465502474cd2407744583589ccc881d1ba5868f31320f
+          content_sha256: bb5ff8f3e86a63481ce70893188fd8accbac205154ffdd594180fac32a1f0779
         artifact: null
     limitations:
       - 本记忆只定义仓库可见文件集合，不证明文件内容正确或任务已经达到更高证据等级
@@ -1387,7 +1387,7 @@ memories:
   - memory_id: codearts.blind-run-source-and-secret-boundaries
     title: CodeArts 盲测必须同时隔离旧答案来源和云凭据边界
     status: ACTIVE
-    status_reason: 已观察到旧会话越界、答案污染、整文件吞入、搜索/验证截断、Registry-only 冒充完成、凭据/环境值直读、错误 Gateway 测试路径、schema-invalid cloud product 触发 traceback、猜测 SDK API、改测试凑绿、已注册能力被准备成 ABSENT/TARGET 后诱导 schema-breaking task 编辑、Git-tracked task 引用 `.local` 日志路径、以及 ACTIVE Memory 泄露上一轮硬件答案词等失败；仓库已固化 prompt/launcher、secret 脱敏、隐藏 CredentialDir、最小环境、raw-log guard、一键 R2/R3 脚本、WS63 device-r1r2 标准命令、Capability Registry snapshot、cloud product 字段提示、local-only evidence guard、validator 容错和收口要求。
+    status_reason: 已观察旧会话越界、答案污染、整文件吞入、搜索/验证截断、凭据/环境值直读、错误 Gateway 测试路径、schema-invalid task、猜测 SDK API、改测试凑绿、WS63 dummy environment 冒充构建、Doctor invalid 后仍标 R2 完成、文档声明超前代码、`.local` 证据入 Git、ACTIVE Memory 泄题等失败；仓库已固化 prompt/launcher、secret 脱敏、最小环境、raw-log guard、一键 R2/R3/WS63 标准命令、Capability snapshot、local-only evidence guard、active/root task fixture 绑定和收口要求。
     category: SAFETY
     scope:
       layers: [TEST, DOCUMENTATION]
@@ -1475,7 +1475,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: 0e128d594f202f2522b26cdd3a32e9fdb1bc4cf6
-          content_sha256: 93793effc0936e1ef818622195bdd12822d6183bb997425aca7f6bb00c9a2a17
+          content_sha256: 50e3e8a4cfa7a142b6da5224c10b1c285d85683676e0ff6fd5809940cc69ec02
         artifact: null
       - kind: SOURCE_REVIEW
         level: E1
@@ -1487,7 +1487,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: 0e128d594f202f2522b26cdd3a32e9fdb1bc4cf6
-          content_sha256: b82f4e1e9d972f2b3c4f0097532de9797a1245326d3620505875cceb9e3053cf
+          content_sha256: f1959b4a9aef3e801364b92cd8d31e9c639e917769f4c4bd481ad6e903458204
         artifact: null
       - kind: SOURCE_REVIEW
         level: E1
@@ -1499,7 +1499,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: f2dc951eafeb63d2a02d9f6ad1547b9f6f0c29eb
-          content_sha256: b82f4e1e9d972f2b3c4f0097532de9797a1245326d3620505875cceb9e3053cf
+          content_sha256: f1959b4a9aef3e801364b92cd8d31e9c639e917769f4c4bd481ad6e903458204
         artifact: null
       - kind: TEST
         level: E1
@@ -1511,7 +1511,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: f2dc951eafeb63d2a02d9f6ad1547b9f6f0c29eb
-          content_sha256: ac7f1ed12277f32ccf0699f8f5520ed130658deeeebd40cd15bc8ff8fb0113f5
+          content_sha256: 2a9ff8afb9dcda768fe4350cc47d2120f3b8b94a1deaee8e779b43773e8ee03f
         artifact: null
       - kind: SOURCE_REVIEW
         level: E1
@@ -1547,7 +1547,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: 1d72eb78b5e545f814201f0d3efdced42699d8f1
-          content_sha256: 93793effc0936e1ef818622195bdd12822d6183bb997425aca7f6bb00c9a2a17
+          content_sha256: 50e3e8a4cfa7a142b6da5224c10b1c285d85683676e0ff6fd5809940cc69ec02
         artifact: null
       - kind: INCIDENT_REPORT
         level: E0
@@ -1559,7 +1559,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: e292f9b888adc3cd3902fd5f44cad17fd93ef717
-          content_sha256: 93793effc0936e1ef818622195bdd12822d6183bb997425aca7f6bb00c9a2a17
+          content_sha256: 50e3e8a4cfa7a142b6da5224c10b1c285d85683676e0ff6fd5809940cc69ec02
         artifact: null
       - kind: INCIDENT_REPORT
         level: E0
@@ -1571,7 +1571,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: 73f4fe6de2a7aa47b689eb29001b9b86901c3dd7
-          content_sha256: 93793effc0936e1ef818622195bdd12822d6183bb997425aca7f6bb00c9a2a17
+          content_sha256: 50e3e8a4cfa7a142b6da5224c10b1c285d85683676e0ff6fd5809940cc69ec02
         artifact: null
       - kind: INCIDENT_REPORT
         level: E0
@@ -1583,7 +1583,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: f9004f653880ceaafc1278ac8c8228aba3301744
-          content_sha256: 93793effc0936e1ef818622195bdd12822d6183bb997425aca7f6bb00c9a2a17
+          content_sha256: 50e3e8a4cfa7a142b6da5224c10b1c285d85683676e0ff6fd5809940cc69ec02
         artifact: null
       - kind: INCIDENT_REPORT
         level: E0
@@ -1595,7 +1595,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: d723680f592920c50d02a87009ef1c1517c2af28
-          content_sha256: 93793effc0936e1ef818622195bdd12822d6183bb997425aca7f6bb00c9a2a17
+          content_sha256: 50e3e8a4cfa7a142b6da5224c10b1c285d85683676e0ff6fd5809940cc69ec02
         artifact: null
       - kind: SOURCE_REVIEW
         level: E1
@@ -1631,7 +1631,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: d55959e105fa3531af058c5ec2246cb10cb35f6f
-          content_sha256: 93793effc0936e1ef818622195bdd12822d6183bb997425aca7f6bb00c9a2a17
+          content_sha256: 50e3e8a4cfa7a142b6da5224c10b1c285d85683676e0ff6fd5809940cc69ec02
         artifact: null
       - kind: INCIDENT_REPORT
         level: E0
@@ -1643,7 +1643,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: d55959e105fa3531af058c5ec2246cb10cb35f6f
-          content_sha256: 93793effc0936e1ef818622195bdd12822d6183bb997425aca7f6bb00c9a2a17
+          content_sha256: 50e3e8a4cfa7a142b6da5224c10b1c285d85683676e0ff6fd5809940cc69ec02
         artifact: null
       - kind: INCIDENT_REPORT
         level: E0
@@ -1655,7 +1655,19 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: 33b2d5386fc7fcc6aa7f2dd54c83d0a07c47c696
-          content_sha256: 93793effc0936e1ef818622195bdd12822d6183bb997425aca7f6bb00c9a2a17
+          content_sha256: 50e3e8a4cfa7a142b6da5224c10b1c285d85683676e0ff6fd5809940cc69ec02
+        artifact: null
+      - kind: INCIDENT_REPORT
+        level: E0
+        source: engineering/memory/incidents/codearts-blind-run-source-and-secret-boundaries.md
+        locator: "### Env Sensing Final1 2026-08-25 06:52"
+        assertion: env_node_01 新一轮产生了集成固件编辑但未证明 R2；CodeArts 创建 dummy `.local/ws63/environment.json`、Doctor 仍 invalid 后标记完成，并写出超前代码证据的 CRC/异常处理声明；后续必须 guard-fail 未解决 build/stdout 失败、禁止 dummy environment 作为构建证明、让 archived task 不阻塞 root active task
+        result: OBSERVED
+        verified_at: "2026-08-25T09:05:00+08:00"
+        repository_revision:
+          kind: WORKTREE
+          commit: 2f8268129ef343c75d8ef9541b28fb7ff0e6f596
+          content_sha256: 50e3e8a4cfa7a142b6da5224c10b1c285d85683676e0ff6fd5809940cc69ec02
         artifact: null
       - kind: INCIDENT_REPORT
         level: E0
@@ -1667,7 +1679,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: 65d1aae186b081942658762b08f0e8d5a9d19866
-          content_sha256: 93793effc0936e1ef818622195bdd12822d6183bb997425aca7f6bb00c9a2a17
+          content_sha256: 50e3e8a4cfa7a142b6da5224c10b1c285d85683676e0ff6fd5809940cc69ec02
         artifact: null
       - kind: INCIDENT_REPORT
         level: E0
@@ -1679,7 +1691,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: f8d3d432e96b457832ed7254c2bb9997390240e4
-          content_sha256: 93793effc0936e1ef818622195bdd12822d6183bb997425aca7f6bb00c9a2a17
+          content_sha256: 50e3e8a4cfa7a142b6da5224c10b1c285d85683676e0ff6fd5809940cc69ec02
         artifact: null
       - kind: SOURCE_REVIEW
         level: E1
@@ -1691,7 +1703,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: f8d3d432e96b457832ed7254c2bb9997390240e4
-          content_sha256: c68e014a9a09041d917465502474cd2407744583589ccc881d1ba5868f31320f
+          content_sha256: bb5ff8f3e86a63481ce70893188fd8accbac205154ffdd594180fac32a1f0779
         artifact: null
       - kind: TEST
         level: E1
@@ -1703,7 +1715,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: f8d3d432e96b457832ed7254c2bb9997390240e4
-          content_sha256: da5807f69797bbb90ab6fce8c3905c7e74c1a758f3966f478dc081640b2dcb07
+          content_sha256: 58d9eb80460ad504f62fa6e1a13b7652e96841edc669d081a818c8cc86c91881
         artifact: null
     limitations:
       - 该记忆只约束监督流程，不保存或恢复任何凭据

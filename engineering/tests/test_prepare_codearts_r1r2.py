@@ -78,6 +78,11 @@ class CodeArtsR1R2PrepareTests(unittest.TestCase):
             self.assertIn("FORBIDDEN_DIRECT_CREDENTIAL_READ", text)
             self.assertIn("FORBIDDEN_ENV_VALUE_DUMP", text)
             self.assertIn("FORBIDDEN_LOCAL_EVIDENCE_READ", text)
+            self.assertIn("VERIFICATION_STDOUT_FAILURE", text)
+            self.assertIn("WS63_BUILD_NOT_PROVEN", text)
+            self.assertIn("DUMMY_ENVIRONMENT_USED_AS_BUILD_PROOF", text)
+            self.assertIn("TASK_COMPLETED_WITH_FAILED_BUILD", text)
+            self.assertIn("ENVIRONMENT_INVALID", text)
             self.assertIn("InferHub.ModelArts.81112.403", text)
             self.assertIn("CODEARTS_MODEL_FALLBACK", text)
             self.assertIn("huaweicloud-maas/openpangu-2.0-pro", text)
@@ -105,13 +110,13 @@ class CodeArtsR1R2PrepareTests(unittest.TestCase):
             )
             self.assertEqual(parsed.returncode, 0, parsed.stdout)
 
-    def test_r1r2_launcher_defaults_cloud_gateway_bound_tasks_to_replace_examples(self) -> None:
+    def test_r1r2_launcher_defaults_bound_tasks_to_replace_examples(self) -> None:
         launcher = REPO_ROOT / "engineering" / "tools" / "codearts-r1r2-launcher.ps1"
         text = launcher.read_text(encoding="utf-8")
 
         self.assertIn("[switch]$KeepExamples", text)
         self.assertIn(
-            '$autoReplaceExamples = $BindActiveTask -and $Profile -eq "cloud-gateway" -and -not $KeepExamples',
+            "$autoReplaceExamples = $BindActiveTask -and -not $KeepExamples",
             text,
         )
         self.assertIn("if ($ReplaceExamples -or $autoReplaceExamples)", text)
@@ -179,6 +184,10 @@ class CodeArtsR1R2PrepareTests(unittest.TestCase):
             self.assertIn("python -m unittest hardware.ws63.tests.test_env_node_logic -v", text)
             self.assertIn("pwsh -NoProfile -File .\\hardware\\ws63\\workflow.ps1 -Action Build -Profile ENV_NODE", text)
             self.assertIn("不得用软件单测冒充固件构建通过", text)
+            self.assertIn("最终成功必须包含 `workflow.ps1 -Action Build -Profile ENV_NODE`", text)
+            self.assertIn("不得创建或修改 `.local/ws63/environment.json`", text)
+            self.assertIn("不得声明 CRC", text)
+            self.assertIn("文档、Manifest 和 Registry 的声明必须落后或等于代码证据", text)
             self.assertNotIn("python ./tools/run_with_huawei_env.py --cred-dir $env:HUAWEI_CREDENTIAL_DIR", text)
             self.assertIn("从仓库根运行 Gateway 测试时，`PYTHONPATH` 必须是 `gateway`，不是 `.`", text)
             self.assertIn("最终 Git diff 摘要不得把 `.local` 文件列为仓库修改", text)
@@ -302,6 +311,57 @@ class CodeArtsR1R2PrepareTests(unittest.TestCase):
             self.assertFalse(active.exists())
             self.assertFalse(stale.exists())
             self.assertFalse(stale_json.exists())
+
+    def test_env_node_create_task_binds_draft_manifest_and_sle_acceptance(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="prepare-codearts-env-node-") as directory:
+            root = Path(directory)
+            examples = root / "engineering" / "examples"
+            devices = root / "engineering" / "registry" / "devices"
+            (root / "book").mkdir(parents=True)
+            examples.mkdir(parents=True)
+            devices.mkdir(parents=True)
+            (root / "book" / "project.json").write_text("{}\n", encoding="utf-8")
+            (devices / "room_node_01.yaml").write_text("identity: {}\n", encoding="utf-8")
+            (root / "engineering" / "registry").mkdir(parents=True, exist_ok=True)
+            (root / "engineering" / "registry" / "capabilities.yaml").write_text(
+                "schema_version: '1.1'\ncapabilities: []\n",
+                encoding="utf-8",
+            )
+            (examples / "env_node_01.manifest.yaml").write_text(
+                "schema_version: '1.1'\nkind: device_manifest\nidentity: {}\n",
+                encoding="utf-8",
+            )
+
+            with mock.patch.object(prepare, "REPO_ROOT", root), mock.patch.object(
+                prepare, "EXAMPLES_ROOT", examples
+            ):
+                result = prepare._bind_active_task(
+                    goal="env sensing",
+                    task_id="env-task",
+                    target_device="env_node_01",
+                    requested_capabilities=["sensor.temperature.read", "sensor.humidity.read"],
+                    replace_examples=False,
+                    profile="device-r1r2",
+                    allow_r3_cloud=False,
+                )
+
+            task = (root / result["task_path"]).read_text(encoding="utf-8")
+            self.assertIn("type: CREATE_DEVICE", task)
+            self.assertIn("draft_manifest_path: engineering/examples/env_node_01.manifest.yaml", task)
+            self.assertIn("selected: SLE_BRIDGE", task)
+            self.assertIn("role: SLE_T_NODE", task)
+            self.assertIn("role: SLE_G_BRIDGE", task)
+            self.assertIn("transport: SLE", task)
+            for dimension in (
+                "STATE_ISOLATION",
+                "FAILURE_ISOLATION",
+                "EVENT_ISOLATION",
+                "COMMAND_ISOLATION",
+                "CLOUD_MAPPING_ISOLATION",
+                "BRIDGE_ATTRIBUTION",
+                "SLE_LINK_FAILURE_ISOLATION",
+            ):
+                self.assertIn(f"dimension: {dimension}", task)
 
 
 if __name__ == "__main__":
