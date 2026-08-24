@@ -635,26 +635,69 @@ def _write_commands(path: Path, prompt_path: Path) -> None:
     relative_prompt = prompt_path.relative_to(REPO_ROOT).as_posix()
     text = f"""# Generated helper commands. Review paths, then run from the repository root.
 $PromptPath = Join-Path $PWD "{relative_prompt}"
+$RunDir = Split-Path $PromptPath -Parent
 $RawLog = Join-Path (Split-Path $PromptPath -Parent) "codearts.raw.log"
-$ModelArgs = @()
-if (-not [string]::IsNullOrWhiteSpace($env:CODEARTS_MODEL)) {{
-    $ModelArgs = @("--model", $env:CODEARTS_MODEL)
-}}
 $Instruction = "Read the attached codearts_prompt.md and follow the current device engineering task exactly."
 $CodeArtsCommand = Get-Command codearts.cmd -ErrorAction SilentlyContinue
 if ($null -eq $CodeArtsCommand) {{
     $CodeArtsCommand = Get-Command codearts -ErrorAction Stop
 }}
 $CodeArtsExecutable = $CodeArtsCommand.Source
-$CodeArtsArgs = @("run", "--format", "json", "--auto") + $ModelArgs + @($Instruction, "--file", $PromptPath)
-if (-not [string]::IsNullOrWhiteSpace($env:HUAWEI_CREDENTIAL_DIR)) {{
-    python ./tools/run_with_huawei_env.py --cred-dir $env:HUAWEI_CREDENTIAL_DIR -- $CodeArtsExecutable @CodeArtsArgs *>&1 | Tee-Object -FilePath $RawLog
-}} else {{
-    & $CodeArtsExecutable @CodeArtsArgs *>&1 | Tee-Object -FilePath $RawLog
+
+function Invoke-CodeArtsChild {{
+    param(
+        [string[]]$ChildArgs,
+        [string]$OutputPath
+    )
+    if (-not [string]::IsNullOrWhiteSpace($env:HUAWEI_CREDENTIAL_DIR)) {{
+        python ./tools/run_with_huawei_env.py --cred-dir $env:HUAWEI_CREDENTIAL_DIR -- $CodeArtsExecutable @ChildArgs *>&1 | Tee-Object -FilePath $OutputPath
+    }} else {{
+        & $CodeArtsExecutable @ChildArgs *>&1 | Tee-Object -FilePath $OutputPath
+    }}
+    return $LASTEXITCODE
 }}
-$CodeArtsExit = $LASTEXITCODE
-git status --short | Tee-Object -FilePath (Join-Path (Split-Path $PromptPath -Parent) "git-status.after.txt")
-git diff | Out-File -FilePath (Join-Path (Split-Path $PromptPath -Parent) "git-diff.after.patch") -Encoding utf8
+
+function Invoke-CodeArtsRun {{
+    param(
+        [string]$Model,
+        [string]$OutputPath
+    )
+    $ModelArgs = @()
+    if (-not [string]::IsNullOrWhiteSpace($Model)) {{
+        $ModelArgs = @("--model", $Model)
+    }}
+    $CodeArtsArgs = @("run", "--format", "json", "--auto") + $ModelArgs + @($Instruction, "--file", $PromptPath)
+    return Invoke-CodeArtsChild -ChildArgs $CodeArtsArgs -OutputPath $OutputPath
+}}
+
+$RequestedModel = $env:CODEARTS_MODEL
+$CodeArtsExit = Invoke-CodeArtsRun -Model $RequestedModel -OutputPath $RawLog
+$RawText = ""
+if (Test-Path -LiteralPath $RawLog) {{
+    $RawText = Get-Content -LiteralPath $RawLog -Raw -Encoding UTF8
+}}
+if ([string]::IsNullOrWhiteSpace($RequestedModel) -and $RawText.Contains("InferHub.ModelArts.81112.403")) {{
+    Copy-Item -LiteralPath $RawLog -Destination (Join-Path $RunDir "codearts.default-model-error.log") -Force
+    $ModelsLog = Join-Path $RunDir "codearts.models.log"
+    $ModelsExit = Invoke-CodeArtsChild -ChildArgs @("models") -OutputPath $ModelsLog
+    if ($ModelsExit -eq 0 -and (Test-Path -LiteralPath $ModelsLog)) {{
+        $ModelsText = Get-Content -LiteralPath $ModelsLog -Raw -Encoding UTF8
+        $FallbackModel = ""
+        if ($ModelsText.Contains("huaweicloud-maas/openpangu-2.0-pro")) {{
+            $FallbackModel = "huaweicloud-maas/openpangu-2.0-pro"
+        }} elseif ($ModelsText.Contains("huaweicloud-maas/openpangu-2.0-flash")) {{
+            $FallbackModel = "huaweicloud-maas/openpangu-2.0-flash"
+        }} elseif ($ModelsText.Contains("huaweicloud-maas/GLM-5.2")) {{
+            $FallbackModel = "huaweicloud-maas/GLM-5.2"
+        }}
+        if (-not [string]::IsNullOrWhiteSpace($FallbackModel)) {{
+            Write-Host "CODEARTS_MODEL_FALLBACK model=$FallbackModel"
+            $CodeArtsExit = Invoke-CodeArtsRun -Model $FallbackModel -OutputPath $RawLog
+        }}
+    }}
+}}
+git status --short | Tee-Object -FilePath (Join-Path $RunDir "git-status.after.txt")
+git diff | Out-File -FilePath (Join-Path $RunDir "git-diff.after.patch") -Encoding utf8
 exit $CodeArtsExit
 """
     path.write_text(text, encoding="utf-8")
