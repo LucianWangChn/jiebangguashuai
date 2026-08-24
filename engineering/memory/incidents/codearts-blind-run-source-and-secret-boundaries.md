@@ -21,6 +21,7 @@ The session was interrupted before using those credentials for cloud mutation. T
 - CodeArts model discovery can list a model that later returns `InferHub.ModelArts.81112.403`; treat that as a model resource failure, switch to another listed model once, and do not rewrite repository facts before a real session starts.
 - On Windows, `python validate_engineering.py 2>&1 | Select-Object -First ...` or `Select-String -SimpleMatch` can mask failures or truncate the only decisive lines. Empty filtered output and a pipeline exit code are not PASS evidence.
 - CodeArts can make schema-invalid YAML/Registry edits while trying to summarize evidence. The supervisor must run the full validator and inspect the diff before accepting the run.
+- From the repository root, `PYTHONPATH="."` does not expose `gateway/iot_gateway` as importable `iot_gateway`; Gateway tests must either run with `PYTHONPATH="gateway"` from the root or run from `gateway/` with `PYTHONPATH="."`.
 - A cloud-gateway R3 run that receives a credential directory can still violate scope by enumerating or reading non-task files such as `MaasKey.txt` or `wifi密码.txt`; wrapper redaction reduces log damage but does not make that run acceptable.
 - Child output can contain secret-like values that were not loaded into the wrapper environment, such as generic `sk-...` API keys. The wrapper needs shape-based fallback redaction in addition to exact current-environment markers.
 
@@ -37,6 +38,8 @@ The session was interrupted before using those credentials for cloud mutation. T
 - When `用户key.csv` is the authorized key source, map its AK/SK into CodeArts CLI variables only inside the short-lived child environment; preserve any explicit caller-provided `CODEARTS_CLI_AK/SK` and redact both forms from output.
 - If the default CodeArts model returns `InferHub.ModelArts.81112.403`, run `codearts models` through the same redacted wrapper and restart with one explicit listed model before treating the run as blocked.
 - Verification commands must keep full logs and check original command exit codes. Do not use truncated `Select-Object` or filtered `Select-String` output as the basis for `PASS`.
+- Generated R1/R2 helper scripts must fail the run if raw CodeArts command events include `Select-Object -First`, `Select-Object -Last`, `Select-Object -Skip`, or the known bad repo-root Gateway test pattern `PYTHONPATH="." ... gateway/tests`.
+- For cloud-gateway R2/R3, prefer the canonical repo-root sequence: set `PYTHONPATH=gateway`, run the full Engineering Validator, full `gateway/tests`, `compileall gateway/iot_gateway`, then wrapper-based `doctor` and `sync-cloud`.
 - After CodeArts writes task, Registry or book state, run the full Engineering Validator, the relevant complete tests, and a human diff review; repair only task-scoped schema or evidence issues before committing.
 - If a session crosses the task boundary, interrupt it, freeze Git status/diff, sanitize local logs, record the incident, and restart from a clean baseline.
 - Keep CodeArts discovery bounded: use targeted search, schema parsing and line-limited reads for large state/Memory files; require a short phase completion marker after discovery, plan, cloud apply, gateway edit, tests and build. If two attempts at the same phase produce no new evidence or diagnosis, stop the loop and restart with a narrower prompt.
@@ -46,6 +49,10 @@ The session was interrupted before using those credentials for cloud mutation. T
 ### Cloud Gateway Retest 2026-08-25 04:50
 
 A one-shot cloud-gateway retest was interrupted after CodeArts directly read non-current-task files from the Huawei credential directory and raw output contained a generic API-key shaped value that was not part of the wrapper's loaded environment markers. The Git worktree remained clean, but the run is invalid as blind-development evidence. Future runs must use the fixed-file wrapper boundary and shape-based fallback redaction before restarting from a clean baseline.
+
+### Cloud Gateway Retest 2026-08-25 05:30
+
+A follow-up one-shot run repaired its initial Capability Registry schema mistakes after reading `capability-registry.schema.json`, but it then ran Gateway tests as `$env:PYTHONPATH="."; python -m unittest discover -s gateway/tests -v 2>&1 | Select-Object -First 100` from the repository root. That both truncated decisive test output and caused `ModuleNotFoundError: No module named 'iot_gateway'`. The run was interrupted before R3 cloud apply. Future helpers must make this command pattern a hard guard failure and provide the canonical Gateway test command in the prompt.
 
 ## Verification Notes
 

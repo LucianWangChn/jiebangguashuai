@@ -615,6 +615,17 @@ cloud-gateway profile 额外要求：
 - 完成时必须更新当前 active EngineeringTask acceptance matrix/status，并更新 `book/project.json.next_engineering_gate`；只改 Capability Registry 不算完成；
 - 如果 R3 或 Gateway 改写失败且两次没有新判断，停止重复尝试，清理已创建的临时云资源或记录残留状态，然后开启新一轮。
 
+cloud-gateway R2/R3 标准命令（从仓库根执行，不要管道截断）：
+```powershell
+$env:PYTHONPATH = "gateway"
+python engineering/scripts/validate_engineering.py
+python -m unittest discover -s gateway/tests -v
+python -m compileall -q gateway/iot_gateway
+python ./tools/run_with_huawei_env.py --cred-dir $env:HUAWEI_CREDENTIAL_DIR -- python -m iot_gateway.cli doctor
+python ./tools/run_with_huawei_env.py --cred-dir $env:HUAWEI_CREDENTIAL_DIR -- python -m iot_gateway.cli sync-cloud
+```
+如果选择 `Push-Location gateway`，则必须改用 `$env:PYTHONPATH="."`、`python -m unittest discover -s tests -v`、`python -m compileall -q iot_gateway` 和 `python ../tools/run_with_huawei_env.py ...`。从仓库根运行 Gateway 测试时，`PYTHONPATH` 必须是 `gateway`，不是 `.`。
+
 构建前置：
 - 本地 R2 可使用 `.local/ws63/runtime.json` 中的 dummy build config；
 - dummy config 只用于编译，不代表真实 Wi-Fi、IoTDA 或设备凭据；
@@ -709,6 +720,21 @@ if ([string]::IsNullOrWhiteSpace($RequestedModel) -and $RawText.Contains("InferH
 }}
 git status --short | Tee-Object -FilePath (Join-Path $RunDir "git-status.after.txt")
 git diff | Out-File -FilePath (Join-Path $RunDir "git-diff.after.patch") -Encoding utf8
+if (Test-Path -LiteralPath $RawLog) {{
+    $GuardText = Get-Content -LiteralPath $RawLog -Raw -Encoding UTF8
+    $GuardFailures = @()
+    if ($GuardText -match '""command"":""[^""]*Select-Object\s+-(First|Last|Skip)\b') {{
+        $GuardFailures += "FORBIDDEN_TRUNCATED_VERIFICATION_COMMAND"
+    }}
+    if ($GuardText -match '""command"":""[^""]*PYTHONPATH[^""]*\\?""\.\\?""[^""]*gateway/tests') {{
+        $GuardFailures += "FORBIDDEN_REPO_ROOT_GATEWAY_TEST_PYTHONPATH_DOT"
+    }}
+    if ($GuardFailures.Count -gt 0) {{
+        $GuardFailures | Set-Content -LiteralPath (Join-Path $RunDir "codearts.guard.txt") -Encoding UTF8
+        Write-Host ("CODEARTS_GUARD_FAIL " + ($GuardFailures -join ","))
+        exit 3
+    }}
+}}
 exit $CodeArtsExit
 """
     path.write_text(text, encoding="utf-8")
