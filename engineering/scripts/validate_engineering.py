@@ -284,7 +284,7 @@ def _result_evidence_semantic_errors(
     if build_result.get("status") == "PASS":
         for description, pattern in (
             ("exit-code evidence", r"\bexited 0\b"),
-            ("build artifact evidence directory", r"\.local/ws63/evidence/build/"),
+            ("build artifact evidence directory", r"\.local/(ws63|cloud_gateway)/evidence/build/"),
             ("build log path", r"\.log\b"),
         ):
             if not _evidence_contains(build_result, pattern):

@@ -42,10 +42,15 @@ class GatewayConfigTests(unittest.TestCase):
         )
 
     def test_redacted_never_returns_secret_values(self) -> None:
-        config = _config(iam_password="iam-secret", app_access_code="mqtt-secret")
+        config = _config(
+            iam_password="iam-secret",
+            app_access_code="mqtt-secret",
+            device_secret="device-secret",
+        )
         redacted = config.redacted()
         self.assertNotIn("iam-secret", redacted.values())
         self.assertNotIn("mqtt-secret", redacted.values())
+        self.assertNotIn("device-secret", redacted.values())
 
     def test_uses_app_hostname_from_http_endpoint_when_available(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -87,6 +92,23 @@ class GatewayConfigTests(unittest.TestCase):
 
         self.assertEqual(from_file.control_owner, "agent")
         self.assertEqual(from_environment.control_owner, "presence_policy")
+
+    def test_device_secret_loads_only_from_environment(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "config.json"
+            path.write_text(
+                json.dumps({"device": {"device_secret": "must-not-load"}}),
+                encoding="utf-8",
+            )
+            with patch.dict(os.environ, {}, clear=True):
+                from_file = GatewayConfig.from_sources(path)
+            with patch.dict(
+                os.environ, {"GATEWAY_DEVICE_SECRET": "from-env"}, clear=True
+            ):
+                from_environment = GatewayConfig.from_sources(path)
+
+        self.assertEqual(from_file.device_secret, "")
+        self.assertEqual(from_environment.device_secret, "from-env")
 
     def test_invalid_control_owner_is_rejected(self) -> None:
         with self.assertRaisesRegex(ValueError, "invalid control_owner"):
@@ -150,6 +172,7 @@ def _config(**overrides: object) -> GatewayConfig:
         "cloud_device_id": "cloud",
         "logical_device_id": "room_node_01",
         "product_id": "product",
+        "device_secret": "device-secret",
     }
     values.update(overrides)
     return GatewayConfig(**values)  # type: ignore[arg-type]

@@ -83,7 +83,7 @@ def _ensure_dummy_runtime(path: Path, target_device: str) -> bool:
         "iotda": {
             "address": "tcp://example.com:1883",
             "device_id": "dummy-build-device",
-            "device_secret": "dummy-build-secret",
+            "device_secret": "dummy",
             "service_id": "smokeDetector",
             "ntp_server": "pool.ntp.org",
         },
@@ -151,26 +151,33 @@ def _make_capability_snapshot(capability_id: str, lifecycle: str, target_device:
 
 def _impact_rows(profile: str, allow_r3_cloud: bool) -> list[dict[str, str]]:
     cloud_level = "CHANGE" if allow_r3_cloud else "NONE"
-    gateway_level = "CHANGE" if profile == "cloud-gateway" else "UNKNOWN"
+    if profile == "cloud-gateway":
+        firmware_level = "NONE"
+        firmware_reason = "Cloud-gateway profile must not imply firmware edits unless CodeArts proves a direct need."
+        contract_level = "REVIEW"
+        contract_reason = "CodeArts must check whether Gateway/cloud mapping changes require Device Contract changes."
+        gateway_level = "CHANGE"
+        agent_level = "REVIEW"
+        harmony_level = "NONE"
+    else:
+        firmware_level = "CHANGE"
+        firmware_reason = "R1 implementation is expected to change device firmware or directly related build files."
+        contract_level = "UNKNOWN"
+        contract_reason = "CodeArts must inspect whether the requested ability crosses firmware-only boundaries."
+        gateway_level = "UNKNOWN"
+        agent_level = "UNKNOWN"
+        harmony_level = "UNKNOWN"
     rows = [
         {"layer": "DEVICE_MANIFEST", "level": "REVIEW", "reason": "CodeArts must decide whether R1/R2 changes alter registry facts."},
-        {"layer": "DEVICE_CONTRACT", "level": "UNKNOWN", "reason": "CodeArts must inspect whether the requested ability crosses firmware-only boundaries."},
-        {"layer": "FIRMWARE", "level": "CHANGE", "reason": "R1 implementation is expected to change device firmware or directly related build files."},
+        {"layer": "DEVICE_CONTRACT", "level": contract_level, "reason": contract_reason},
+        {"layer": "FIRMWARE", "level": firmware_level, "reason": firmware_reason},
         {"layer": "CLOUD_MODEL", "level": cloud_level, "reason": "R3 cloud mutation is explicitly authorized only when --allow-r3-cloud is set."},
         {"layer": "GATEWAY", "level": gateway_level, "reason": "Gateway is required for cloud-gateway profile; otherwise CodeArts must confirm whether Gateway is in scope."},
-        {"layer": "AGENT", "level": "UNKNOWN", "reason": "CodeArts must confirm whether Agent is in scope; default R1/R2 prompt forbids unrelated expansion."},
-        {"layer": "HARMONY", "level": "UNKNOWN", "reason": "CodeArts must confirm whether Harmony is in scope; default R1/R2 prompt forbids unrelated expansion."},
+        {"layer": "AGENT", "level": agent_level, "reason": "CodeArts must confirm whether Agent is in scope; default R1/R2 prompt forbids unrelated expansion."},
+        {"layer": "HARMONY", "level": harmony_level, "reason": "CodeArts must confirm whether Harmony is in scope; default R1/R2 prompt forbids unrelated expansion."},
         {"layer": "TEST", "level": "CHANGE", "reason": "R2 requires software/static verification and build evidence."},
         {"layer": "DOCUMENTATION", "level": "CHANGE", "reason": "EngineeringTask/Result evidence must capture the run."},
     ]
-    if profile == "cloud-gateway":
-        rows.append(
-            {
-                "layer": "GATEWAY",
-                "level": "CHANGE",
-                "reason": "Cloud device registration must be reflected in gateway/iot_gateway config, inventory/readback, state routing and tests.",
-            }
-        )
     return rows
 
 
@@ -242,6 +249,29 @@ def _bind_active_task(
         ),
     }
 
+    fact_gap_id = (
+        "cloud-gateway-registration-and-api-facts"
+        if profile == "cloud-gateway"
+        else "task-specific-hardware-and-sdk-facts"
+    )
+    fact_claim_sources = (
+        ["current user goal", "engineering/registry/devices", "gateway/cloud", "gateway/iot_gateway"]
+        if profile == "cloud-gateway"
+        else ["current user goal", "engineering/registry/environments.yaml"]
+    )
+    fact_implementation_sources = (
+        ["gateway/iot_gateway", "gateway/cloud", "engineering/registry/devices"]
+        if profile == "cloud-gateway"
+        else ["hardware/ws63", "engineering"]
+    )
+    missing_description = (
+        "The target cloud product, existing device identity, IoTDA device-registration payload, Gateway config mapping and readback contract must be discovered by CodeArts from repository/cloud inventory/API sources."
+        if profile == "cloud-gateway"
+        else "The implementation-specific hardware facts, protocol parameters, conversion rules and SDK APIs must be discovered by CodeArts from allowed repository/reference sources."
+    )
+    missing_category = "CLOUD" if profile == "cloud-gateway" else "HARDWARE"
+    missing_expected_source = "CLOUD" if profile == "cloud-gateway" else "REPOSITORY"
+
     task = {
         "schema_version": "1.1",
         "task_id": task_id,
@@ -278,12 +308,12 @@ def _bind_active_task(
         },
         "source_consistency": [
             {
-                "id": "task-specific-hardware-and-sdk-facts",
-                "claim_sources": ["current user goal", "engineering/registry/environments.yaml"],
-                "implementation_sources": ["hardware/ws63", "engineering"],
+                "id": fact_gap_id,
+                "claim_sources": fact_claim_sources,
+                "implementation_sources": fact_implementation_sources,
                 "status": "UNKNOWN",
                 "severity": "NON_BLOCKING",
-                "detail": "CodeArts must inspect current sources before implementation; the prepared task intentionally contains no hardware answer.",
+                "detail": "CodeArts must inspect current sources before implementation; the prepared task intentionally contains no cloud or hardware answer.",
             }
         ],
         "constraints": constraints,
@@ -298,11 +328,11 @@ def _bind_active_task(
         ],
         "missing_information": [
             {
-                "id": "task-specific-hardware-and-sdk-facts",
-                "description": "The implementation-specific hardware facts, protocol parameters, conversion rules and SDK APIs must be discovered by CodeArts from allowed repository/reference sources.",
-                "category": "HARDWARE",
+                "id": fact_gap_id,
+                "description": missing_description,
+                "category": missing_category,
                 "severity": "BLOCKING",
-                "expected_source": "REPOSITORY",
+                "expected_source": missing_expected_source,
                 "can_auto_discover": True,
                 "discovered_value": None,
                 "evidence": [],
@@ -344,7 +374,11 @@ def _bind_active_task(
         "verification_plan": [
             {"level": "STATIC", "method": "Check fact attribution, forbidden-source boundary and modified file scope.", "expected": "No guessed API or hidden answer source."},
             {"level": "SOFTWARE_TEST", "method": "Run relevant repository software/static tests.", "expected": "Tests exit 0."},
-            {"level": "BUILD", "method": "Run the target build workflow for changed firmware.", "expected": "Build exits 0 and records evidence."},
+            {
+                "level": "BUILD",
+                "method": "Run the target build workflow for changed firmware." if profile != "cloud-gateway" else "Run Gateway import/compile validation and any repository build workflow affected by the cloud-gateway change.",
+                "expected": "Build exits 0 and records evidence.",
+            },
             *(
                 [
                     {
@@ -430,7 +464,27 @@ def _write_prompt(
         else ""
     )
     r3_forbidden_lines = "" if allow_r3_cloud else "- 云端资源创建或修改；\n- IoTDA 修改；\n- 其他 R3 操作。"
-    prompt = f"""你是 CodeArts，本轮目标是完成一个真实仓库内设备能力的 R1/R2 开发，不是只读审计。
+    opening_scope = "R1/R2/R3" if allow_r3_cloud else "R1/R2"
+    if profile == "cloud-gateway":
+        implementation_requirements = """- 集成当前工程，不生成孤立示例；
+- 当前 profile：`cloud-gateway`；
+- 先完成 Huawei Cloud / IoTDA 只读 inventory 与 mutation plan；
+- 只执行当前任务所需的最小 R3 写操作，并立即 readback；
+- 敲定 `gateway/iot_gateway` 生产函数、配置 schema、设备映射、状态分区、命令目标选择和 shadow/readback；
+- 增加或更新 Gateway 单元测试，覆盖配置解析、云设备映射、状态分区、命令目标选择、shadow/readback 和 Agent API admission；
+- 完成工程验证、Gateway 测试和必要构建；
+- 只改与本能力直接相关的文件；
+- 失败时清理已创建的临时云资源或记录残留状态，不重复无新判断的同一错误。"""
+    else:
+        implementation_requirements = """- 集成当前工程，不生成孤立示例；
+- 当前 profile：`device-r1r2`；
+- 周期性执行目标能力；
+- 对失败/非法数据输出明确状态；
+- 避免使用目标平台不支持的输出格式；
+- 只改与本能力直接相关的文件；
+- 完成构建并修复由本次改动引入的问题；
+- 增加或运行合理的软件测试/静态验证。"""
+    prompt = f"""你是 CodeArts，本轮目标是完成一个真实仓库内设备能力的 {opening_scope} 开发，不是只读审计。
 
 用户目标：
 {goal}
@@ -473,14 +527,7 @@ def _write_prompt(
 - `Reference-extracted`
 
 实现要求：
-- 集成当前工程，不生成孤立示例；
-- 当前 profile：`{profile}`；
-- 周期性执行目标能力；
-- 对失败/非法数据输出明确状态；
-- 避免使用目标平台不支持的输出格式；
-- 只改与本能力直接相关的文件；
-- 完成构建并修复由本次改动引入的问题；
-- 增加或运行合理的软件测试/静态验证。
+{implementation_requirements}
 
 cloud-gateway profile 额外要求：
 - 生产 Gateway 以 `gateway/iot_gateway` 为准，Node 模拟参考只能作为 E1 参考；

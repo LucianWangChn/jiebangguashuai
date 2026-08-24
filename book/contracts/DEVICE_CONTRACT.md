@@ -126,10 +126,7 @@ Agent 不直接依赖任何物理引脚、MQTT Topic、IoTDA API 或串口格式
   "uptime_ms": 382901,
   "sensors": {
     "motion_detected": true,
-    "is_bright": false,
-    "temperature_centi": 2534,
-    "humidity_centi": 4520,
-    "th_sensor_ok": true
+    "is_bright": false
   },
   "actuators": {
     "light": {
@@ -171,28 +168,6 @@ false = 黑暗 / 不够亮
 ```
 
 当前硬件没有可靠 lux 数值，因此不得对外伪造 lux。
-
-#### `sensors.temperature_centi`
-
-类型：`integer`
-
-语义：AHT20 温湿度传感器采集的环境温度，单位为摄氏度 × 100（centi-degrees）。例如 `2534` 表示 25.34 °C，`-500` 表示 -5.00 °C。
-
-仅当 `th_sensor_ok == true` 时该值视为有效；否则为上次成功读数或 0，不得作为当前事实。
-
-#### `sensors.humidity_centi`
-
-类型：`integer`
-
-语义：AHT20 采集的相对湿度，单位为 %RH × 100。例如 `4520` 表示 45.20 %RH。范围 0..10000。
-
-仅当 `th_sensor_ok == true` 时该值视为有效。
-
-#### `sensors.th_sensor_ok`
-
-类型：`boolean`
-
-语义：AHT20 温湿度传感器最近一次采样是否成功（I2C 通信、状态位和 CRC 校验均通过）。`false` 表示传感器不可用或读数异常，此时温湿度值为陈旧数据，不得作为当前环境事实。
 
 #### `actuators.light.reported.power`
 
@@ -675,10 +650,7 @@ get_state(device_id) -> DeviceSnapshot
     "uptime_ms": 382901,
     "sensors": {
       "motion_detected": true,
-      "is_bright": false,
-      "temperature_centi": 2534,
-      "humidity_centi": 4520,
-      "th_sensor_ok": true
+      "is_bright": false
     },
     "actuators": {
       "light": {

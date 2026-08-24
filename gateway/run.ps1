@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet("Doctor", "PlanCloud", "ApplyCloud", "Listen", "Verify", "Serve", "Status", "Stop")]
+    [ValidateSet("Doctor", "PlanCloud", "ApplyCloud", "RegisterDevice", "Listen", "Verify", "Serve", "Status", "Stop")]
     [string]$Action = "Doctor",
     [string]$CredentialDir = $env:HUAWEI_CREDENTIAL_DIR,
     [string]$Config = "",
@@ -92,6 +92,7 @@ switch ($Action) {
     "Doctor" { $cliArgs += "doctor" }
     "PlanCloud" { $cliArgs += "sync-cloud" }
     "ApplyCloud" { $cliArgs += @("sync-cloud", "--apply") }
+    "RegisterDevice" { $cliArgs += @("register-device", "--apply") }
     "Listen" { $cliArgs += @("listen", "--seconds", [string]$Duration) }
     "Verify" { $cliArgs += "verify" }
     "Serve" {

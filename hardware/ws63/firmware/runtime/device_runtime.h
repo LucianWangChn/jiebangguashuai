@@ -44,9 +44,6 @@ typedef struct {
     bool is_bright;
     device_power_t light_power;
     device_control_mode_t control_mode;
-    int16_t temperature_centi;
-    int16_t humidity_centi;
-    bool th_sensor_ok;
 } device_state_t;
 
 typedef struct {
@@ -111,8 +108,6 @@ void device_runtime_init(device_runtime_t *runtime, const char *device_id, const
 void device_runtime_next_header(device_runtime_t *runtime, uint64_t uptime_ms, device_message_header_t *header);
 bool device_runtime_update_inputs(device_runtime_t *runtime, bool motion_detected, bool is_bright,
     device_light_apply_fn apply_light, void *apply_context, device_transition_t *transition);
-bool device_runtime_update_environment(device_runtime_t *runtime, int16_t temperature_centi,
-    int16_t humidity_centi, bool sensor_ok);
 void device_runtime_execute_command(device_runtime_t *runtime, const device_command_t *command, uint64_t uptime_ms,
     device_light_apply_fn apply_light, void *apply_context, device_transition_t *transition,
     device_command_result_t *result);

@@ -51,9 +51,6 @@ int device_codec_encode_state(device_runtime_t *runtime, uint64_t uptime_ms, cha
 
     cJSON_AddBoolToObject(sensors, "motion_detected", runtime->state.motion_detected);
     cJSON_AddBoolToObject(sensors, "is_bright", runtime->state.is_bright);
-    cJSON_AddNumberToObject(sensors, "temperature_centi", (double)runtime->state.temperature_centi);
-    cJSON_AddNumberToObject(sensors, "humidity_centi", (double)runtime->state.humidity_centi);
-    cJSON_AddBoolToObject(sensors, "th_sensor_ok", runtime->state.th_sensor_ok);
     cJSON_AddStringToObject(reported, "power", device_power_text(runtime->state.light_power));
     cJSON_AddItemToObject(light, "reported", reported);
     cJSON_AddItemToObject(actuators, "light", light);

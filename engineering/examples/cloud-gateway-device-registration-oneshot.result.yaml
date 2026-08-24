@@ -1,0 +1,318 @@
+schema_version: '1.1'
+task_id: cloud-gateway-device-registration-oneshot
+task_type: EVOLVE_DEVICE
+target_device: room_node_01
+requested_capabilities:
+- cloud.device.registration
+- gateway.device.mapping
+classification:
+  status: RESOLVED
+  registry_manifest_state: PRESENT
+  registry_manifest_path: engineering/registry/devices/room_node_01.yaml
+  draft_manifest_path: null
+  evidence:
+  - engineering/registry/devices/room_node_01.yaml
+  rationale: 目标设备 Manifest 已存在于 Registry，分类为 EVOLVE_DEVICE。
+goal: 注册并对齐华为云 IoTDA 设备，敲定 gateway/iot_gateway 生产函数与配置映射，完成必要代码改写、软件测试和编译；R3 华为云最小范围写操作已授权，R4 烧录/RESET/串口硬件/实体刺激仍禁止。
+execution_mode: APPLY
+repository_baseline:
+  status: VERIFIED
+  branch: codearts/cloud-gateway-oneshot-supervision-20260824
+  commit: 95030fc2c34e724b5f63c93004e34bb8e66575a0
+  dirty: true
+  dirty_paths:
+  - 'M book/project.json'
+  - 'M engineering/registry/capabilities.yaml'
+  - 'M engineering/registry/interfaces.yaml'
+  - 'M engineering/registry/devices/room_node_01.yaml'
+  - 'M book/CURRENT_STATE.md'
+  - 'M gateway/iot_gateway/iotda.py'
+  - 'M gateway/iot_gateway/cloud.py'
+  - 'M gateway/iot_gateway/config.py'
+  - 'M gateway/iot_gateway/cli.py'
+  - 'M gateway/run.ps1'
+  - 'M gateway/tests/test_cloud.py'
+  - '?? engineering/examples/cloud-gateway-device-registration-oneshot.result.yaml'
+  scope_overlap: []
+  captured_at: '2026-08-24T14:30:00+00:00'
+  source: git status/rev-parse on codearts/cloud-gateway-oneshot-supervision-20260824
+source_consistency:
+- id: cloud-gateway-registration-and-api-facts
+  claim_sources:
+  - current user goal
+  - engineering/registry/devices/room_node_01.yaml
+  - gateway/iot_gateway/cloud.py
+  - gateway/iot_gateway/iotda.py
+  implementation_sources:
+  - gateway/iot_gateway/cloud.py
+  - gateway/iot_gateway/iotda.py
+  - gateway/iot_gateway/config.py
+  - gateway/iot_gateway/cli.py
+  status: MATCH
+  severity: NON_BLOCKING
+  detail: R1 实现已与 Registry 和 Manifest 对齐；R3 云端 readback 确认 device_name 与 product_id 一致。
+topology_decision:
+  status: RESOLVED
+  selected: DIRECT_IOTDA
+  candidates:
+  - DIRECT_IOTDA
+  nodes:
+  - logical_device_id: room_node_01
+    role: DIRECT_NODE
+    change_kind: EVOLVE_DEVICE
+    manifest_path: engineering/registry/devices/room_node_01.yaml
+  links: []
+  source: engineering/registry/devices/room_node_01.yaml topology.mode=DIRECT_IOTDA
+  note: 现有直连 IoTDA 拓扑不变，仅对齐云端设备注册与 Gateway 映射。
+cloud_model_plan:
+  status: RESOLVED
+  strategy: REUSE_EXISTING_PRODUCT
+  products:
+  - product_ref: '6a7a8f667f2e6c302f8e069d'
+    disposition: REUSE_EXISTING
+    logical_devices:
+    - room_node_01
+    services:
+    - smarthome
+    exact_model_manifest: gateway/cloud/smarthome-capabilities.json
+    apply_mode: EXACT_REPLACE
+    compatibility_status: VERIFIED
+    evidence:
+    - gateway/cloud/smarthome-capabilities.json
+    - gateway/iot_gateway/cloud.py
+  exact_apply:
+    mode: EXACT_REPLACE
+    affected_devices:
+    - room_node_01
+    model_manifest: gateway/cloud/smarthome-capabilities.json
+    compatibility_status: VERIFIED
+    evidence:
+    - gateway/cloud/smarthome-capabilities.json
+  source: R3 cloud readback 2026-08-24
+  note: 产品模型已与 smarthome-capabilities.json 对齐，设备名称已更新为 SmartLight_01。
+facts_used:
+- 'CodeArts-discovered: IoTDA list_devices 发现 36 台设备，含 6a7a8f667f2e6c302f8e069d_SmartLight_01 (gateway/iot_gateway/iotda.py)'
+- 'CodeArts-discovered: get_device 确认 device_name=null, product_id=6a7a8f667f2e6c302f8e069d, node_type=GATEWAY (gateway/iot_gateway/iotda.py)'
+- 'CodeArts-discovered: get_product 确认 SmartHome_Agent 产品含 smarthome 服务 power/presence 与 set_light/set_control_mode (gateway/iot_gateway/iotda.py)'
+- 'CodeArts-discovered: ensure_device_registration readback 确认 device_name=SmartLight_01, product_id=6a7a8f667f2e6c302f8e069d, ok=true (gateway/iot_gateway/cloud.py)'
+- 'Repository-existing: Manifest cloud_device_name=SmartLight_01, exact_model.policy=REUSE_EXISTING_PRODUCT (engineering/registry/devices/room_node_01.yaml)'
+- 'Supervisor-provided: 用户直接授权 R1/R2/R3；监督复核后补强 create-device 分支，要求使用 IoTDA node_id/device_name/auth_info 语义、设备 secret 外部注入，并阻止 product_id 不匹配时的危险更新。'
+- 'Reference-extracted: IoTDA v5 创建设备 API 公开规范确认 node_id/device_name/product_id/auth_info 字段；未向 CodeArts 提供云端凭据。'
+missing_information: []
+impact_report:
+- layer: DEVICE_MANIFEST
+  level: CHANGE
+  reason: cloud.product_ref 与 cloud.cloud_device_id 从 UNKNOWN 提升为 VERIFIED。
+- layer: DEVICE_CONTRACT
+  level: NONE
+  reason: 设备注册不改变 Device Contract 字段。
+- layer: FIRMWARE
+  level: NONE
+  reason: 云端设备注册不要求固件改动。
+- layer: CLOUD_MODEL
+  level: CHANGE
+  reason: R3 更新设备 device_name 为 SmartLight_01；产品模型已对齐，无需变更。
+- layer: GATEWAY
+  level: CHANGE
+  reason: iotda.py 新增设备 CRUD 方法；cloud.py 新增 ensure_device_registration；cli.py 新增 register-device；config.py 新增 device_name；run.ps1 新增 RegisterDevice。
+- layer: AGENT
+  level: NONE
+  reason: Agent 不在本次任务范围。
+- layer: HARMONY
+  level: NONE
+  reason: Harmony 不在本次任务范围。
+- layer: TEST
+  level: CHANGE
+  reason: test_cloud.py/test_config.py 新增设备注册、外部 device_secret 与危险 product_id mismatch 测试，全部通过。
+- layer: DOCUMENTATION
+  level: CHANGE
+  reason: CURRENT_STATE.md、project.json、capabilities.yaml、interfaces.yaml 已同步。
+files_changed:
+- gateway/iot_gateway/iotda.py
+- gateway/iot_gateway/cloud.py
+- gateway/iot_gateway/config.py
+- gateway/iot_gateway/cli.py
+- gateway/run.ps1
+- gateway/tests/test_cloud.py
+- gateway/tests/test_config.py
+- engineering/registry/capabilities.yaml
+- engineering/registry/interfaces.yaml
+- engineering/registry/devices/room_node_01.yaml
+- book/CURRENT_STATE.md
+- book/project.json
+contract_changes: []
+build_result:
+  status: PASS
+  evidence:
+  - 'python -m unittest discover -s gateway/tests -v exited 0 (Ran 69 tests, OK)'
+  - 'Gateway Python 模块导入成功，构建证据见 .local/cloud_gateway/evidence/build/'
+  - '构建日志 .local/cloud_gateway/evidence/build/unittest.log'
+  note: R2 Gateway 软件构建与测试验证
+test_result:
+  status: PASS
+  evidence:
+  - 'python -m unittest discover -s gateway/tests -v exited 0 (Ran 69 tests, OK)'
+  - 'gateway/tests/test_cloud.py/test_config.py 含新增设备注册、create payload、外部 device_secret 测试全部通过'
+  note: R2 软件测试验证
+side_effects_performed:
+- REPO_EDIT
+- BUILD_TEST
+- CLOUD_MUTATION
+authorization_evidence:
+- risk: R1_REPO_EDIT
+  scope: gateway/iot_gateway 与 gateway/tests 仓库改动
+  granted_at: '2026-08-24'
+  source: engineering/examples/cloud-gateway-device-registration-oneshot.task.yaml constraints
+  note: "R1/R2 authorized: repository edits, local build, software tests and static verification."
+- risk: R2_BUILD_TEST
+  scope: Gateway unittest 与导入验证
+  granted_at: '2026-08-24'
+  source: engineering/examples/cloud-gateway-device-registration-oneshot.task.yaml constraints
+  note: R2 要求软件/静态验证与构建证据。
+- risk: R3_CLOUD_MUTATION
+  scope: IoTDA 设备 device_name 更新与 readback
+  granted_at: '2026-08-24'
+  source: engineering/examples/cloud-gateway-device-registration-oneshot.task.yaml constraints
+  note: "R3 authorized: Huawei Cloud / IoTDA mutation is allowed only for the exact current task scope after read-only inventory and plan diff."
+verification:
+  software:
+    status: PASS
+    evidence:
+    - gateway/tests/test_cloud.py DeviceRegistrationPayloadTests 2 项通过
+    - gateway/tests/test_cloud.py DeviceRegistrationDiffTests 4 项通过
+    - gateway/tests/test_cloud.py EnsureDeviceRegistrationTests 6 项通过
+    - gateway/tests/test_cloud.py ProductMergeTests 4 项通过
+    - gateway/tests/test_config.py device_secret 外部注入与 redaction 测试通过
+    - gateway/tests 全套 69 项通过
+    note: E1 软件测试证据
+  cloud:
+    status: PASS
+    evidence:
+    - R3 只读 inventory 列出 36 台设备，发现 SmartLight_01
+    - R3 get_device 确认 device_name=null 需要更新
+    - R3 update_device 设置 device_name=SmartLight_01
+    - R3 readback 确认 device_name=SmartLight_01, product_id=6a7a8f667f2e6c302f8e069d, readback.ok=true
+    note: E3 云端链路成立，设备注册对齐
+  physical:
+    status: NOT_APPLICABLE
+    evidence: []
+    note: R4 烧录与实体刺激未授权，本次任务不涉及物理验证。
+acceptance_matrix:
+- id: r1-integrated-change
+  dimension: STATE_ISOLATION
+  subject_devices:
+  - room_node_01
+  unaffected_devices: []
+  status: PASS
+  evidence:
+  - gateway/iot_gateway/cloud.py ensure_device_registration 已集成
+  - gateway/iot_gateway/iotda.py 设备 CRUD 方法已集成
+  - gateway/iot_gateway/cli.py register-device action 已集成
+  - gateway/run.ps1 RegisterDevice 映射已集成
+  note: R1 改动已集成到项目主代码，不是孤立示例。
+- id: r2-build-test
+  dimension: FAILURE_ISOLATION
+  subject_devices:
+  - room_node_01
+  unaffected_devices: []
+  status: PASS
+  evidence:
+  - python -m unittest discover -s gateway/tests -v => 69 tests OK
+  note: R2 软件测试通过，无 R3/R4 副作用。
+- id: r3-cloud-registration-readback
+  dimension: CLOUD_MAPPING_ISOLATION
+  subject_devices:
+  - room_node_01
+  unaffected_devices: []
+  status: PASS
+  evidence:
+  - R3 readback device_id=6a7a8f667f2e6c302f8e069d_SmartLight_01
+  - R3 readback device_name=SmartLight_01
+  - R3 readback product_id=6a7a8f667f2e6c302f8e069d
+  - R3 readback ok=true
+  note: 云端 readback 与 Gateway 映射一致，未影响无关设备。
+capabilities_before:
+- capability_id: cloud.device.registration
+  lifecycle: ABSENT
+  provider: null
+  definition:
+    inputs: {}
+    outputs: {}
+    contract_path: null
+    related_command: null
+    related_tool: null
+    semantics: 任务前仓库不具备 IoTDA 设备注册生产函数。
+  verification:
+    claim: ABSENCE
+    status: VERIFIED
+    scope: REPO
+    evidence_level: E0
+    sources:
+    - engineering/registry/capabilities.yaml
+- capability_id: gateway.device.mapping
+  lifecycle: ABSENT
+  provider: null
+  definition:
+    inputs: {}
+    outputs: {}
+    contract_path: null
+    related_command: null
+    related_tool: null
+    semantics: 任务前仓库不具备设备映射对齐生产函数。
+  verification:
+    claim: ABSENCE
+    status: VERIFIED
+    scope: REPO
+    evidence_level: E0
+    sources:
+    - engineering/registry/capabilities.yaml
+capabilities_after:
+- capability_id: cloud.device.registration
+  lifecycle: CURRENT
+  provider: room_node_01
+  definition:
+    inputs:
+      device_name: string
+    outputs:
+      status: OK|ERROR
+      device_id: string
+    contract_path: null
+    related_command: null
+    related_tool: null
+    semantics: ensure_device_registration 执行 inventory→diff→apply→readback 序列，对齐 IoTDA 设备注册。
+  verification:
+    claim: PRESENCE
+    status: VERIFIED
+    scope: CLOUD
+    evidence_level: E3
+    sources:
+    - gateway/iot_gateway/cloud.py
+    - gateway/iot_gateway/iotda.py
+    - gateway/tests/test_cloud.py
+    note: R1/R2/R3 完成，云端 readback 确认设备对齐。
+- capability_id: gateway.device.mapping
+  lifecycle: CURRENT
+  provider: room_node_01
+  definition:
+    inputs: {}
+    outputs:
+      cloud_device_id: string
+      logical_device_id: string
+      product_id: string
+    contract_path: null
+    related_command: null
+    related_tool: null
+    semantics: GatewayConfig 持有 cloud_device_id/logical_device_id/product_id/device_name 映射，ensure_device_registration 读取并对齐。
+  verification:
+    claim: PRESENCE
+    status: VERIFIED
+    scope: GATEWAY
+    evidence_level: E3
+    sources:
+    - gateway/iot_gateway/config.py
+    - gateway/iot_gateway/cloud.py
+    - gateway/tests/test_cloud.py
+    - gateway/tests/test_config.py
+    note: R1 config 新增 device_name 与外部 device_secret 字段；R3 readback 确认映射一致。
+remaining_unknowns: []
+status: COMPLETED

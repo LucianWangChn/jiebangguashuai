@@ -31,6 +31,8 @@ def load_environment(root: Path) -> dict[str, str]:
         "IOTDA_APP_ACCESS_CODE": _first(mqtt, "access_code"),
         "HUAWEICLOUD_ACCESS_KEY_ID": user_keys.get("Access Key Id", ""),
         "HUAWEICLOUD_SECRET_ACCESS_KEY": user_keys.get("Secret Access Key", ""),
+        "CODEARTS_CLI_AK": user_keys.get("Access Key Id", ""),
+        "CODEARTS_CLI_SK": user_keys.get("Secret Access Key", ""),
     }
     for name, value in values.items():
         if value:

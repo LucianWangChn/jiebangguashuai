@@ -439,3 +439,71 @@ memories:
     superseded_by: null
     created_at: "2026-08-24T20:58:00+08:00"
     updated_at: "2026-08-24T20:58:00+08:00"
+
+  - memory_id: iotda.device-registration-create-path
+    title: IoTDA 设备已存在的 readback 不能替代创建设备分支验证
+    status: ACTIVE
+    status_reason: 本轮云端注册监督发现 existing-device readback 通过但 create payload 测试不足，已由单测和实现修正覆盖
+    category: FAILURE_PATTERN
+    scope:
+      layers: [CLOUD_MODEL, GATEWAY, TEST]
+      modules: [gateway, engineering]
+      environments: [Huawei_IoTDA, CodeArts_CLI]
+      keywords: [device-registration, create-device, auth_info, device-secret, readback]
+    problem:
+      symptoms:
+        - 云端已有设备 readback 通过，但未实际覆盖缺失设备 create 分支
+        - create payload 使用不确定字段或缺少 auth_info
+        - 调试日志可能打印或保存 IoTDA auth_info.secret
+      context: CodeArts 或监督器实现 Huawei IoTDA 设备注册、Gateway 映射和 R3 云端最小写操作时
+    root_cause: 只验证 existing-device update/readback 会掩盖 create-device API 语义、设备 secret 外部注入和日志脱敏边界
+    resolution:
+      actions:
+        - 按 IoTDA 公开 API 规范构造 create payload：node_id、device_name、product_id、auth_info
+        - device_secret 只能来自环境变量或外部凭据目录，不从版本库配置读取
+        - 缺少 device_secret 时 create 分支必须失败并解释缺口
+        - product_id 与已注册设备不匹配时停止并报告，不尝试 PUT 修改 product_id
+        - 保存 CodeArts raw/session 日志前必须确认不含 auth_info.secret；若已泄露，只保留脱敏证据
+      stop_conditions:
+        - 不能确认 create-device API 字段来源时不得执行 R3 create
+        - 无法脱敏 raw 日志时不得把日志作为可共享证据
+    applicability:
+      when:
+        - 新增或修改 cloud.device.registration
+        - 运行 CodeArts 云端注册盲测
+        - 现有设备恰好已存在且 readback 成功
+      not_when:
+        - 纯只读云端 inventory
+        - 不涉及 IoTDA 设备创建或认证信息
+    evidence:
+      - kind: TEST
+        level: E1
+        source: gateway/tests/test_cloud.py
+        locator: test_payload_uses_iotda_device_create_fields_and_external_secret
+        assertion: create payload 使用 node_id/device_name/auth_info，缺少 device_secret 失败，product_id mismatch 不执行危险更新
+        result: PASS
+        verified_at: "2026-08-24T22:49:00+08:00"
+        repository_revision:
+          kind: WORKTREE
+          commit: 95030fc2c34e724b5f63c93004e34bb8e66575a0
+          content_sha256: 41fe1cef089b5db9b81b7b4aa8b341d840fc6121ea3d8212e6ffa90abef43d65
+        artifact: null
+      - kind: TEST
+        level: E1
+        source: gateway/tests/test_config.py
+        locator: test_device_secret_loads_only_from_environment
+        assertion: device_secret 不从版本库配置读取，redacted 输出不包含 secret 值
+        result: PASS
+        verified_at: "2026-08-24T22:49:00+08:00"
+        repository_revision:
+          kind: WORKTREE
+          commit: 95030fc2c34e724b5f63c93004e34bb8e66575a0
+          content_sha256: 6a2d9def3232ae2e1b8a691abb3a7db688eb44356278fffba1e8c0539d89430f
+        artifact: null
+    limitations:
+      - 本记忆只约束 IoTDA 注册路径和证据处理，不授予云端写操作权限
+      - IoTDA API 可能变化，每次 R3 前仍需查看当前 SDK、仓库封装或公开 API 文档
+    supersedes: []
+    superseded_by: null
+    created_at: "2026-08-24T22:49:00+08:00"
+    updated_at: "2026-08-24T22:49:00+08:00"

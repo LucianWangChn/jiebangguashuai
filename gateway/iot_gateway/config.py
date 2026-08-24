@@ -48,6 +48,7 @@ class GatewayConfig:
     cloud_device_id: str
     logical_device_id: str
     product_id: str
+    device_secret: str = ""
     service_id: str = "smarthome"
     property_topic: str = "sensor_data"
     contract_topic: str = "device_contract"
@@ -55,6 +56,7 @@ class GatewayConfig:
     shadow_timeout_seconds: float = 8.0
     stale_after_seconds: float = 15.0
     control_owner: str = "presence_policy"
+    device_name: str = ""
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "control_owner", validate_control_owner(self.control_owner))
@@ -113,6 +115,7 @@ class GatewayConfig:
                 "GATEWAY_LOGICAL_DEVICE_ID", default=str(device.get("logical_device_id", ""))
             ),
             product_id=_env("GATEWAY_PRODUCT_ID", default=str(device.get("product_id", ""))),
+            device_secret=_env("GATEWAY_DEVICE_SECRET", "IOTDA_DEVICE_SECRET"),
             service_id=str(device.get("service_id", "smarthome")),
             property_topic=str(topics.get("properties", "sensor_data")),
             contract_topic=str(topics.get("contract", "device_contract")),
@@ -122,6 +125,9 @@ class GatewayConfig:
             control_owner=_env(
                 "GATEWAY_CONTROL_OWNER",
                 default=str(runtime.get("control_owner", "presence_policy")),
+            ),
+            device_name=_env(
+                "GATEWAY_DEVICE_NAME", default=str(device.get("name", ""))
             ),
         )
 
@@ -154,6 +160,7 @@ class GatewayConfig:
             "iam_password",
             "app_access_key",
             "app_access_code",
+            "device_secret",
         ):
             result[name] = "[SET]" if result[name] else "[MISSING]"
         return result

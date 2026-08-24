@@ -49,7 +49,7 @@
         "path": "engineering/memory/records.yaml",
         "schema": "engineering/schemas/engineering-memory.schema.json",
         "status": "SOFTWARE_VERIFIED",
-        "active_records": 7,
+        "active_records": 8,
         "retrievable_status": "ACTIVE_ONLY",
         "evidence_model": "PER_ITEM_SOURCE_LOCATOR_REVISION_AND_E2_PLUS_ARTIFACT",
         "validation": "REPOSITORY_CONTAINMENT_LOCATOR_REVISION_SUPERSESSION_AND_ACTIVE_COUNT",
@@ -98,10 +98,15 @@
       "status": "TARGET",
       "target": "E5"
     },
-    "sensor_temperature_humidity_read": {
-      "status": "PARTIAL",
-      "note": "AHT20 驱动已实现并构建通过（E1）；尚未烧录到实板验证采集行为（E4）",
-      "target": "E4"
+    "cloud_device_registration": {
+      "status": "VERIFIED",
+      "note": "R1 仓库实现 ensure_device_registration 与 IoTDA 设备 CRUD；创建设备 payload 使用 node_id/device_name/auth_info 且设备 secret 仅从环境注入；R2 69 项软件测试通过；R3 云端 readback 确认 device_name=SmartLight_01 与 product_id 对齐（E3）",
+      "target": "E3"
+    },
+    "gateway_device_mapping": {
+      "status": "VERIFIED",
+      "note": "R1 config.py 新增 device_name 与外部 device_secret 字段，cloud.py 新增生产函数；R2 软件测试通过；R3 云端 readback 确认映射一致（E3）",
+      "target": "E3"
     }
   },
   "physical_devices": [
@@ -115,18 +120,20 @@
       "firmware_sha256": "4a2bf8b7c0124bccad49642ad3f1e7d5e6d326aaca21252b1e7b6d49c4e8101b",
       "boot_id": "boot-56c8660a81d71904",
       "cloud_device_name": "SmartLight_01",
-      "cloud_device_id_source": ".local/gateway/config.json",
+      "cloud_device_id": "6a7a8f667f2e6c302f8e069d_SmartLight_01",
+      "product_id": "6a7a8f667f2e6c302f8e069d",
+      "cloud_device_id_source": "gateway/iot_gateway/cloud.py ensure_device_registration cloud readback 2026-08-24",
       "board_revision": "UNKNOWN"
     }
   ],
   "active_task": {
-    "task_id": "ws63-temperature-humidity-blind-r1r2",
-    "task_path": "engineering/examples/ws63-temperature-humidity-blind-r1r2.task.yaml"
+    "task_id": "cloud-gateway-device-registration-oneshot",
+    "task_path": "engineering/examples/cloud-gateway-device-registration-oneshot.task.yaml"
   },
   "next_engineering_gate": {
-    "status": "R1_R2_COMPLETED_E4_PENDING_R4",
-    "classification": "EVOLVE_DEVICE_COMPLETED_R1_R2",
-    "constraint": "COM3_PROTECTED_FOR_ROOM_NODE_01; AHT20_E4_REQUIRES_FRESH_R4_FLASH_AND_PHYSICAL_AUTHORIZATION",
-    "next_gate": "AHT20 温湿度 R1/R2 已完成（构建 E1，固件 SHA-256 6519aea7622879533275701d7e4d38da685651b66219c6aa7ec506e502ee15ec）；E4 实板采集验证需新 R4 烧录与实体刺激授权，且不得复用既有 room_node_01 的旧烧录授权。"
+    "status": "R1_R2_R3_COMPLETED_E3_VERIFIED",
+    "classification": "EVOLVE_DEVICE_COMPLETED_R1_R2_R3",
+    "constraint": "COM3_PROTECTED_FOR_ROOM_NODE_01; NEW_CAPABILITY_FACTS_MUST_BE_DISCOVERED_FROM_REPOSITORY_OR_REFERENCES",
+    "next_gate": "cloud.device.registration 与 gateway.device.mapping 已完成 R1/R2/R3（E3 云端 readback 确认）；下一项设备能力必须从用户任务进入，先做 Classification、Context、Gap 和 Impact，不得复用历史盲测答案或聊天记忆作为事实来源。"
   }
 }

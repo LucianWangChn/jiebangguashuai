@@ -151,52 +151,6 @@ capabilities:
       sources:
         - hardware/ws63/NOTES.md
 
-  - capability_id: sensor.temperature.read
-    provider: room_node_01
-    kind: SENSING
-    lifecycle: CURRENT
-    inputs: {}
-    outputs:
-      temperature_centi: integer
-    source_manifest: engineering/registry/devices/room_node_01.yaml
-    contract_path: sensors.temperature_centi
-    related_command: null
-    related_tool: get_state
-    preconditions:
-      - th_sensor_ok == true 才是当前事实
-      - gateway.availability == ONLINE 才能作为当前事实
-    verification:
-      claim: PRESENCE
-      status: PARTIAL
-      scope: DEVICE
-      evidence_level: E1
-      sources:
-        - hardware/ws63/firmware/drivers/th_sensor.c
-      note: R1/R2 仓库实现与构建证据；尚未在实板验证 AHT20 采集行为
-
-  - capability_id: sensor.humidity.read
-    provider: room_node_01
-    kind: SENSING
-    lifecycle: CURRENT
-    inputs: {}
-    outputs:
-      humidity_centi: integer
-    source_manifest: engineering/registry/devices/room_node_01.yaml
-    contract_path: sensors.humidity_centi
-    related_command: null
-    related_tool: get_state
-    preconditions:
-      - th_sensor_ok == true 才是当前事实
-      - gateway.availability == ONLINE 才能作为当前事实
-    verification:
-      claim: PRESENCE
-      status: PARTIAL
-      scope: DEVICE
-      evidence_level: E1
-      sources:
-        - hardware/ws63/firmware/drivers/th_sensor.c
-      note: R1/R2 仓库实现与构建证据；尚未在实板验证 AHT20 采集行为
-
   - capability_id: agent.gateway.device_state
     provider: agent
     kind: AGENT
@@ -268,3 +222,57 @@ capabilities:
         - agent/tests/fixture_gateway.py
         - agent/build.ps1
       note: Planner 到 localhost HTTP fixture 的命令、回读和不确定性语义已验证；尚未对实体设备执行 Agent 真实命令链
+
+  - capability_id: cloud.device.registration
+    provider: room_node_01
+    kind: RUNTIME
+    lifecycle: CURRENT
+    inputs:
+      device_name: string
+    outputs:
+      status: OK|ERROR
+      device_id: string
+    source_manifest: engineering/registry/devices/room_node_01.yaml
+    contract_path: null
+    related_command: null
+    related_tool: null
+    preconditions:
+      - R3 云端写操作授权
+      - 凭据经环境变量或 CredentialDir 注入
+    verification:
+      claim: PRESENCE
+      status: VERIFIED
+      scope: CLOUD
+      evidence_level: E3
+      sources:
+        - gateway/iot_gateway/cloud.py
+        - gateway/iot_gateway/iotda.py
+        - gateway/tests/test_cloud.py
+      note: R1 仓库实现 ensure_device_registration 与 IoTDA 设备 CRUD 方法；创建设备 payload 使用 node_id/device_name/auth_info 且设备 secret 仅从环境注入；R2 69 项软件测试通过；R3 云端 readback 确认 device_name=SmartLight_01 与 product_id 对齐
+
+  - capability_id: gateway.device.mapping
+    provider: room_node_01
+    kind: RUNTIME
+    lifecycle: CURRENT
+    inputs: {}
+    outputs:
+      cloud_device_id: string
+      logical_device_id: string
+      product_id: string
+    source_manifest: engineering/registry/devices/room_node_01.yaml
+    contract_path: null
+    related_command: null
+    related_tool: null
+    preconditions:
+      - Gateway 配置包含 cloud_device_id、logical_device_id、product_id
+    verification:
+      claim: PRESENCE
+      status: VERIFIED
+      scope: GATEWAY
+      evidence_level: E3
+      sources:
+        - gateway/iot_gateway/config.py
+        - gateway/iot_gateway/cloud.py
+        - gateway/tests/test_cloud.py
+        - gateway/tests/test_config.py
+      note: R1 config.py 新增 device_name 与外部 device_secret 字段，cloud.py 新增生产函数；R2 软件测试通过；R3 云端 readback 确认映射一致

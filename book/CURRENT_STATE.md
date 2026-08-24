@@ -17,10 +17,10 @@
 - IoTDA `smarthome` 已精确对齐为 `power/presence` 与 `set_light/set_control_mode`；课程遗留模型字段已清理，路由规则 `jbg_device_contract_v1` 已激活。
 - Engineering Harness 已建立 Device Manifest、Capability/Interface/Environment Registry、EngineeringTask/Result/Memory Schema、项目 Rule、6 个项目 Skill、结构化 Engineering Memory、Validator 与 Doctor；仓库内项目资产已通过软件校验。CodeArts CLI `26.8.8` 已实际加载项目 Rule/Skill，并完成不含具体未来设备目标的只读 Harness/Memory 验收；认证仅在本机受控进程中临时注入，当前进程没有持久认证状态。
 - Harness 已提供通用 `CREATE_DEVICE` 与 `EVOLVE_DEVICE` 模板及纯内存语义自测。仓库不预置下一台设备的名称、能力、硬件、接口、拓扑或云映射；这些信息只在用户向 CodeArts 提交具体任务后由 Gap Analysis 发现并生成草案。
+- `cloud.device.registration` 与 `gateway.device.mapping` 已完成 R1/R2/R3：`iotda.py` 新增 `list_devices/create_device/update_device/delete_device`；`cloud.py` 新增 `ensure_device_registration`（inventory → diff → apply → readback），创建设备 payload 使用 IoTDA `node_id/device_name/auth_info` 语义且设备 secret 仅从环境注入；`cli.py` 新增 `register-device` action，`run.ps1` 新增 `RegisterDevice` 映射，`config.py` 新增 `device_name` 与外部 `device_secret` 字段。69 项 Gateway 软件测试通过（E1）。R3 云端 readback 确认 `device_id=6a7a8f667f2e6c302f8e069d_SmartLight_01`、`device_name=SmartLight_01`、`product_id=6a7a8f667f2e6c302f8e069d` 对齐（E3）。
 
 ## 部分完成
 
-- AHT20 温湿度采集（`sensor.temperature.read` / `sensor.humidity.read`）已完成 R1 仓库实现与 R2 构建/软件测试：驱动 `hardware/ws63/firmware/drivers/th_sensor.c` 基于 AHT20 规格（I2C1@0x38，与 OLED 共用总线，初始化 0xBE、触发 0xAC 0x33 0x00、80ms 等待、7 字节 CRC 校验、整数 centi 换算）实现；`device_state_t`、`device_codec`、`smart_room` 主循环、CMakeLists、链接 map 守卫、Device Contract、Manifest 与 Capability Registry 已同步；工程验证、WS63 软件测试套件（含 `th_sensor.ps1` 换算/CRC 测试）和固件构建均通过（E1，固件 SHA-256 `6519aea7622879533275701d7e4d38da685651b66219c6aa7ec506e502ee15ec`）。尚未烧录到实板验证 AHT20 真实采集行为（E4），需后续 R4 授权。
 - Agent RealGatewayAdapter 目前证据为 localhost fixture 的 E1 软件验证；尚未执行 Agent → 正式 Python Gateway → IoTDA → WS63 的真实命令与事件 E2E。
 - 正式运行时拓扑已固定为 `OpenHarmony ↔ Agent ↔ Gateway ↔ IoTDA/设备`；但 Agent 当前只有命令行入口，尚未实现供 OpenHarmony 使用的请求、授权、任务状态和事件服务边界。
 - Gateway 新增的停机异常路径只有确定性软件测试；尚未在实体设备上执行断网、超时、进程中断和恢复失败注入。

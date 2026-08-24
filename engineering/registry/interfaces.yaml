@@ -70,6 +70,7 @@ interfaces:
         contract: device_contract
       management_api_uses:
         - device inventory
+        - device registration
         - product model
         - routing rules
         - commands
@@ -78,6 +79,11 @@ interfaces:
       cloud_mutation_risk: R3_CLOUD_MUTATION
       device_registration:
         risk: R3_CLOUD_MUTATION
+        implementation:
+          client_methods: IoTDAClient.list_devices/create_device/update_device/delete_device
+          orchestration: cloud.ensure_device_registration
+          cli_entry: register-device
+          run_ps1_action: RegisterDevice
         required_sequence:
           - read_only_inventory
           - mutation_plan_diff
@@ -86,9 +92,16 @@ interfaces:
           - gateway_mapping_test
         credential_boundary: SECRET_EXTERNAL
         cleanup_required_on_failure: true
+        verified_at: 2026-08-24
+        evidence_level: E3
     sources:
       - gateway/README.md
       - gateway/iot_gateway
+      - gateway/iot_gateway/cloud.py
+      - gateway/iot_gateway/iotda.py
+      - gateway/iot_gateway/config.py
+      - gateway/iot_gateway/cli.py
+      - gateway/tests/test_cloud.py
 
   - id: gateway_agent
     owner: gateway/iot_gateway/api.py

@@ -125,18 +125,6 @@ bool device_runtime_update_inputs(device_runtime_t *runtime, bool motion_detecte
     return transition->motion_changed || transition->brightness_changed || transition->light_changed;
 }
 
-bool device_runtime_update_environment(device_runtime_t *runtime, int16_t temperature_centi,
-    int16_t humidity_centi, bool sensor_ok)
-{
-    bool changed = runtime->state.th_sensor_ok != sensor_ok ||
-        runtime->state.temperature_centi != temperature_centi ||
-        runtime->state.humidity_centi != humidity_centi;
-    runtime->state.temperature_centi = temperature_centi;
-    runtime->state.humidity_centi = humidity_centi;
-    runtime->state.th_sensor_ok = sensor_ok;
-    return changed;
-}
-
 void device_runtime_execute_command(device_runtime_t *runtime, const device_command_t *command, uint64_t uptime_ms,
     device_light_apply_fn apply_light, void *apply_context, device_transition_t *transition,
     device_command_result_t *result)

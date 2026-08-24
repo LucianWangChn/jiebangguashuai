@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from .api import GatewayApiServer
-from .cloud import ensure_cloud_configuration, load_capability_patch
+from .cloud import ensure_cloud_configuration, ensure_device_registration, load_capability_patch
 from .command import CommandExecutor, CommandLedger, make_command
 from .config import CONTROL_OWNERS, GatewayConfig
 from .contract import ContractCodec
@@ -33,6 +33,10 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers.add_parser("doctor", help="check configuration, device status and shadow")
     cloud = subparsers.add_parser("sync-cloud", help="plan or apply product/routing changes")
     cloud.add_argument("--apply", action="store_true")
+
+    register = subparsers.add_parser("register-device", help="plan or apply IoTDA device registration")
+    register.add_argument("--apply", action="store_true")
+    register.add_argument("--device-name", default="")
 
     listen = subparsers.add_parser("listen", help="listen to both application MQTT topics")
     listen.add_argument("--seconds", type=float, default=20)
@@ -69,6 +73,8 @@ def main(argv: list[str] | None = None) -> int:
             return _doctor(config)
         if args.action == "sync-cloud":
             return _sync_cloud(config, args.apply)
+        if args.action == "register-device":
+            return _register_device(config, args.apply, args.device_name)
         if args.action == "listen":
             return _listen(config, args.seconds)
         if args.action == "command":
@@ -124,6 +130,16 @@ def _sync_cloud(config: GatewayConfig, apply: bool) -> int:
     client = IoTDAClient(config)
     patch = load_capability_patch(GATEWAY_ROOT / "cloud" / "smarthome-capabilities.json")
     result = ensure_cloud_configuration(client, config, patch, apply)
+    result["ok"] = True
+    _emit(result)
+    return 0
+
+
+def _register_device(config: GatewayConfig, apply: bool, device_name: str) -> int:
+    config.require_device()
+    client = IoTDAClient(config)
+    name = device_name or config.device_name or config.logical_device_id
+    result = ensure_device_registration(client, config, name, apply)
     result["ok"] = True
     _emit(result)
     return 0

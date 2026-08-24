@@ -33,7 +33,6 @@
       "smart_room\\.c\\.obj",
       "device_runtime\\.c\\.obj",
       "oled_display\\.c\\.obj",
-      "th_sensor\\.c\\.obj",
       "wifi_station\\.c\\.obj",
       "iotda_mqtt\\.c\\.obj",
       "MQTTClient\\.c\\.obj",
