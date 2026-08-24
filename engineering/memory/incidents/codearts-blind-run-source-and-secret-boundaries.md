@@ -21,6 +21,7 @@ The session was interrupted before using those credentials for cloud mutation. T
 - CodeArts model discovery can list a model that later returns `InferHub.ModelArts.81112.403`; treat that as a model resource failure, switch to another listed model once, and do not rewrite repository facts before a real session starts.
 - On Windows, `python validate_engineering.py 2>&1 | Select-Object -First ...` or `Select-String -SimpleMatch` can mask failures or truncate the only decisive lines. Empty filtered output and a pipeline exit code are not PASS evidence.
 - CodeArts can make schema-invalid YAML/Registry edits while trying to summarize evidence. The supervisor must run the full validator and inspect the diff before accepting the run.
+- CodeArts can write `cloud_model_plan.products[]` with plausible but schema-wrong keys such as `product_id` and `manifest_path`; validators must report this as a normal schema/semantic error, not crash with `KeyError`.
 - From the repository root, `PYTHONPATH="."` does not expose `gateway/iot_gateway` as importable `iot_gateway`; Gateway tests must either run with `PYTHONPATH="gateway"` from the root or run from `gateway/` with `PYTHONPATH="."`.
 - A cloud-gateway R3 run that receives a credential directory can still violate scope by enumerating or reading non-task files such as `MaasKey.txt` or `wifi密码.txt`; wrapper redaction reduces log damage but does not make that run acceptable.
 - Child output can contain secret-like values that were not loaded into the wrapper environment, such as generic `sk-...` API keys. The wrapper needs shape-based fallback redaction in addition to exact current-environment markers.
@@ -48,6 +49,7 @@ The session was interrupted before using those credentials for cloud mutation. T
 - Generated helpers must fail the run if raw CodeArts command events dump `ENV:*`, echo `$env:*`, or read/list `.local/codearts_r1r2_runs`.
 - For cloud-gateway R2/R3, prefer `python ./tools/run_gateway_cloud_checks.py --target-device <logical_device_id>` so CodeArts does not improvise PowerShell pipelines around validator, tests, doctor or sync-cloud.
 - After CodeArts writes task, Registry or book state, run the full Engineering Validator, the relevant complete tests, and a human diff review; repair only task-scoped schema or evidence issues before committing.
+- Cloud-gateway prompts and prepared task fixtures must show the exact `cloud_model_plan.products[]` field names: `product_ref`, `disposition`, `logical_devices`, `services`, `exact_model_manifest`, `apply_mode`, `compatibility_status`, and `evidence`.
 - If a session crosses the task boundary, interrupt it, freeze Git status/diff, sanitize local logs, record the incident, and restart from a clean baseline.
 - Keep CodeArts discovery bounded: use targeted search, schema parsing and line-limited reads for large state/Memory files; require a short phase completion marker after discovery, plan, cloud apply, gateway edit, tests and build. If two attempts at the same phase produce no new evidence or diagnosis, stop the loop and restart with a narrower prompt.
 - Credential output wrappers must redact secret-like values and configure stdout to UTF-8 with replacement before writing streamed CodeArts output; add a Unicode child-output regression test when this boundary changes.
@@ -80,6 +82,10 @@ A follow-up run used the canonical Gateway check command and completed Gateway t
 ### Cloud Gateway Final One-Shot 2026-08-25 05:10
 
 A fresh one-shot run from the hardened branch correctly used the canonical `tools/run_gateway_cloud_checks.py` command and completed R2/R3 readback, but then regressed during final self-checks: it used `Select-Object -First` for Memory search, used `Select-Object -Last` to truncate final Gateway test output, and continued after an Engineering Validator traceback instead of treating it as a failing verification. The run's task/book edits were discarded. Future prompts must state that any `Select-Object -First/-Last/-Skip` command invalidates the run, and that after the canonical Gateway check succeeds, any post-edit revalidation must rerun the canonical command or the listed no-pipeline equivalent.
+
+### Cloud Gateway Final One-Shot 2026-08-25 05:20
+
+A follow-up run started from the hardened branch, used the canonical Gateway check, and obtained R2/R3 green evidence. It then wrote the active EngineeringTask with schema-wrong `cloud_model_plan.products[]` keys, causing `validate_engineering.py` to raise `KeyError: 'disposition'`, and immediately inspected the traceback with `Select-Object -First 20`. The run was interrupted and its worktree remains invalid as acceptance evidence. Future tools must seed a valid unknown cloud-product shape, make prompts name the exact schema fields, and keep validator semantic checks tolerant of schema-invalid task documents.
 
 ## Verification Notes
 

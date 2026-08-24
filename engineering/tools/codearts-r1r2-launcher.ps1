@@ -60,7 +60,13 @@ try {
         exit $prepareExit
     }
 
-    $commandsLine = $prepareOutput | Where-Object { $_ -like "commands=*" } | Select-Object -First 1
+    $commandsLine = ""
+    foreach ($line in $prepareOutput) {
+        if ($line -like "commands=*") {
+            $commandsLine = $line
+            break
+        }
+    }
     if ([string]::IsNullOrWhiteSpace($commandsLine)) {
         throw "prepare_codearts_r1r2.py did not print a commands=... line."
     }

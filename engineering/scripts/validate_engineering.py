@@ -92,6 +92,10 @@ def _validate(path: Path, schema_name: str) -> list[str]:
     return errors
 
 
+def _schema_valid(path: Path, schema_name: str) -> bool:
+    return not _validate(path, schema_name)
+
+
 def _known_value(document: dict[str, Any], field: str) -> Any:
     value = document.get(field)
     return value.get("value") if isinstance(value, dict) else value
@@ -485,6 +489,27 @@ def _capability_snapshot_semantic_errors(document: dict[str, Any], label: str) -
                 errors.append(
                     f"{label}: {collection} TARGET/UNKNOWN capability "
                     f"{item.get('capability_id')!r} must not assign a provider"
+                )
+    return errors
+
+
+def _cloud_product_semantic_errors(cloud_plan: dict[str, Any], label: str) -> list[str]:
+    errors: list[str] = []
+    products = cloud_plan.get("products", [])
+    if not isinstance(products, list):
+        return errors
+    for index, product in enumerate(products):
+        if not isinstance(product, dict):
+            continue
+        disposition = product.get("disposition")
+        apply_mode = product.get("apply_mode")
+        if disposition is None or apply_mode is None:
+            errors.append(f"{label}: cloud_model_plan.products[{index}] is missing schema-required fields")
+            continue
+        if disposition == "REUSE_EXISTING" and apply_mode == "EXACT_REPLACE":
+            if product.get("compatibility_status") != "VERIFIED" or not product.get("evidence"):
+                errors.append(
+                    f"{label}: reused product EXACT_REPLACE requires verified compatibility evidence"
                 )
     return errors
 
@@ -889,6 +914,7 @@ def _task_semantic_errors(
     document: dict[str, Any], label: str, logical_ids: set[str]
 ) -> list[str]:
     errors = _capability_snapshot_semantic_errors(document, label)
+    errors.extend(_cloud_product_semantic_errors(document.get("cloud_model_plan", {}), label))
     task_type = str(document.get("type", ""))
     target_device = str(document.get("target_device", ""))
     classification = document.get("classification", {})
@@ -1671,18 +1697,29 @@ def _custom_checks() -> tuple[list[str], list[str]]:
 
     example_root = ENGINEERING_ROOT / "examples"
     all_example_paths = sorted(path for path in example_root.rglob("*") if path.is_file())
-    task_fixture_paths = [path for path in all_example_paths if path.name.endswith(".task.yaml")]
+    task_fixture_paths = [
+        path
+        for path in all_example_paths
+        if path.name.endswith(".task.yaml") and _schema_valid(path, "engineering-task.schema.json")
+    ]
     manifest_fixture_paths = [
         path for path in all_example_paths if path.name.endswith(".manifest.yaml")
+        and _schema_valid(path, "device-manifest.schema.json")
     ]
-    result_fixture_paths = [path for path in all_example_paths if path.name.endswith(".result.yaml")]
+    result_fixture_paths = [
+        path
+        for path in all_example_paths
+        if path.name.endswith(".result.yaml") and _schema_valid(path, "engineering-result.schema.json")
+    ]
     cloud_plan_fixture_paths = [
         path for path in all_example_paths if path.name.endswith(".cloud-change-plan.json")
+        and _schema_valid(path, "cloud-change-plan.schema.json")
     ]
     preflight_fixture_paths = [
         path
         for path in all_example_paths
         if path.name.endswith(".device-deployment-preflight.json")
+        and _schema_valid(path, "device-deployment-preflight.schema.json")
     ]
     all_example_relative = [str(path.relative_to(REPO_ROOT)).replace("\\", "/") for path in all_example_paths]
     task_documents_by_path = {
@@ -1974,12 +2011,7 @@ def _custom_checks() -> tuple[list[str], list[str]]:
                     errors.append(f"{relative}: EXACT_REPLACE requires model_manifest and affected_devices")
                 if exact_apply["compatibility_status"] != "VERIFIED":
                     errors.append(f"{relative}: EXACT_REPLACE requires VERIFIED compatibility")
-        for product in cloud_plan["products"]:
-            if product["disposition"] == "REUSE_EXISTING" and product["apply_mode"] == "EXACT_REPLACE":
-                if product["compatibility_status"] != "VERIFIED" or not product["evidence"]:
-                    errors.append(
-                        f"{relative}: reused product EXACT_REPLACE requires verified compatibility evidence"
-                    )
+        errors.extend(_cloud_product_semantic_errors(cloud_plan, str(relative)))
 
         matrix = document["acceptance_matrix"]
         dimensions = [str(item["dimension"]) for item in matrix]

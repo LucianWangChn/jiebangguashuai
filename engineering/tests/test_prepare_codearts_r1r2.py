@@ -115,6 +115,7 @@ class CodeArtsR1R2PrepareTests(unittest.TestCase):
             text,
         )
         self.assertIn("if ($ReplaceExamples -or $autoReplaceExamples)", text)
+        self.assertNotIn("Select-Object -First 1", text)
 
     def test_cloud_gateway_prompt_contains_bounded_phase_guardrails(self) -> None:
         local_root = REPO_ROOT / ".local"
@@ -144,6 +145,8 @@ class CodeArtsR1R2PrepareTests(unittest.TestCase):
             self.assertIn("Select-String -SimpleMatch", text)
             self.assertIn("不需要仓库改动", text)
             self.assertIn("幂等依据", text)
+            self.assertIn("`product_ref`、`disposition`、`logical_devices`", text)
+            self.assertIn("不得写成 `product_id` 或 `manifest_path`", text)
             self.assertIn("只提取最小事实和接口签名", text)
             self.assertIn("不得用 `echo $env:...`", text)
             self.assertIn("fresh clone probe directories", text)
@@ -185,6 +188,38 @@ class CodeArtsR1R2PrepareTests(unittest.TestCase):
             self.assertIn("`MaasKey.txt`", text)
             self.assertIn("`wifi密码.txt`", text)
             self.assertIn("即使 wrapper 会脱敏", text)
+
+    def test_cloud_gateway_bound_task_uses_valid_cloud_product_shape(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="prepare-codearts-cloud-shape-") as directory:
+            root = Path(directory)
+            examples = root / "engineering" / "examples"
+            devices = root / "engineering" / "registry" / "devices"
+            (root / "book").mkdir(parents=True)
+            examples.mkdir(parents=True)
+            devices.mkdir(parents=True)
+            (root / "book" / "project.json").write_text("{}\n", encoding="utf-8")
+            (devices / "room_node_01.yaml").write_text("identity: {}\n", encoding="utf-8")
+
+            with mock.patch.object(prepare, "REPO_ROOT", root), mock.patch.object(
+                prepare, "EXAMPLES_ROOT", examples
+            ):
+                result = prepare._bind_active_task(
+                    goal="gateway",
+                    task_id="gateway-task",
+                    target_device="room_node_01",
+                    requested_capabilities=["gateway.device.routing"],
+                    replace_examples=False,
+                    profile="cloud-gateway",
+                    allow_r3_cloud=True,
+                )
+
+            task_text = (root / result["task_path"]).read_text(encoding="utf-8")
+            self.assertIn("product_ref: UNKNOWN", task_text)
+            self.assertIn("disposition: UNKNOWN", task_text)
+            self.assertIn("logical_devices:", task_text)
+            self.assertIn("exact_model_manifest: null", task_text)
+            self.assertNotIn("product_id:", task_text)
+            self.assertNotIn("manifest_path: gateway", task_text)
 
     def test_replace_examples_preserves_registry_examples_and_replaces_old_active_task(self) -> None:
         with tempfile.TemporaryDirectory(prefix="prepare-codearts-replace-") as directory:
