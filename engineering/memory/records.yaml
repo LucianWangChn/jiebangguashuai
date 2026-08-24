@@ -1224,7 +1224,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: fcce0f580a95b2371263d4ce91e69b9562b38bf1
-          content_sha256: 87ae810e8793640a8923762ddf889e5237da561830489b2146b02e1d5f04e14a
+          content_sha256: bdd4808077a917ae71754ab3db9f905ede22c976e83cdf9ed4bbf9d0e39095e4
         artifact: null
       - kind: INCIDENT_REPORT
         level: E1
@@ -1475,7 +1475,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: 0e128d594f202f2522b26cdd3a32e9fdb1bc4cf6
-          content_sha256: 15032974985d175471f6861a6b5c0ca6202f6efff172c4484084ae45dd10a3d2
+          content_sha256: d3eedba3fb783c086cc5f6bde437e703e1feaa3d930828ad392271ebf99a9060
         artifact: null
       - kind: SOURCE_REVIEW
         level: E1
@@ -1547,7 +1547,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: 1d72eb78b5e545f814201f0d3efdced42699d8f1
-          content_sha256: 15032974985d175471f6861a6b5c0ca6202f6efff172c4484084ae45dd10a3d2
+          content_sha256: d3eedba3fb783c086cc5f6bde437e703e1feaa3d930828ad392271ebf99a9060
         artifact: null
       - kind: INCIDENT_REPORT
         level: E0
@@ -1559,7 +1559,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: e292f9b888adc3cd3902fd5f44cad17fd93ef717
-          content_sha256: 15032974985d175471f6861a6b5c0ca6202f6efff172c4484084ae45dd10a3d2
+          content_sha256: d3eedba3fb783c086cc5f6bde437e703e1feaa3d930828ad392271ebf99a9060
         artifact: null
       - kind: INCIDENT_REPORT
         level: E0
@@ -1571,7 +1571,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: 73f4fe6de2a7aa47b689eb29001b9b86901c3dd7
-          content_sha256: 15032974985d175471f6861a6b5c0ca6202f6efff172c4484084ae45dd10a3d2
+          content_sha256: d3eedba3fb783c086cc5f6bde437e703e1feaa3d930828ad392271ebf99a9060
         artifact: null
       - kind: INCIDENT_REPORT
         level: E0
@@ -1583,7 +1583,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: f9004f653880ceaafc1278ac8c8228aba3301744
-          content_sha256: 15032974985d175471f6861a6b5c0ca6202f6efff172c4484084ae45dd10a3d2
+          content_sha256: d3eedba3fb783c086cc5f6bde437e703e1feaa3d930828ad392271ebf99a9060
         artifact: null
       - kind: INCIDENT_REPORT
         level: E0
@@ -1595,7 +1595,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: d723680f592920c50d02a87009ef1c1517c2af28
-          content_sha256: 15032974985d175471f6861a6b5c0ca6202f6efff172c4484084ae45dd10a3d2
+          content_sha256: d3eedba3fb783c086cc5f6bde437e703e1feaa3d930828ad392271ebf99a9060
         artifact: null
       - kind: SOURCE_REVIEW
         level: E1
@@ -1631,7 +1631,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: d55959e105fa3531af058c5ec2246cb10cb35f6f
-          content_sha256: 15032974985d175471f6861a6b5c0ca6202f6efff172c4484084ae45dd10a3d2
+          content_sha256: d3eedba3fb783c086cc5f6bde437e703e1feaa3d930828ad392271ebf99a9060
         artifact: null
       - kind: INCIDENT_REPORT
         level: E0
@@ -1643,7 +1643,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: d55959e105fa3531af058c5ec2246cb10cb35f6f
-          content_sha256: 15032974985d175471f6861a6b5c0ca6202f6efff172c4484084ae45dd10a3d2
+          content_sha256: d3eedba3fb783c086cc5f6bde437e703e1feaa3d930828ad392271ebf99a9060
         artifact: null
       - kind: INCIDENT_REPORT
         level: E0
@@ -1655,7 +1655,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: 33b2d5386fc7fcc6aa7f2dd54c83d0a07c47c696
-          content_sha256: 15032974985d175471f6861a6b5c0ca6202f6efff172c4484084ae45dd10a3d2
+          content_sha256: d3eedba3fb783c086cc5f6bde437e703e1feaa3d930828ad392271ebf99a9060
         artifact: null
       - kind: INCIDENT_REPORT
         level: E0
@@ -1667,7 +1667,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: 2f8268129ef343c75d8ef9541b28fb7ff0e6f596
-          content_sha256: 15032974985d175471f6861a6b5c0ca6202f6efff172c4484084ae45dd10a3d2
+          content_sha256: d3eedba3fb783c086cc5f6bde437e703e1feaa3d930828ad392271ebf99a9060
         artifact: null
       - kind: INCIDENT_REPORT
         level: E0
@@ -1679,7 +1679,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: 65d1aae186b081942658762b08f0e8d5a9d19866
-          content_sha256: 15032974985d175471f6861a6b5c0ca6202f6efff172c4484084ae45dd10a3d2
+          content_sha256: d3eedba3fb783c086cc5f6bde437e703e1feaa3d930828ad392271ebf99a9060
         artifact: null
       - kind: INCIDENT_REPORT
         level: E0
@@ -1691,7 +1691,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: f8d3d432e96b457832ed7254c2bb9997390240e4
-          content_sha256: 15032974985d175471f6861a6b5c0ca6202f6efff172c4484084ae45dd10a3d2
+          content_sha256: d3eedba3fb783c086cc5f6bde437e703e1feaa3d930828ad392271ebf99a9060
         artifact: null
       - kind: INCIDENT_REPORT
         level: E0
@@ -1703,7 +1703,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: 0e8249620a60d9437a375075dc49dce202d0102f
-          content_sha256: 15032974985d175471f6861a6b5c0ca6202f6efff172c4484084ae45dd10a3d2
+          content_sha256: d3eedba3fb783c086cc5f6bde437e703e1feaa3d930828ad392271ebf99a9060
         artifact: null
       - kind: INCIDENT_REPORT
         level: E0
@@ -1715,7 +1715,19 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: c5b6f12310859b58b18a476bfc8895e89a5dec14
-          content_sha256: 15032974985d175471f6861a6b5c0ca6202f6efff172c4484084ae45dd10a3d2
+          content_sha256: d3eedba3fb783c086cc5f6bde437e703e1feaa3d930828ad392271ebf99a9060
+        artifact: null
+      - kind: INCIDENT_REPORT
+        level: E0
+        source: engineering/memory/incidents/codearts-blind-run-source-and-secret-boundaries.md
+        locator: "### Cloud Gateway Final8 2026-08-25 07:47"
+        assertion: cloud-gateway final8 在用户中断收尾前已完成 canonical check：Engineering Validator 52/52、Gateway tests 74/74、compileall、IoTDA Doctor 和 sync-cloud 全部 exit 0；因未完成 launcher closeout 和 tracked task/book 收口，该 worktree 不合并，后续成功轮只需写 schema-valid 脱敏摘要，不应为制造 diff 重写已通过 Gateway 生产函数
+        result: OBSERVED
+        verified_at: "2026-08-25T08:05:00+08:00"
+        repository_revision:
+          kind: WORKTREE
+          commit: fe8d0046b82b46bba11154e8450622f829a07da0
+          content_sha256: d3eedba3fb783c086cc5f6bde437e703e1feaa3d930828ad392271ebf99a9060
         artifact: null
       - kind: SOURCE_REVIEW
         level: E1

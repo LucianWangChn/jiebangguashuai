@@ -249,3 +249,11 @@ AK/SK、access key/code、password、secret 和 token 值做 best-effort redacti
 这不是安全边界：任何 `.local/codearts_r1r2_runs/*/codearts.raw.log` 仍必须按本机敏感证据处理，
 不得提交、推送或写入 Engineering Memory。CodeArts prompt 同时禁止通过 echo 环境变量或打印配置原文
 检查 secret 值，只允许输出 present/missing、`[SET]` 或脱敏摘要。
+
+可复用收口规则：
+
+1. 每轮 CodeArts 写入都使用新的 worktree 和新的 `-TaskId`；失败、被中断或 guard fail 的 worktree 不合并，下一轮把它加入 `-ForbidPath`。
+2. cloud-gateway 任务优先让 CodeArts 运行 `python ./tools/run_gateway_cloud_checks.py --target-device room_node_01`。这条命令一次性覆盖 Gateway config 写入、Engineering Validator、Gateway 74 项软件测试、compileall、IoTDA Doctor 和 sync-cloud readback。
+3. Git-tracked task/result/book 只保存脱敏摘要、能力状态和可复现命令，不保存 `.local/` 日志路径、raw JSONL、session export、凭据目录或本机绝对路径。
+4. 中间 validation 失败后允许 CodeArts 读 schema 修复并完整复跑；最终判定看 launcher 退出码、最后一次 `ENGINEERING_VALIDATION_OK`、guard 文件、Git diff 和监督器复跑结果。
+5. 如果本轮目标在仓库和云端已经是 current/aligned，CodeArts 可以只刷新 task/book 的目标验证状态和证据摘要；不应为了“看起来有代码改动”重写已通过的 Gateway 生产函数。

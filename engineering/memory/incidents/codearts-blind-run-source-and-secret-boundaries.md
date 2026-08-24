@@ -123,6 +123,10 @@ A fresh cloud-gateway run failed before useful apply because the prepared active
 
 A fresh cloud-gateway run completed the canonical Gateway check, corrected its schema-invalid task edits after `validate_engineering.py` reported failures, and reran Engineering Validator to `ENGINEERING_VALIDATION_OK`. The launcher still returned `CODEARTS_GUARD_FAIL VERIFICATION_STDOUT_FAILURE` because the raw-log guard treated any earlier `ENGINEERING_VALIDATION_FAILED` token as final failure. The run must not be merged because the launcher verdict is failed, but the next helper revision should distinguish recovered intermediate validation failures from a final failed validation by checking the last Engineering Validator marker in raw output. `Traceback`, YAML scanner errors, credential boundary violations and unresolved build failures remain hard guard failures.
 
+### Cloud Gateway Final8 2026-08-25 07:47
+
+After the recovered-validation guard fix, a fresh cloud-gateway run reached the canonical Gateway check successfully: Engineering Validator 52/52, Gateway Python tests 74/74, `gateway/iot_gateway` compileall, IoTDA Doctor and sync-cloud all exited 0. The supervisor interrupted the run during task/book closeout because the user accepted the current level of evidence. Its worktree remains non-mergeable because CodeArts had not completed final tracked task/book edits or launcher closeout. Reusable lesson: when canonical cloud-gateway evidence is already green and cloud state is aligned, the next accepted run should only write schema-valid sanitized task/book summaries and should not rewrite production Gateway functions for churn.
+
 ## Verification Notes
 
 This incident is a supervision-process boundary. It does not prove any cloud mutation, device behavior, firmware build, or CodeArts product defect by itself.
