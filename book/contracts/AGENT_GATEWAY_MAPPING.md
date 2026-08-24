@@ -7,6 +7,10 @@
 >
 > Python `gateway/iot_gateway/` 是正式 Gateway；Node.js `gateway.js + internal/*.js`
 > 仅为离线模拟参考，不是 Agent 的正式传输接口。
+>
+> Harmony 正式页面**不直接连接**正式 Gateway，也不使用第 10 节的诊断 relay；
+> 它只连接 [`agent/src/service/http_server.cj`](../../agent/src/service/http_server.cj)
+> 提供的 Product Agent requests / authorizations / tasks / snapshot 四接口。
 
 ## 0. 产品运行时边界
 
@@ -20,7 +24,8 @@ OpenHarmony 应用 ↔ Product Agent ↔ RealGatewayAdapter ↔ Gateway ↔ IoTD
 OpenHarmony 正式应用不得直接调用本文件的状态、事件或命令端点，也不得持有
 `GATEWAY_API_TOKEN`、IoTDA 凭据或设备 Secret。人工只读诊断可以直接访问 Gateway，
 但不属于产品主链路，也不能作为 E5 证据。`OpenHarmony ↔ Agent` 的请求、授权、任务
-状态和事件服务契约尚未冻结，应在 Harmony 正式接入前单独定义。
+状态和事件服务由 [`openharmony-agent-service-contract.md`](openharmony-agent-service-contract.md)
+单独定义；该契约当前仍为 DRAFT。
 
 ## 1. 三层名称与一一对应关系
 
@@ -387,3 +392,35 @@ Planner、Memory、Tool 业务层不得知道：
 - IoTDA/MQTT Topic；
 - Huawei Cloud 设备 ID、服务 ID 或凭据；
 - SSE 文本行格式。
+
+## 10. 非默认诊断 relay（仅限 loopback）
+
+`agent/src/api/agent_http_server.cj` 保留一条本机兼容诊断 relay。它不是 Harmony
+正式产品接口，默认拒绝启动；显式启用后也只允许绑定 `127.0.0.1`，不能改为
+`0.0.0.0`、局域网地址或其他主机名。relay 通过 `RealGatewayAdapter` 连接正式 Gateway
+（默认 `127.0.0.1:8787`），供本机协议兼容和排障使用。
+
+| 方法 | 路径 | 语义 |
+|---|---|---|
+| GET | `/health` | Agent API 状态 + 上游 Gateway 可达性（只读探测） |
+| GET | `/api/v1/devices/{logical_device_id}/snapshot` | `DeviceSnapshot` JSON（转发 `getState`） |
+| POST | `/api/v1/devices/{logical_device_id}/commands` | 请求体为完整 Device Contract `Command`，返回 `ToolExecutionResult` |
+| GET | `/api/v1/devices/{logical_device_id}/events` | SSE：转发正式 Gateway 的 `DeviceEvent`（`Accept: text/event-stream`） |
+| POST | `/api/v1/autonomy/confirm` | 正式自治链未建立时返回 `501`，不伪装成功 |
+
+命令语义沿用正式 Gateway：`request_id` 幂等、ACK + 影子回读、`UNKNOWN`
+保守映射均由 `RealGatewayAdapter` 封装。由于 relay 没有请求级 Token、主体绑定和
+独立授权门，它不能替代 Product Agent，也不能作为正式产品链路或 E5 证据。启动方式：
+
+```powershell
+# 先确保正式 Gateway 以 agent 控制权运行，并提供 Gateway Bearer Token。
+$env:JBG_AGENT_UNSAFE_RELAY_ENABLE = "true"
+$env:GATEWAY_API_TOKEN = "<Agent-to-Gateway token>"
+powershell -ExecutionPolicy Bypass -File .\agent\run.ps1 --serve-relay [device_id]
+# 可选端口：$env:JBG_AGENT_API_PORT = "8080"
+# 地址固定为 127.0.0.1；JBG_AGENT_API_ADDR 的其他值会被拒绝。
+```
+
+兼容诊断客户端可使用 SSE（stdx 无 WebSocket server）；命令受理仍不等于实体执行
+证据。若未来需要真机诊断，必须先增加独立请求认证、授权门和受控监听地址，再进行
+新的安全审查；当前实现不得通过修改环境变量绕过 loopback 限制。

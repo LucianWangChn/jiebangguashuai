@@ -15,9 +15,13 @@ Harmony / OpenHarmony 应用 ↔ Product Agent ↔ Gateway ↔ IoTDA/设备
 
 页面不会配置或调用 Gateway、IoTDA、MQTT，也不会构造设备 Command JSON。MVP 不使用事件长连接；任务恢复和状态更新均通过轮询完成。
 
+远端 Agent 可以保留显式启用的 relay 作为开发者诊断兼容，但正式页面不发现、不配置、
+也不调用该 relay。诊断 relay 不能替代 Product Agent 的请求、授权、任务和快照四接口，
+其结果也不能作为产品页面或实体闭环证据。
+
 AUTO/REMOTE 模式按钮提交 Product Agent 已注册的精确自然语言意图 `将灯光控制模式切换为 AUTO|REMOTE`，随后仍走授权、Task 与回读流程。Harmony 不解析该意图为底层动作，也不拼接设备 Command。
 
-## 离线构建
+## 本机构建
 
 在仓库根目录运行：
 
@@ -33,6 +37,12 @@ AUTO/REMOTE 模式按钮提交 Product Agent 已注册的精确自然语言意�
 - `TYPE CHECK SUCCESSFUL`
 - `BUILD SUCCESSFUL`
 - 产物 `harmony/entry/build/default/outputs/default/entry-default-unsigned.hap`
+
+脚本同时使用 DevEco bundled `ohpm` 按 `oh-package-lock.json5` 执行 `install --all`，
+避免依赖版本随机器缓存漂移。可通过 `DEVECO_STUDIO_HOME` 或兼容的 `DEVECO_HOME`
+显式指定 DevEco 根目录；脚本结束时会恢复调用者原有的 SDK、JBR、Node 与 PATH 环境。
+如果 Hvigor 对包含非 ASCII 字符的工程路径报告 `00306003 Specification Limit Violation`，
+应在纯 ASCII 路径的受控副本中执行同一构建，并保留该次源码与产物证据。
 
 `build.ps1` 会在每次运行结束时输出该次 HAP 的实际 SHA-256。该哈希只标识同一次
 构建中被保存的具体 artifact；HAP 容器包含打包元数据，当前没有可复现构建证明，

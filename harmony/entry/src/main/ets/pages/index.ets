@@ -650,7 +650,10 @@ class AgentClient {
           if (response.responseCode === 200) {
             resolve(response.result as string)
           } else {
-            reject(new AgentHttpError(response.responseCode, 'Product Agent HTTP ' + response.responseCode.toString()))
+            const detail: string = typeof response.result === 'string' && response.result.length > 0
+              ? response.result
+              : 'Product Agent HTTP ' + response.responseCode.toString()
+            reject(new AgentHttpError(response.responseCode, detail))
           }
         })
         .catch((e: Error) => { reject(e) })
@@ -677,7 +680,10 @@ class AgentClient {
           if (response.responseCode === 200 || response.responseCode === 202) {
             resolve(response.result as string)
           } else {
-            reject(new AgentHttpError(response.responseCode, 'Product Agent HTTP ' + response.responseCode.toString()))
+            const detail: string = typeof response.result === 'string' && response.result.length > 0
+              ? response.result
+              : 'Product Agent HTTP ' + response.responseCode.toString()
+            reject(new AgentHttpError(response.responseCode, detail))
           }
         })
         .catch((e: Error) => { reject(e) })
@@ -850,9 +856,11 @@ struct Index {
       clearTimeout(t)
     }
     this.flashTimers = []
-    // API 24 的 CustomDialogController.close() 在弹窗已关闭时是幂等 NOOP；
-    // SDK 不提供 isOpen()，因此生命周期清理直接关闭即可。
-    this.authDialogCtrl.close()
+    try {
+      this.authDialogCtrl.close()
+    } catch (e) {
+      // 生命周期清理不应因弹窗已经关闭而中断。
+    }
   }
 
   private configureClient(demo: boolean): void {

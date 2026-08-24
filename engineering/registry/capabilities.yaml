@@ -370,3 +370,34 @@ capabilities:
         - agent/tests/test_product_agent_service.cj
         - agent/tests/test_product_agent_http.py
       note: Cangjie --serve 与 localhost 黑盒已验证 Token、授权、主体、幂等、冲突和 UNKNOWN；TaskStore 仍为进程内，契约仍是 DRAFT，未连接正式 Gateway 或实体设备
+
+  - capability_id: agent.http_api.harmony_relay
+    provider: agent
+    kind: AGENT
+    lifecycle: CURRENT
+    inputs:
+      device_id: string
+    outputs:
+      snapshot: DeviceSnapshot
+      result: ToolExecutionResult
+      event: DeviceEvent
+    source_manifest: null
+    contract_path: DeviceSnapshot|ToolExecutionResult|DeviceEvent
+    related_command: null
+    related_tool: get_state|set_light|set_control_mode
+    preconditions:
+      - 仅通过 --serve-relay 显式启动，不得替代 Product Agent --serve
+      - JBG_AGENT_UNSAFE_RELAY_ENABLE == true
+      - JBG_AGENT_API_ADDR == 127.0.0.1
+      - GATEWAY_API_TOKEN 已由部署环境注入
+      - Gateway runtime.control_owner == agent
+    verification:
+      claim: PRESENCE
+      status: VERIFIED
+      scope: SOFTWARE
+      evidence_level: E1
+      sources:
+        - agent/src/api/agent_http_server.cj
+        - agent/src/main.cj
+        - agent/build.ps1
+      note: 仅为 loopback 诊断兼容能力，不是 OpenHarmony 正式产品路径；入口自检验证默认拒绝、显式开关和非 loopback 拒绝，既有 localhost 冒烟覆盖 health/snapshot/commands/SSE 转发与 501 语义；请求级 Token/授权、正式 Gateway 与实体设备链路仍待验

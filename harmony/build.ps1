@@ -12,6 +12,9 @@ $studioCandidates = [System.Collections.Generic.List[string]]::new()
 if (-not [string]::IsNullOrWhiteSpace($env:DEVECO_STUDIO_HOME)) {
     $studioCandidates.Add($env:DEVECO_STUDIO_HOME)
 }
+if (-not [string]::IsNullOrWhiteSpace($env:DEVECO_HOME)) {
+    $studioCandidates.Add($env:DEVECO_HOME)
+}
 
 $registryRoots = @(
     'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
@@ -57,17 +60,37 @@ if ($null -eq $studioRoot) {
 }
 
 $hvigor = Join-Path $studioRoot 'tools\hvigor\bin\hvigorw.bat'
+$ohpm = Join-Path $studioRoot 'tools\ohpm\bin\ohpm.bat'
 $nodeHome = Join-Path $studioRoot 'tools\node'
 $sdkHome = Join-Path $studioRoot 'sdk'
 $javaHome = Join-Path $studioRoot 'jbr'
 
+if (-not (Test-Path -LiteralPath $ohpm)) {
+    throw "DevEco ohpm was not found: $ohpm"
+}
+if (-not (Test-Path -LiteralPath (Join-Path $nodeHome 'node.exe'))) {
+    throw "DevEco bundled Node was not found: $nodeHome"
+}
+if (-not (Test-Path -LiteralPath (Join-Path $javaHome 'bin\java.exe'))) {
+    throw "DevEco bundled JBR was not found: $javaHome"
+}
+
 $previousSdkHome = $env:DEVECO_SDK_HOME
 $previousJavaHome = $env:JAVA_HOME
+$previousNodeHome = $env:NODE_HOME
+$previousPath = $env:PATH
 $env:DEVECO_SDK_HOME = $sdkHome
 $env:JAVA_HOME = $javaHome
+$env:NODE_HOME = $nodeHome
+$env:PATH = "$nodeHome;$javaHome\bin;$(Split-Path -Parent $ohpm);$(Split-Path -Parent $hvigor);$previousPath"
 
 Push-Location $harmonyRoot
 try {
+    & $ohpm install --all
+    if ($LASTEXITCODE -ne 0) {
+        throw "Harmony dependency install failed with exit code $LASTEXITCODE"
+    }
+
     if ($Clean) {
         & $hvigor --node-home $nodeHome clean --no-daemon
         if ($LASTEXITCODE -ne 0) {
@@ -75,7 +98,8 @@ try {
         }
     }
 
-    & $hvigor --node-home $nodeHome --mode module -p module=entry@default assembleHap --no-daemon
+    & $hvigor --node-home $nodeHome --mode module -p product=default -p module=entry@default `
+        -p buildMode=debug assembleHap --no-daemon
     if ($LASTEXITCODE -ne 0) {
         throw "Harmony build failed with exit code $LASTEXITCODE"
     }
@@ -93,4 +117,6 @@ finally {
     Pop-Location
     $env:DEVECO_SDK_HOME = $previousSdkHome
     $env:JAVA_HOME = $previousJavaHome
+    $env:NODE_HOME = $previousNodeHome
+    $env:PATH = $previousPath
 }

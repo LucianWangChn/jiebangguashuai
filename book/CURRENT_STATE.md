@@ -4,6 +4,9 @@
 
 ## 已完成
 
+- 华为云凭据已配置到 `.local/cred/`（外部注入，不入库、不提交），并通过只读 `Doctor` 验证：IAM token、IoTDA 设备查询与影子回读均成功；`SmartLight_01` 的 cloud_device_id / product_id 映射与云端返回一致；正式 Gateway 所需配置已生成于 `.local/gateway/config.json`。
+- 正式 Gateway 应用侧 MQTT 双 Topic（`sensor_data` / `device_contract`）只读订阅验证通过（`listen` 25s：broker 连接与订阅建立成功；设备离线期间 0 消息）。
+- 全量软件回归于 2026-08-24 新鲜重验通过：Engineering Validator 48 项与 Harness 单测 30/30、Gateway Python 单测 74/74、Node 契约检查 21/21、Agent RealGatewayAdapter 51/51 与 Planner→HTTP fixture 闭环、ws63 无硬件回归 8/8、非默认诊断 relay 10/10（health/snapshot/REMOTE→ON 命令/幂等重放/SSE+心跳/501/device_id 400/代理绕过）及默认 8080 就绪、`project_doctor` 全绿。这些均是各自的软件/本地证据，不能合并推导实体 E2E。
 - Device Contract v0.1-rc1 与 JSON Schema 已固定在 `book/contracts/`。
 - WS63 `v0.2.2` 已完成 PIR、光敏、RGB、OLED 驱动、本地 AUTO/REMOTE、Wi-Fi 和 IoTDA MQTT 集成。
 - 实板已连续验证启动、NTP、MQTT、属性上报、命令响应、设备影子、PIR x 明暗四状态，以及 Gateway 的 `REMOTE -> ON -> OFF -> AUTO` 和 presence 双向策略闭环。
@@ -11,6 +14,8 @@
 - Agent 的契约模型、MockDeviceAdapter、Planner、Tool、FailureRouter、Memory 与三类场景测试已迁入 `agent/`。
 - Agent `RealGatewayAdapter` 已使用 Cangjie stdx HTTP/SSE 实现正式 Gateway 映射；支持 Bearer Header、严格 localhost URL、代理绕过与目标端口校验、错误状态保守映射、SSE 心跳/分片/重连校准、并发与回调自退订及随机会话 `request_id`。`--real-command` 会在 Planner 前通过 `/health` 强制确认 `control_owner=agent`，否则不发送命令 POST；正式 Gateway 也会在 POST 边界重新检查控制权，非 Agent 模式在 executor 前返回 409 并关闭连接。
 - Agent 提供 `--real-state`、`--real-events`、`--real-command` 显式入口和 `agent/run.ps1` stdx 运行包装器；Planner → Tool → stdx HTTP → localhost 假 Gateway → 回读的软件闭环已完成，未连接正式 Gateway 或实体设备。
+- 非默认诊断兼容 relay（`agent/src/api/agent_http_server.cj`）已实现：默认绑定 `127.0.0.1:8080`，通过 `RealGatewayAdapter` 转发 `/health`、设备 snapshot/commands/events SSE，并在正式自治链未建立时对 `/api/v1/autonomy/confirm` 返回 501。localhost 10/10 冒烟覆盖 REMOTE→ON、回读、幂等、SSE+心跳、错误 device_id 和代理绕过；它不是正式产品入口，不能替代 Product Agent 的 requests/authorizations/tasks/snapshot 四接口或绕过授权。
+- Harmony 已补齐 Stage 模型工程、受控 Want 参数注入与正式 Product Agent 四接口客户端；12 项静态边界测试、ArkTS 类型检查和 unsigned HAP clean build 为 E1。另保留非默认诊断 relay 兼容路径的 SSE 有界退避重连、3 秒轮询兜底和 501 如实提示 hardening；该兼容路径不改变正式产品边界。
 - Gateway 已实现 IoTDA 双 Topic、RC1 Schema 校验、状态新鲜度、持久幂等、标准命令 ACK/影子回读和 localhost HTTP/SSE Agent API。
 - Gateway 已实现 `control_owner=presence_policy|agent`：Agent 模式不切 REMOTE、不运行 presence 策略，也不自行发灯控命令。
 - Gateway 停机软件安全链已覆盖：先关闭命令接纳、拒绝 partial-body、排空已接纳命令；HTTP 清理异常仍排空；等待 presence worker 确定退出后再恢复 AUTO；启动异常事务回滚；AUTO 未确认或关键清理失败时非零退出并保留 status/evidence。
@@ -31,11 +36,12 @@
 
 ## 部分完成
 
-- Agent RealGatewayAdapter 与 Product Agent HTTP 目前都只有 localhost fixture/黑盒的 E1 软件验证；尚未执行 Product Agent → 正式 Python Gateway → IoTDA → WS63 的真实命令、环境读取或事件 E2E。TaskStore 仅在服务进程内存中持久。
+- Agent RealGatewayAdapter、Product Agent HTTP 四接口与诊断 relay 目前都只有 localhost fixture/黑盒的 E1 软件验证；诊断 relay 的 10/10 结果不能替代 Product Agent 授权链。尚未执行 Product Agent → 正式 Python Gateway → IoTDA → WS63 的真实命令、环境读取或事件 E2E，TaskStore 也仅在服务进程内存中持久。
 - Product Agent 尚未生成结构化 CodeArts run request、启动公共 runner、消费 receipt 或把其结果原子写回 EngineeringResult；当前公共入口仍是开发者/监督器工具。
-- 正式运行时拓扑已固定为 `OpenHarmony ↔ Agent ↔ Gateway ↔ IoTDA/设备`。HTTP MVP 已实现，但 OpenHarmony—Agent 契约仍是 `0.1-draft1`，尚未经过部署和端到端错误语义验证，也未冻结为 RC。
+- 正式运行时拓扑固定为 `OpenHarmony ↔ Product Agent 四接口 ↔ Gateway ↔ IoTDA/设备`。OpenHarmony—Agent 契约仍是 `0.1-draft1`，尚未经过部署和端到端错误语义验证，也未冻结为 RC；非默认诊断 relay 只用于兼容与排障。
+- 正式 Gateway `Serve` 运行时实例尚未启动：停止路径会尝试恢复 AUTO，且设备离线时无数据可读；待硬件上电并取得授权后验证。
 - Gateway 新增的停机异常路径只有确定性软件测试；尚未在实体设备上执行断网、超时、进程中断和恢复失败注入。
-- Harmony 已有可独立 clean build 的 Stage/HAP 工程和 unsigned HAP E1 证据，但尚未签名、核验目标设备 API 兼容、安装、完成受控部署参数注入、真机网络或 Product Agent 互操作；构建成功不能替代产品运行链证据。
+- Harmony 已有可 clean build 的 Stage/HAP 工程、Product Agent 四接口边界和 unsigned HAP E1 证据；诊断 relay 兼容路径还通过 SSE 有界退避重连、轮询兜底、501 语义及 ASCII 副本构建验证。仓库非 ASCII 路径触发过 hvigor `00306003`，但这些软件证据均不能替代签名、目标 API 兼容、安装、受控部署参数、真机网络、Product Agent 互操作或实体闭环。
 - 当前活动工程任务是 `env-node-01-sle-bridge-20260824`。`env_node_01` 仍为 `UNBOUND`，只存在 `engineering/examples/env_node_01.manifest.yaml` 草案；它不在活动 Device Registry，也不在 `book/project.json.physical_devices` 中。`room_node_01` 的活动 Manifest 继续描述已验证的 SMART_ROOM/DIRECT_IOTDA 基线，目标 SLE G 演化另存为 draft Manifest。
 - 通用环境读数契约为 `0.2-env-draft1`，Harmony/OpenHarmony—Product Agent 契约为 `0.1-draft1`。两者已完成 2026-08-24 E1 兼容审查，但因云表示、签名安装、真机部署和端到端错误语义仍未知而保持 DRAFT。
 - Gateway 多设备 Runtime、异构 Schema 和 SLE 归属逻辑已达到 E1，但 `env_node_01` 没有已授权的 IoTDA 产品/服务/cloud ID，真实 bridge envelope、设备离线和 SLE 断链均未验证。
@@ -46,12 +52,13 @@
 
 ## 未完成
 
-- OpenHarmony → Agent → 正式 Python Gateway → IoTDA → 现有 WS63 → 回读 → Agent → OpenHarmony 的实体 E2E；
+- OpenHarmony → Product Agent 四接口 → 正式 Python Gateway → IoTDA → 现有 WS63 → 回读 → Product Agent → OpenHarmony 的实体 E2E；
 - Harmony/OpenHarmony—Agent 与 env-sensing 契约的 RC 冻结、HAP 签名/目标 API 兼容/安装、受控部署配置和真机展示；
 - `env_node_01` 云表示所需的 strategy、当前快照、期望模型与完整受影响 inventory，重算 plan 后的精确绑定授权、R3 应用和云端回读；
 - `env_node_01` 的 asset、确切板型/硬件版本、串口/PnP、逐资产结构化 BUILD_SUCCESS/map 结果，重算 preflight 后的精确绑定授权，以及 ENV_NODE/ROOM_NODE 烧录、启动身份、AHT20 真实读数、SLE 配对/传输/断链恢复与 Gateway 真实环境快照；
 - 实板故障降级与恢复注入；
 - `env_node_01` 的物理 asset、确切板卡/传感器型号、接线、串口、已烧录固件哈希、云表示与真实链路尚未绑定或验证。
+- 设备 `SmartLight_01` 当前 `OFFLINE`（硬件不在手边，未上电联网）；实体数据流（上报/命令/事件）待板上电后验证；
 
 ## 当前工程门
 
@@ -59,7 +66,9 @@
 2. 当前任务由用户明确提交后才建立，分类为 `env_node_01 = CREATE_DEVICE`、`room_node_01 = 关联 EVOLVE_DEVICE`。草案不得晋升为活动设备事实；后续新任务仍不能从本任务示例推断设备。
 3. Agent 实体链验证必须以 Gateway `control_owner=agent` 启动，并在单独授权后执行；结束时确认 AUTO 恢复。
 4. 后续任何云端写操作需要绑定重算后 Cloud Change Plan ID 的新 R3 授权；每次烧录、复位或实体刺激需要绑定确切资产、固件和 Device Deployment Preflight ID 的一次性 R4 授权。离线 artifact 本身不构成授权。
-5. 正式产品主链路只能是 `OpenHarmony ↔ Agent ↔ Gateway ↔ IoTDA/设备`；人工只读诊断可以直接访问 Gateway，但不得作为 E5 或正式界面实现。
+5. 正式产品主链路只能是 `OpenHarmony ↔ Product Agent requests/authorizations/tasks/snapshot 四接口 ↔ Gateway ↔ IoTDA/设备`；人工只读诊断可以直接访问 Gateway，但不得作为 E5 或正式界面实现。
 6. 本轮 R1/R2 的 Harmony unsigned HAP、双 profile 固件、Gateway、Agent、Harness 与 E1 兼容审查已完成；R3/R4 离线 artifact 已生成但仍 BLOCKED。下一门是补齐各自输入并重算 artifact，再申请精确绑定的 AuthorizationGrant；在此之前仍不访问 COM3、不启动正式 Gateway、不修改云、不烧录、不复位、不进行实体刺激。fan/relay 演示继续保持 `DEFERRED_PRECONDITION`。
+7. 非默认诊断 relay 只能用于 localhost/受控排障，不得替代 Product Agent requests/authorizations/tasks/snapshot 四接口，不得把命令兼容入口当成授权或正式产品路径。
+8. 华为云凭据仅存于 `.local/cred/` 与 `.local/gateway/config.json` 等 Git 忽略位置，不回显、不提交。
 
 固件身份、端云证据和复盘见 [`../hardware/ws63/NOTES.md`](../hardware/ws63/NOTES.md)。

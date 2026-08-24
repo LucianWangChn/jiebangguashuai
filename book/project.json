@@ -43,13 +43,13 @@
       "public_entry": "agent/build.ps1",
       "runtime_entry": "agent/run.ps1",
       "status": "PRODUCT_AGENT_HTTP_SOFTWARE_VERIFIED",
-      "note": "RealGatewayAdapter 已支持 lighting/environment 异构快照；Product Agent --serve、授权门、主体绑定、请求幂等、冲突、UNKNOWN、AUTO/REMOTE 精确意图和进程内 TaskStore 已通过 Cangjie 构建、单测与 localhost HTTP 黑盒 E1。尚未连接正式 Gateway、IoTDA 或实体设备，OH-Agent 契约仍为 DRAFT。"
+      "note": "RealGatewayAdapter 已支持 lighting/environment 异构快照；Product Agent --serve 的 requests/authorizations/tasks/snapshot 四接口、授权门、主体绑定、请求幂等、冲突、UNKNOWN、AUTO/REMOTE 精确意图和进程内 TaskStore 已通过 Cangjie 构建、单测与 localhost HTTP 黑盒 E1。另有 agent/src/api/agent_http_server.cj 非默认诊断兼容 relay，默认 127.0.0.1:8080，health/snapshot/commands/SSE/501 autonomy、REMOTE→ON 回读、幂等、错误 device_id、代理绕过、回调自退订与有界重连已完成 10/10 localhost E1；它不能替代 Product Agent 四接口或绕过授权。两条软件路径均尚未连接正式 Gateway、IoTDA 或实体设备，OH-Agent 契约仍为 DRAFT。"
     },
     "gateway": {
       "path": "gateway",
       "public_entry": "gateway/run.ps1",
       "status": "REAL_DEVICE_BASELINE_AND_MULTI_DEVICE_RUNTIME_E1",
-      "note": "room_node_01 的 exact model、IoTDA/Gateway 实链仍保持既有 E4。devices[] 已接入正式 Config/Runtime/MQTT/API，支持异构 Schema、状态/事件分区、显式 bridge/envelope 归属和只读 env 命令隔离；当前回归为 74 项 Python 测试加 21 项 Node 契约检查。env_node_01 的真实 SLE、云映射和设备数据仍未验证。"
+      "note": "room_node_01 的 exact model、IoTDA/Gateway 实链仍保持既有 E4。devices[] 已接入正式 Config/Runtime/MQTT/API，支持异构 Schema、状态/事件分区、显式 bridge/envelope 归属和只读 env 命令隔离；当前回归为 74 项 Python 测试加 21 项 Node 契约检查。control_owner、POST 所有权栅栏、事务化启停、命令排空和 AUTO 恢复失败传播已通过软件验证。2026-08-24 本机外部凭据完成云端只读 Doctor（IAM、设备查询、影子回读）与应用侧 MQTT 双 Topic connect/subscribe 验证；设备 OFFLINE 期间为 0 消息。env_node_01 的真实 SLE、云映射和设备数据仍未验证。"
     },
     "engineering_harness": {
       "path": "engineering",
@@ -167,7 +167,7 @@
     "harmony": {
       "path": "harmony",
       "status": "HARMONYOS_UNSIGNED_HAP_BUILD_E1_NOT_DEPLOYED",
-      "note": "完整 Stage/HAP 工程只消费 Product Agent requests/authorizations/tasks/snapshot 四接口，以同 request_id 恢复任务并按 lighting/environment profile 分流；EntryAbility 通过受控 Want parameters 注入配置。12 项静态测试、ArkTS 类型检查和 clean build 通过。每轮 HAP raw SHA 只绑定该次 preserved artifact 与构建日志；ZIP 元数据会导致跨构建漂移，当前不声明 reproducible build。证据仅覆盖 DevEco 6.1.1/Hvigor 6.24.4/HarmonyOS SDK 6.1.1.125 API24，不声明任意 OpenHarmony 发行版兼容、签名、安装、网络、真机或实体 E2E。"
+      "note": "完整 Stage/HAP 工程的正式产品路径只消费 Product Agent requests/authorizations/tasks/snapshot 四接口，以同 request_id 恢复任务并按 lighting/environment profile 分流；EntryAbility 通过受控 Want parameters 注入配置。12 项静态边界测试、ArkTS 类型检查和 unsigned HAP clean build 通过。非默认诊断兼容路径另覆盖 Agent relay 的 SSE 有界退避自动重连、轮询兜底与 autonomy 501 如实提示，不能替代 Product Agent 或绕过授权。DevEco 6.1.1/Hvigor 6.24.4/HarmonyOS SDK 6.1.1.125 API24 的 ASCII 副本构建通过，仓库非 ASCII 路径曾触发 hvigor 00306003；每轮 HAP raw SHA 只绑定当次 artifact，不声明 reproducible build、任意 OpenHarmony 兼容、签名、安装、网络、真机或实体 E2E。"
     }
   },
   "capabilities": {

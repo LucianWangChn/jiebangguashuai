@@ -20,6 +20,22 @@ export default class EntryAbility extends UIAbility {
     })
   }
 
+  onWindowStageDestroy(): void {
+    hilog.info(0x4A42, 'JBGAgent', '%{public}s', 'Product Agent window destroyed')
+  }
+
+  onForeground(): void {
+    hilog.info(0x4A42, 'JBGAgent', '%{public}s', 'Product Agent foreground')
+  }
+
+  onBackground(): void {
+    hilog.info(0x4A42, 'JBGAgent', '%{public}s', 'Product Agent background')
+  }
+
+  onDestroy(): void {
+    hilog.info(0x4A42, 'JBGAgent', '%{public}s', 'EntryAbility destroyed')
+  }
+
   private injectDeployment(want: Want): void {
     const parameters: Record<string, Object> | undefined = want.parameters
     if (parameters === undefined) {

@@ -31,10 +31,12 @@ import agent.failure.*
 import agent.memory.*
 import agent.runtime.*
 import agent.service.*
+import agent.api.*
 import std.collection.*
 import std.env.*
 import std.sync.*
 import std.time.*
+import std.convert.*
 
 /// 断言辅助（保留原有自检输出格式）。
 public class Demo {
@@ -854,6 +856,21 @@ public class Scenarios {
     }
 }
 
+/// 未实现请求级 Token/授权前，Harmony relay 只能作为显式的本机诊断入口。
+public class RelayAdmission {
+    public static func isExplicitlyEnabled(value: String): Bool {
+        return value.trimAscii() == "true"
+    }
+
+    public static func isLoopback(host: String): Bool {
+        return host.trimAscii() == "127.0.0.1"
+    }
+
+    public static func canStart(enableValue: String, host: String): Bool {
+        return isExplicitlyEnabled(enableValue) && isLoopback(host)
+    }
+}
+
 /// 真实 Gateway 的显式 CLI。无参数路径仍只运行原 Mock 自检。
 public class RealCli {
     private static let DEFAULT_BASE_URL: String = "http://127.0.0.1:8787"
@@ -868,8 +885,51 @@ public class RealCli {
             case "--real-events" => return runEvents(args)
             case "--real-command" => return runCommand(args)
             case "--diagnostic-request-id" => return runRequestIdSample(args)
+            case "--serve-relay" => return runRelay(args)
             case _ => return usage()
         }
+    }
+
+    /// 启动只绑定 loopback 的诊断 relay；正式产品请求必须使用 --serve。
+    private static func runRelay(args: Array<String>): Int64 {
+        if (args.size > 2) {
+            return usage()
+        }
+        let enableValue = envOr("JBG_AGENT_UNSAFE_RELAY_ENABLE", "")
+        if (!RelayAdmission.isExplicitlyEnabled(enableValue)) {
+            println("diagnostic relay is disabled; set JBG_AGENT_UNSAFE_RELAY_ENABLE=true explicitly")
+            return 2
+        }
+        let host = envOr("JBG_AGENT_API_ADDR", "127.0.0.1")
+        if (!RelayAdmission.isLoopback(host)) {
+            println("diagnostic relay must bind exactly 127.0.0.1 until request authorization is implemented")
+            return 2
+        }
+        if (envOr("GATEWAY_API_TOKEN", "").isEmpty()) {
+            println("GATEWAY_API_TOKEN is required in diagnostic relay mode")
+            return 2
+        }
+        let deviceId = if (args.size == 2) { args[1] } else { defaultDeviceId() }
+        let adapter = buildAdapter()
+        adapter.requireAgentControlOwner()
+        let portText = envOr("JBG_AGENT_API_PORT", "8080")
+        let port = try {
+            UInt16.parse(portText)
+        } catch (_: Exception) {
+            println("agent HTTP API port must be a number in 1..65535")
+            return 2
+        }
+        if (port == 0) {
+            println("agent HTTP API port must be in 1..65535")
+            return 2
+        }
+        let server = AgentHttpApiServer(adapter, deviceId, host: host, port: port)
+        println("diagnostic relay listening on http://${host}:${port.toString()} device=${deviceId}")
+        println("warning: local compatibility API only; use --serve for the Product Agent")
+        println("upstream Gateway base: " + envOr("JBG_GATEWAY_BASE_URL", DEFAULT_BASE_URL))
+        println("press Ctrl+C to stop")
+        server.serve()
+        return 0
     }
 
     private static func runState(args: Array<String>): Int64 {
@@ -984,13 +1044,23 @@ public class RealCli {
         println("  agent.exe --real-state [device_id]")
         println("  agent.exe --real-events [device_id]")
         println("  agent.exe --real-command <开灯|关灯|open-light|close-light> [device_id]")
+        println("  agent.exe --serve [bind_host] [port]")
+        println("  agent.exe --serve-relay [device_id]")
         println("env: JBG_GATEWAY_BASE_URL, JBG_DEVICE_ID, GATEWAY_API_TOKEN")
+        println("     Product Agent: JBG_AGENT_API_TOKEN, JBG_AGENT_BIND_HOST, JBG_AGENT_PORT")
+        println("     diagnostic relay: JBG_AGENT_UNSAFE_RELAY_ENABLE, JBG_AGENT_API_ADDR, JBG_AGENT_API_PORT")
         return 2
     }
 }
 
 private func runMockChecks(): Int64 {
     var failures: Int64 = 0
+    failures += Demo.check(!RelayAdmission.canStart("", "127.0.0.1"),
+        "relay admission: disabled by default")
+    failures += Demo.check(RelayAdmission.canStart("true", "127.0.0.1"),
+        "relay admission: explicit loopback opt-in")
+    failures += Demo.check(!RelayAdmission.canStart("true", "0.0.0.0"),
+        "relay admission: non-loopback rejected")
     failures += SelfCheck.run()
     failures += RuntimeCheck.run()
     failures += Scenarios.runAll()

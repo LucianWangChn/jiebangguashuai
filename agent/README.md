@@ -56,6 +56,26 @@ HTTP MVP 固定为：
 `ExplicitCommand` 会在生成任务图前失败关闭，绝不默认解释为开灯。模式切换使用
 `get_state → set_control_mode → verify_control_mode`，同样必须经过授权、Tool 和回读。
 
+诊断 relay 入口（本机兼容调试，默认拒绝启动）：
+
+```powershell
+$env:JBG_AGENT_UNSAFE_RELAY_ENABLE = "true"
+$env:GATEWAY_API_TOKEN = "<Agent-to-Gateway token>"
+powershell -ExecutionPolicy Bypass -File .\agent\run.ps1 --serve-relay [device_id]
+# 可选：$env:JBG_AGENT_API_PORT = "8080"
+```
+
+该入口保留远端分支的 Harmony relay 协议，端点与语义见
+`book/contracts/AGENT_GATEWAY_MAPPING.md` 第 10 节：
+`GET /health`、`GET /api/v1/devices/{id}/snapshot`、`POST /api/v1/devices/{id}/commands`、
+`GET /api/v1/devices/{id}/events`（SSE）、`POST /api/v1/autonomy/confirm`（正式自治链
+未建立时 501）。事件推送使用 SSE（stdx 无 WebSocket server）。
+
+relay 当前没有请求级 Token 和授权门，因此不是正式产品路径。入口必须显式设置
+`JBG_AGENT_UNSAFE_RELAY_ENABLE=true`，强制绑定 `127.0.0.1`，并在启动前检查
+`GATEWAY_API_TOKEN` 和 `runtime.control_owner=agent`；`0.0.0.0`、局域网地址及其他主机名
+一律拒绝。OpenHarmony 正式请求必须使用上面的 `--serve` 四接口，经 Token、任务和独立授权后执行。
+
 `run.ps1` 会发现外部 stdx，并只在 Agent 子进程运行期间把其目录放到 `PATH` 最前，
 避免系统中其他同名 DLL 抢先加载。不要绕过包装器直接运行 `agent.exe`。
 
@@ -72,6 +92,8 @@ HTTP MVP 固定为：
 - `GATEWAY_API_TOKEN`：仅在内存中作为 Bearer Header 发送，不写文件、不进入命令行参数。
 - `JBG_AGENT_API_TOKEN`：OpenHarmony 调 Product Agent 的独立 Bearer Token；不得与 `GATEWAY_API_TOKEN` 相同。
 - `JBG_AGENT_BIND_HOST` / `JBG_AGENT_PORT`：Product Agent 服务部署地址，默认 `127.0.0.1:8790`。
+- `JBG_AGENT_UNSAFE_RELAY_ENABLE`：仅用于启用未带请求授权的本机诊断 relay；默认关闭，只有精确值 `true` 生效。
+- `JBG_AGENT_API_ADDR` / `JBG_AGENT_API_PORT`：诊断 relay 地址/端口；地址只接受 `127.0.0.1`，端口默认 `8080`。
 
 POST 已尝试发送后的传输异常、HTTP 5xx、非法响应或 `request_id` 错配一律返回 `UNKNOWN / RESULT_TIMEOUT`，不得推断命令成功或失败。上层保留原 `request_id`，并通过 `getState()` 回读 `reported` 状态确认；仍无法确认时显式保留不确定性。
 

@@ -325,6 +325,23 @@ interfaces:
       gateway_direct_access: FORBIDDEN_AS_PRODUCT_PATH_DIAGNOSTIC_ONLY
       transport_boundary: Agent 内部通过 RealGatewayAdapter 使用 Gateway HTTP/SSE；Harmony 不感知 Gateway URL、Token、IoTDA 或 MQTT
       device_loopback_note: Harmony 真机的 127.0.0.1 不指向电脑 Agent，正式地址必须由部署配置提供
+      diagnostic_relay_compatibility:
+        status: VERIFIED_LOCALHOST_E1_NON_DEFAULT
+        role: DIAGNOSTIC_COMPATIBILITY_ONLY_NOT_PRODUCT_PATH
+        implementation: agent/src/api/agent_http_server.cj
+        base: 127.0.0.1:8080
+        snapshot: GET /api/v1/devices/{id}/snapshot
+        commands: POST /api/v1/devices/{id}/commands
+        events: GET /api/v1/devices/{id}/events SSE
+        autonomy_confirm: POST /api/v1/autonomy/confirm RETURNS_501_UNTIL_FORMAL_CHAIN
+        hardening: BOUNDED_BACKOFF_SSE_RECONNECT_WITH_3_SECOND_POLLING_FALLBACK
+        authorization_boundary: MUST_NOT_REPLACE_PRODUCT_AGENT_REQUEST_AUTHORIZATION_TASK_SNAPSHOT_OR_BYPASS_AUTHORIZATION
+        gateway_transport_hidden_from_harmony: true
+      ascii_build_compatibility:
+        status: VERIFIED_E1
+        toolchain: DEVECO_6_1_1_HARMONYOS_SDK_API_24_HVIGOR_6_24_4
+        non_ascii_repo_path_limitation: HVIGOR_00306003_OBSERVED
+        deployment_semantics: UNSIGNED_BUILD_ONLY_NOT_INSTALL_OR_DEVICE_EVIDENCE
     sources:
       - harmony/entry/src/main/ets/pages/index.ets
       - harmony/entry/src/main/ets/entryability/EntryAbility.ets
@@ -334,6 +351,39 @@ interfaces:
       - harmony/README.md
       - harmony/tests/test_product_agent_boundary.py
       - book/ARCHITECTURE.md
+      - book/contracts/AGENT_GATEWAY_MAPPING.md
+
+  - id: agent_http_api
+    owner: agent/src/api
+    status: PARTIAL
+    facts:
+      implementation: agent/src/api/agent_http_server.cj
+      role: NON_DEFAULT_DIAGNOSTIC_COMPATIBILITY
+      formal_product_path: Harmony -> Product Agent requests/authorizations/tasks/snapshot -> Gateway
+      authorization_boundary: MUST_NOT_REPLACE_PRODUCT_AGENT_OR_BYPASS_AUTHORIZATION
+      bind_default: 127.0.0.1:8080
+      bind_env: JBG_AGENT_API_ADDR / JBG_AGENT_API_PORT
+      endpoints:
+        health: GET /health
+        snapshot: GET /api/v1/devices/{logical_device_id}/snapshot
+        commands: POST /api/v1/devices/{logical_device_id}/commands
+        events: GET /api/v1/devices/{logical_device_id}/events SSE
+        autonomy_confirm: POST /api/v1/autonomy/confirm (501 until formal autonomy chain)
+      designed_upstream: RealGatewayAdapter -> Gateway 127.0.0.1:8787
+      verified_upstream: LOCALHOST_FIXTURE_ONLY
+      event_transport: SSE（stdx 无 WebSocket server；共享订阅 fan-out 多客户端；Harmony 页面有界退避自动重连 + 轮询兜底）
+      command_semantics: request_id 幂等 / ACK + 影子回读 / UNKNOWN 保守映射（由 RealGatewayAdapter 封装）；请求体 device_id 必须与配置设备一致，否则 400
+      software_verification:
+        status: VERIFIED
+        scope: SOFTWARE
+        evidence_level: E1
+        detail: 10/10 localhost fixture 覆盖 health、snapshot AUTO/OFF、REMOTE→ON 命令与回读、幂等重放、SSE 事件+心跳、autonomy 501、错误 device_id 400、代理绕过和默认 8080 绑定；不构成正式 Gateway 或实体证据
+      live_agent_device_verification: NOT_RUN
+    sources:
+      - agent/src/api/agent_http_server.cj
+      - agent/src/main.cj
+      - agent/build.ps1
+      - harmony/entry/src/main/ets/pages/index.ets
       - book/contracts/AGENT_GATEWAY_MAPPING.md
 
   - id: development_toolchain
@@ -546,3 +596,7 @@ fact_conflicts:
     severity: BLOCKING
     detail: env_node_01 仍为 UNBOUND；AHT20 型号/接线、第二串口、SLE 对端、云表示、固件启动和传感器读数均无实体证据
     resolution: 先补齐 R3 strategy/current snapshot/desired model/full inventory 与 R4 asset/model/revision/config/structured BUILD_SUCCESS map result，重算离线 gate artifact；之后才可申请精确绑定的新授权并执行云回读、烧录、启动、SLE、传感器和全链路验证
+  - id: harmony_diagnostic_relay_boundary
+    severity: LOW
+    detail: 非默认诊断 relay 已统一为 127.0.0.1:8080 /api/v1/... / SSE，并有有界重连、轮询兜底和 autonomy 501 语义；它只有 localhost E1，不能取代 Harmony -> Product Agent 四接口 -> Gateway 的正式产品路径或绕过授权。
+    resolution: 将 relay 保持为显式非默认、强制 loopback 的诊断配置，并用边界测试持续禁止其进入正式产品路径；若未来开放真机诊断，必须先实现请求 Token、独立授权门和受控监听地址，再完成新的安全审查。
