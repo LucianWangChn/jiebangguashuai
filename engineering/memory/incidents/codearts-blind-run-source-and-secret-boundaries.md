@@ -77,6 +77,10 @@ A later one-shot run avoided CredentialDir, environment dumps and `.local/codear
 
 A follow-up run used the canonical Gateway check command and completed Gateway tests, compileall, engineering validation, IoTDA doctor and sync-cloud readback without reading credential files, dumping environment values, or reading `.local/codearts_r1r2_runs`. The supervisor still rejected direct merge of its task/book edits because the launcher had not replaced stale example tasks, so CodeArts had to remove an old active-task fixture itself, then changed `capabilities_before` from the prepared baseline into post-run VERIFIED facts and became silent during final documentation edits. Future cloud-gateway bound-task launchers should replace stale examples by default, keep `repository_baseline` and `capabilities_before` immutable, and require supervisor diff review before accepting task/book state.
 
+### Cloud Gateway Final One-Shot 2026-08-25 05:10
+
+A fresh one-shot run from the hardened branch correctly used the canonical `tools/run_gateway_cloud_checks.py` command and completed R2/R3 readback, but then regressed during final self-checks: it used `Select-Object -First` for Memory search, used `Select-Object -Last` to truncate final Gateway test output, and continued after an Engineering Validator traceback instead of treating it as a failing verification. The run's task/book edits were discarded. Future prompts must state that any `Select-Object -First/-Last/-Skip` command invalidates the run, and that after the canonical Gateway check succeeds, any post-edit revalidation must rerun the canonical command or the listed no-pipeline equivalent.
+
 ## Verification Notes
 
 This incident is a supervision-process boundary. It does not prove any cloud mutation, device behavior, firmware build, or CodeArts product defect by itself.
