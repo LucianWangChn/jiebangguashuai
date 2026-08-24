@@ -147,6 +147,7 @@ class CodeArtsR1R2PrepareTests(unittest.TestCase):
             self.assertIn("幂等依据", text)
             self.assertIn("`product_ref`、`disposition`、`logical_devices`", text)
             self.assertIn("不得写成 `product_id` 或 `manifest_path`", text)
+            self.assertIn("不得把 Capability Registry 的 `source_manifest`、`kind`、`preconditions`", text)
             self.assertIn("只提取最小事实和接口签名", text)
             self.assertIn("不得用 `echo $env:...`", text)
             self.assertIn("fresh clone probe directories", text)
@@ -202,6 +203,27 @@ class CodeArtsR1R2PrepareTests(unittest.TestCase):
             devices.mkdir(parents=True)
             (root / "book" / "project.json").write_text("{}\n", encoding="utf-8")
             (devices / "room_node_01.yaml").write_text("identity: {}\n", encoding="utf-8")
+            (registry := root / "engineering" / "registry").mkdir(parents=True, exist_ok=True)
+            (registry / "capabilities.yaml").write_text(
+                "schema_version: '1.1'\n"
+                "capabilities:\n"
+                "  - capability_id: cloud.iotda.device.registration\n"
+                "    provider: gateway\n"
+                "    lifecycle: CURRENT\n"
+                "    inputs: {cloud_device_id: string}\n"
+                "    outputs: {status: OK|ERROR}\n"
+                "    contract_path: null\n"
+                "    related_command: null\n"
+                "    related_tool: null\n"
+                "    note: registered capability\n"
+                "    verification:\n"
+                "      claim: PRESENCE\n"
+                "      status: VERIFIED\n"
+                "      scope: SOFTWARE\n"
+                "      evidence_level: E1\n"
+                "      sources: [gateway/iot_gateway/cloud.py]\n",
+                encoding="utf-8",
+            )
 
             with mock.patch.object(prepare, "REPO_ROOT", root), mock.patch.object(
                 prepare, "EXAMPLES_ROOT", examples
@@ -210,7 +232,7 @@ class CodeArtsR1R2PrepareTests(unittest.TestCase):
                     goal="gateway",
                     task_id="gateway-task",
                     target_device="room_node_01",
-                    requested_capabilities=["gateway.device.routing"],
+                    requested_capabilities=["cloud.iotda.device.registration"],
                     replace_examples=False,
                     profile="cloud-gateway",
                     allow_r3_cloud=True,
@@ -221,6 +243,11 @@ class CodeArtsR1R2PrepareTests(unittest.TestCase):
             self.assertIn("disposition: UNKNOWN", task_text)
             self.assertIn("logical_devices:", task_text)
             self.assertIn("exact_model_manifest: null", task_text)
+            self.assertIn("capability_id: cloud.iotda.device.registration", task_text)
+            self.assertIn("lifecycle: CURRENT", task_text)
+            self.assertIn("provider: gateway", task_text)
+            self.assertIn("registered capability", task_text)
+            self.assertNotIn("source_manifest:", task_text)
             self.assertNotIn("product_id:", task_text)
             self.assertNotIn("manifest_path: gateway", task_text)
 

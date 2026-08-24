@@ -210,6 +210,61 @@ def _make_capability_snapshot(capability_id: str, lifecycle: str, target_device:
     }
 
 
+def _load_capability_registry() -> dict[str, dict[str, Any]]:
+    path = REPO_ROOT / "engineering" / "registry" / "capabilities.yaml"
+    if not path.is_file():
+        return {}
+    try:
+        document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError):
+        return {}
+    result: dict[str, dict[str, Any]] = {}
+    for item in document.get("capabilities", []) if isinstance(document, dict) else []:
+        if not isinstance(item, dict):
+            continue
+        capability_id = item.get("capability_id")
+        if isinstance(capability_id, str) and capability_id:
+            result[capability_id] = item
+    return result
+
+
+def _registered_capability_snapshot(
+    capability_id: str,
+    capability: dict[str, Any] | None,
+    target_device: str,
+    fallback_lifecycle: str,
+) -> dict[str, Any]:
+    if not capability or capability.get("lifecycle") != "CURRENT":
+        return _make_capability_snapshot(capability_id, fallback_lifecycle, target_device)
+
+    verification = capability.get("verification") if isinstance(capability.get("verification"), dict) else {}
+    return {
+        "capability_id": capability_id,
+        "lifecycle": "CURRENT",
+        "provider": capability.get("provider") or target_device,
+        "definition": {
+            "inputs": capability.get("inputs") if isinstance(capability.get("inputs"), dict) else {},
+            "outputs": capability.get("outputs") if isinstance(capability.get("outputs"), dict) else {},
+            "contract_path": capability.get("contract_path"),
+            "related_command": capability.get("related_command"),
+            "related_tool": capability.get("related_tool"),
+            "semantics": capability.get("note")
+            or capability.get("semantics")
+            or "Capability is currently registered in engineering/registry/capabilities.yaml.",
+        },
+        "verification": {
+            "claim": verification.get("claim") or "PRESENCE",
+            "status": verification.get("status") or "VERIFIED",
+            "scope": verification.get("scope") or "REPO",
+            "evidence_level": verification.get("evidence_level") or "E0",
+            "sources": verification.get("sources") if isinstance(verification.get("sources"), list) else [
+                "engineering/registry/capabilities.yaml"
+            ],
+            **({"note": verification["note"]} if isinstance(verification.get("note"), str) else {}),
+        },
+    }
+
+
 def _impact_rows(profile: str, allow_r3_cloud: bool) -> list[dict[str, str]]:
     cloud_level = "CHANGE" if allow_r3_cloud else "NONE"
     if profile == "cloud-gateway":
@@ -269,6 +324,7 @@ def _bind_active_task(
     manifest_rel = manifest_path.relative_to(REPO_ROOT).as_posix() if is_evolve else None
     now = datetime.now(timezone.utc).isoformat()
     requested = requested_capabilities or ["capability.to.be.discovered"]
+    registered_capabilities = _load_capability_registry()
     constraints = [
         "R1/R2 authorized: repository edits, local build, software tests and static verification.",
         "Do not read .local raw/session/evidence, old answer worktrees or known solution code as implementation sources.",
@@ -370,11 +426,21 @@ def _bind_active_task(
         "target_device": target_device,
         "requested_capabilities": requested,
         "capabilities_before": [
-            _make_capability_snapshot(capability_id, "ABSENT", target_device)
+            _registered_capability_snapshot(
+                capability_id,
+                registered_capabilities.get(capability_id),
+                target_device,
+                "ABSENT",
+            )
             for capability_id in requested
         ],
         "capabilities_after": [
-            _make_capability_snapshot(capability_id, "TARGET", target_device)
+            _registered_capability_snapshot(
+                capability_id,
+                registered_capabilities.get(capability_id),
+                target_device,
+                "TARGET",
+            )
             for capability_id in requested
         ],
         "execution_mode": "APPLY",
@@ -634,6 +700,7 @@ cloud-gateway profile 额外要求：
 - Gateway 函数必须有单元测试覆盖：配置解析、设备映射、状态分区、命令目标选择、shadow/readback、Agent API admission；
 - Registry 修改必须符合 `engineering/registry/capabilities.yaml` schema；`provider` 使用实现提供方（如 `gateway`），设备身份放入 `source_manifest`/输入字段/说明，不要把 logical device 写成 Gateway 能力 provider；
 - EngineeringTask 的 `cloud_model_plan.products[]` 必须严格使用 `engineering/schemas/engineering-task.schema.json` 中的字段：`product_ref`、`disposition`、`logical_devices`、`services`、`exact_model_manifest`、`apply_mode`、`compatibility_status`、`evidence`；不得写成 `product_id` 或 `manifest_path`。
+- EngineeringTask 的 `capabilities_before[]` / `capabilities_after[]` 必须严格使用 `engineering/schemas/engineering-task.schema.json` 的 capabilitySnapshot 结构；不得把 Capability Registry 的 `source_manifest`、`kind`、`preconditions` 等字段复制进 task。
 - 完成时必须更新当前 active EngineeringTask acceptance matrix/status，并更新 `book/project.json.next_engineering_gate`；只改 Capability Registry 不算完成；
 - `repository_baseline` 和 `capabilities_before` 是准备器捕获的任务开始状态，完成时不要把它们改写成事后 VERIFIED；新证据应写入 `capabilities_after`、acceptance matrix、Result 或 book gate；
 - 如果 R3 或 Gateway 改写失败且两次没有新判断，停止重复尝试，清理已创建的临时云资源或记录残留状态，然后开启新一轮。
