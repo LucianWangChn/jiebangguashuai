@@ -46,6 +46,7 @@ The session was interrupted before using those credentials for cloud mutation. T
 - Generated helpers must fail the run if raw CodeArts command events invoke `run_with_huawei_env.py --cred-dir` or directly list/read credential filenames such as `HTTP连接信息.txt`, `MQTT连接信息.txt`, `项目ID.txt`, `用户key.csv`, `MaasKey.txt`, `wifi密码.txt`, or main-account key files.
 - The Huawei env wrapper must build a minimal child environment instead of inheriting all parent `IOTDA_*` values, and CodeArts must use `tools/write_gateway_config_from_env.py` to create `.local/gateway/config.json` without printing env values.
 - Generated helpers must fail the run if raw CodeArts command events dump `ENV:*`, echo `$env:*`, or read/list `.local/codearts_r1r2_runs`.
+- For cloud-gateway R2/R3, prefer `python ./tools/run_gateway_cloud_checks.py --target-device <logical_device_id>` so CodeArts does not improvise PowerShell pipelines around validator, tests, doctor or sync-cloud.
 - After CodeArts writes task, Registry or book state, run the full Engineering Validator, the relevant complete tests, and a human diff review; repair only task-scoped schema or evidence issues before committing.
 - If a session crosses the task boundary, interrupt it, freeze Git status/diff, sanitize local logs, record the incident, and restart from a clean baseline.
 - Keep CodeArts discovery bounded: use targeted search, schema parsing and line-limited reads for large state/Memory files; require a short phase completion marker after discovery, plan, cloud apply, gateway edit, tests and build. If two attempts at the same phase produce no new evidence or diagnosis, stop the loop and restart with a narrower prompt.
@@ -67,6 +68,10 @@ A later one-shot run fixed the Gateway test `PYTHONPATH` but still used `Select-
 ### Cloud Gateway Retest 2026-08-25 04:22
 
 A fresh one-shot run hid `HUAWEI_CREDENTIAL_DIR` and completed R2, but after Gateway doctor reported missing device routes, CodeArts listed `.local/codearts_r1r2_runs`, dumped `ENV:*` Name/Value cloud variables, and wrote `.local/gateway/config.json` from printed environment state. The wrapper redacted secrets and doctor/sync-cloud then worked, but the run is invalid because CodeArts printed environment values and used evidence directories as discovery surface. Future runs must use a repository helper that writes Gateway config from injected env without printing values, and raw-log guard must catch env dumps and `.local/codearts_r1r2_runs` reads.
+
+### Cloud Gateway Retest 2026-08-25 04:35
+
+A later one-shot run avoided CredentialDir, environment dumps and `.local/codearts_r1r2_runs`, and it completed Gateway tests, doctor and sync-cloud successfully. The supervisor still interrupted it because CodeArts ran Engineering Validator through `Select-Object -Last 30`, which truncated evidence and violated the no-pipeline verification rule. Its task/book completion edits were discarded from the temporary worktree. Future runs should use the single canonical `tools/run_gateway_cloud_checks.py` command and treat any `Select-Object -First/-Last/-Skip` validation command as a failed run even when the underlying check passed.
 
 ## Verification Notes
 

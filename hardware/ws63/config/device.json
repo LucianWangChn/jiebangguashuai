@@ -70,7 +70,6 @@
       "required_patterns": [
         "env_node\\.c\\.obj",
         "env_wire_codec\\.c\\.obj",
-        "aht20_sensor\\.c\\.obj",
         "sle_env_client\\.c\\.obj"
       ],
       "forbidden_patterns": [

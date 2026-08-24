@@ -20,45 +20,23 @@ identity:
   board_model:
     value: 星闪开发套件
     status: PARTIAL
-    source: references/ws63/1-3-时空气候窗实验手册.docx
-    note: 润和星闪派套件，具体板卡版本仍需查看实体贴纸
+    source: user task context + hardware/ws63
+    note: 具体板卡版本、环境板连接和传感器事实需在后续任务中重新从项目参考资料提取
   hardware_revision:
     value: null
     status: UNKNOWN
     source: 尚无实体贴纸证据
 
 hardware:
-  sensors:
-    - id: aht20_temperature_humidity
-      kind: AHT20_digital_temp_humidity
-      interface: I2C1@0x38
-      semantics: AHT20 数字温湿度传感器，20 位原始数据，温度范围 -40~125°C，湿度范围 0~100%RH
-      status: PARTIAL
-      source: references/ws63/1-3-时空气候窗实验手册.docx
+  sensors: []
   actuators: []
   displays: []
-  buses:
-    - id: aht20_i2c
-      value:
-        bus: I2C1
-        baud_rate: 400000
-        address: "0x38"
-        pin_mode: 2
-      status: PARTIAL
-      source: references/ws63/1-3-时空气候窗实验手册.docx
-  pins:
-    - id: aht20_scl
-      value: GPIO15
-      status: PARTIAL
-      source: references/ws63/1-3-时空气候窗实验手册.docx
-    - id: aht20_sda
-      value: GPIO16
-      status: PARTIAL
-      source: references/ws63/1-3-时空气候窗实验手册.docx
+  buses: []
+  pins: []
   physical_assumptions:
-    - description: AHT20 传感器连接到 WS63 环境检测板，SCL/SDA 通过底板 RX/TX 连接核心板 GPIO15/GPIO16
-      status: PARTIAL
-      source: references/ws63/1-3-时空气候窗实验手册.docx
+    - description: 温湿度采集所需的传感器型号、总线、地址、引脚、命令和换算规则尚未在当前 Manifest 中绑定
+      status: UNKNOWN
+      source: 后续 CodeArts 任务需从项目参考资料和 SDK/API 重新提取
 
 firmware:
   source_root:
@@ -82,15 +60,15 @@ firmware:
     status: VERIFIED
     source: hardware/ws63/firmware/app/env_node.c
   version:
-    value: v0.2.0
+    value: v0.2.0-placeholder
     status: VERIFIED
     source: hardware/ws63/firmware/app/env_node.c
   last_verified_artifact:
-    sha256: 086f9980c7ad54692e13eb2e6deeea23659db44a05f662ac6f41d678c8cecff2
+    sha256: null
     size_bytes: null
-    build_id: 20260825-025451-6c7b320e
+    build_id: null
     boot_id: null
-    evidence_scope: BUILD
+    evidence_scope: PLACEHOLDER_NOT_REBUILT
 
 protocol:
   contract_version:
@@ -175,29 +153,26 @@ agent:
 
 verification:
   stimuli:
-    - AHT20 周期采样（2 秒间隔）
-    - I2C 通信失败时输出 ERROR 状态
-    - CRC 校验失败时输出 ERROR 状态
-    - 数据超出范围时输出 ERROR 状态
+    - 占位入口周期输出 UNIMPLEMENTED 状态
+    - 后续任务重新发现真实传感器事实后再补采样、校验、换算和异常处理
   observable_results:
     - 串口出现 ENV_NODE_BOOT 启动标志
-    - 串口周期性输出 ENV_NODE_SAMPLE 行，含温度、湿度和状态
-    - SLE 就绪时通过 SLE 发送 36 字节 env_wire_frame
-    - 构建生成 ENV_NODE 固件且链接图包含 aht20_sensor.c.obj
+    - 串口周期性输出 ENV_NODE_SAMPLE 行，状态为 UNIMPLEMENTED
+    - 构建生成 ENV_NODE 固件且链接图不包含已知答案传感器驱动
   evidence:
     - level: E1
-      status: VERIFIED
+      status: PARTIAL
       source: hardware/ws63/tests/test_env_node_logic.py
-      note: AHT20 换算逻辑和 env_wire_codec 编解码 16/16 软件测试通过
+      note: env_wire_codec 编解码软件测试可用；温湿度传感器驱动和换算逻辑已从默认 clone 移除
     - level: E1
-      status: VERIFIED
+      status: UNKNOWN
       source: hardware/ws63/config/device.json
-      note: ENV_NODE clean build 在本轮监督 evidence 中通过；fresh clone 应重新运行 workflow.ps1 生成本机 .local evidence，链接图需包含 aht20_sensor.c.obj 且无 forbidden 对象
+      note: fresh clone 应重新运行 workflow.ps1 生成本机 .local evidence，链接图不得包含已知答案传感器驱动
     - level: E2
       status: UNKNOWN
       source: 烧录和启动验证需 R4 授权
     - level: E4
       status: UNKNOWN
-      source: 真实 AHT20 传感器读数需 R4 实体刺激
+      source: 真实温湿度传感器读数需 R4 实体刺激
 
 status: PARTIAL

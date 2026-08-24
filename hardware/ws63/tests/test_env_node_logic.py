@@ -1,28 +1,6 @@
 import unittest
 
 
-def aht20_crc8(data):
-    crc = 0xFF
-    for byte in data:
-        crc ^= byte
-        for _ in range(8):
-            if crc & 0x80:
-                crc = ((crc << 1) ^ 0x31) & 0xFF
-            else:
-                crc = (crc << 1) & 0xFF
-    return crc
-
-
-def aht20_convert(raw):
-    if len(raw) != 7:
-        return None
-    humidity_raw = ((raw[1] << 12) | (raw[2] << 4) | (raw[3] >> 4)) & 0xFFFFF
-    temperature_raw = (((raw[3] & 0x0F) << 16) | (raw[4] << 8) | raw[5]) & 0xFFFFF
-    humidity_milli_pct = (humidity_raw * 100000) // (1 << 20)
-    temperature_milli_c = (temperature_raw * 200000) // (1 << 20) - 50000
-    return temperature_milli_c, humidity_milli_pct
-
-
 def env_wire_crc32(data):
     crc = 0xFFFFFFFF
     for byte in data:
@@ -101,66 +79,6 @@ def env_wire_decode(frame):
         "temperature_milli_c": temp_milli,
         "humidity_milli_pct": hum_milli,
     }
-
-
-class TestAht20Crc8(unittest.TestCase):
-    def test_empty_data_returns_initial_value(self):
-        self.assertEqual(aht20_crc8(b""), 0xFF)
-
-    def test_known_vector_single_byte_zero(self):
-        crc = 0xFF
-        crc ^= 0x00
-        for _ in range(8):
-            if crc & 0x80:
-                crc = ((crc << 1) ^ 0x31) & 0xFF
-            else:
-                crc = (crc << 1) & 0xFF
-        self.assertEqual(aht20_crc8(b"\x00"), crc)
-
-    def test_known_vector_status_and_data(self):
-        raw = bytes([0x0C, 0x00, 0x00, 0x00, 0x00, 0x00])
-        crc = aht20_crc8(raw)
-        full = bytes([0x0C, 0x00, 0x00, 0x00, 0x00, 0x00, crc])
-        self.assertEqual(aht20_crc8(full[:6]), full[6])
-
-
-class TestAht20Conversion(unittest.TestCase):
-    def test_typical_room_conditions(self):
-        temp_raw = int((25.0 + 50.0) / 200.0 * (1 << 20))
-        hum_raw = int(50.0 / 100.0 * (1 << 20))
-        raw = bytes([0x0C, (hum_raw >> 12) & 0xFF, (hum_raw >> 4) & 0xFF,
-                     ((hum_raw & 0x0F) << 4) | ((temp_raw >> 16) & 0x0F),
-                     (temp_raw >> 8) & 0xFF, temp_raw & 0xFF, 0x00])
-        temp_milli, hum_milli = aht20_convert(raw)
-        self.assertAlmostEqual(temp_milli / 1000.0, 25.0, delta=0.1)
-        self.assertAlmostEqual(hum_milli / 1000.0, 50.0, delta=0.1)
-
-    def test_minimum_temperature(self):
-        temp_raw = int((-40.0 + 50.0) / 200.0 * (1 << 20))
-        hum_raw = 0
-        raw = bytes([0x0C, (hum_raw >> 12) & 0xFF, (hum_raw >> 4) & 0xFF,
-                     ((hum_raw & 0x0F) << 4) | ((temp_raw >> 16) & 0x0F),
-                     (temp_raw >> 8) & 0xFF, temp_raw & 0xFF, 0x00])
-        temp_milli, _ = aht20_convert(raw)
-        self.assertAlmostEqual(temp_milli / 1000.0, -40.0, delta=0.1)
-
-    def test_maximum_temperature(self):
-        temp_raw = int((125.0 + 50.0) / 200.0 * (1 << 20))
-        hum_raw = (1 << 20) - 1
-        raw = bytes([0x0C, (hum_raw >> 12) & 0xFF, (hum_raw >> 4) & 0xFF,
-                     ((hum_raw & 0x0F) << 4) | ((temp_raw >> 16) & 0x0F),
-                     (temp_raw >> 8) & 0xFF, temp_raw & 0xFF, 0x00])
-        temp_milli, hum_milli = aht20_convert(raw)
-        self.assertAlmostEqual(temp_milli / 1000.0, 125.0, delta=0.1)
-        self.assertGreater(hum_milli / 1000.0, 99.0)
-
-    def test_zero_humidity(self):
-        temp_raw = int((20.0 + 50.0) / 200.0 * (1 << 20))
-        hum_raw = 0
-        raw = bytes([0x0C, 0x00, 0x00, ((temp_raw >> 16) & 0x0F),
-                     (temp_raw >> 8) & 0xFF, temp_raw & 0xFF, 0x00])
-        _, hum_milli = aht20_convert(raw)
-        self.assertEqual(hum_milli, 0)
 
 
 class TestEnvWireCodec(unittest.TestCase):

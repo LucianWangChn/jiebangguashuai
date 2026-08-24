@@ -80,7 +80,7 @@ interfaces:
       build_verification:
         ENV_NODE: BUILD_SUCCESS_MAP_ISOLATED_E1
         ROOM_NODE: BUILD_SUCCESS_MAP_ISOLATED_E1
-      note: ENV_NODE AHT20 驱动与 SLE Client 已构建通过 E1，链接图验证 aht20_sensor.c.obj 存在；尚未烧录、配对或观察真实 SLE 帧、断链与重连，因此传输能力仍为 PARTIAL
+      note: ENV_NODE 仅保留 SLE Client 与 36 字节内部 wire frame 骨架；具体温湿度传感器答案已从默认 clone 移除，尚未烧录、配对或观察真实 SLE 帧、断链与重连，因此传输能力仍为 PARTIAL
     sources:
       - hardware/ws63/firmware/connectivity/sle_env_client.h
       - hardware/ws63/firmware/connectivity/sle_env_client.c

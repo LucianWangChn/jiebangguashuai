@@ -206,18 +206,18 @@
       "target": "E5"
     },
     "env_temperature_read": {
-      "status": "PARTIAL",
-      "note": "AHT20 驱动已实现并构建通过 E1，换算逻辑 16/16 软件测试通过；真实温度采集需 R4 实体刺激验证",
+      "status": "TARGET",
+      "note": "默认 clone 仅保留无传感器事实的 ENV_NODE 占位入口；真实温度采集需后续任务重新发现硬件事实、实现、构建并经 R4 实体验证",
       "target": "E4"
     },
     "env_humidity_read": {
-      "status": "PARTIAL",
-      "note": "AHT20 驱动已实现并构建通过 E1，换算逻辑 16/16 软件测试通过；真实湿度采集需 R4 实体刺激验证",
+      "status": "TARGET",
+      "note": "默认 clone 仅保留无传感器事实的 ENV_NODE 占位入口；真实湿度采集需后续任务重新发现硬件事实、实现、构建并经 R4 实体验证",
       "target": "E4"
     },
     "sle_bridge_uplink": {
       "status": "PARTIAL",
-      "note": "ENV_NODE AHT20 驱动与 SLE Client 已构建通过 E1，链接图验证 aht20_sensor.c.obj 存在；T/G 仍未烧录、配对、传帧或执行断链恢复实测",
+      "note": "ENV_NODE 仅保留 SLE Client 与内部 wire codec 骨架；具体温湿度传感器答案已从默认 clone 移除，T/G 仍未烧录、配对、传帧或执行断链恢复实测",
       "target": "E4"
     },
     "multi_device_gateway_partition": {

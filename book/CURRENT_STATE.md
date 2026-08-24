@@ -33,7 +33,7 @@
 - Harmony 页面与完整 Stage/HAP 工程只消费 Product Agent 的 requests、authorizations、tasks、snapshot 四接口，不含 Gateway URL/Token、SSE、WebSocket、IoTDA 或底层 Command JSON。EntryAbility 通过受控 Want parameters 注入 Agent 地址、Token、principal 与逻辑设备 ID；12 项静态边界测试、ArkTS 类型检查和 clean build 通过，生成 `harmony/entry/build/default/outputs/default/entry-default-unsigned.hap`。每轮 raw SHA 只绑定该次 preserved artifact 与构建日志；HAP ZIP 元数据会使跨构建哈希漂移，当前不声明 reproducible build。证据仅适用于 DevEco Studio 6.1.1 / Hvigor 6.24.4 / HarmonyOS SDK 6.1.1.125 API 24 的 E1 unsigned build，不声明任意 OpenHarmony 发行版兼容、签名、安装、真机网络或实体闭环。
 - Harness 已新增纯离线、确定性的 R3 Cloud Change Plan 与 R4 Device Deployment Preflight Schema、生成器和 Validator 门，15 项测试通过。当前示例分别保持 `BLOCKED / NEEDS_DECISION / apply=false` 与 `BLOCKED / apply=false`，所有 cloud、Gateway、串口、PnP、烧录、复位和实体动作字段均为 `false`；它们只是未来申请精确绑定授权的材料，不是 AuthorizationGrant 或执行证据。
 - `engineering/scenarios/actuator-evolution-demo.md` 已保存通用 fan/relay EVOLVE 蓝图；因 `env_node_01` 仍为 UNBOUND 草案且不在活动 Device Registry，当前状态严格为 `DEFERRED_PRECONDITION`，不得创建第二个 active task，也不得预设风扇、继电器、电气规格或 GPIO。
-- 2026-08-25 完成 `env_node_01` 温湿度采集 R1/R2 开发：AHT20 传感器驱动（`hardware/ws63/firmware/drivers/aht20_sensor.c/h`）已实现，包含 I2C1 初始化（0x38, 400kHz, GPIO15/16）、触发测量（0xAC 0x33 0x00）、7 字节读取、CRC8 校验（多项式 0x31）和毫单位换算（避免浮点 printf）；`env_node.c` 已集成周期采样（2 秒间隔）、失败/非法数据处理（ERROR 状态输出）、串口输出（`ENV_NODE_SAMPLE` 行）和 SLE 发送（36 字节 env_wire_frame）；ENV_NODE clean build 成功（固件 SHA256 `086f9980...`，链接图验证 `aht20_sensor.c.obj` 存在且无 forbidden 对象）；16/16 软件测试通过（AHT20 换算逻辑 + env_wire_codec 编解码）；`env_node_01.manifest.yaml` draft manifest 已生成（SLE_BRIDGE 拓扑，UNBOUND）；`sensor.temperature.read` 和 `sensor.humidity.read` 从 ABSENT 提升为 PARTIAL（E1 构建证据）。真实传感器读数、SLE 配对和传帧仍需 R4 验证。
+- 为保证后续温湿度盲测独立性，`env_node_01` 的具体传感器驱动、硬件参数、命令、换算公式和旧构建结论已从默认 clone 的代码、Manifest、Registry 和 Book 摘要中移除。当前只保留无具体传感器事实的 ENV_NODE 占位入口、SLE Client 和 36 字节内部 wire frame 骨架；真实温湿度采集需由后续任务重新从项目参考资料和 SDK/API 中发现、实现、构建，并在 R4 验证。
 
 ## 部分完成
 
@@ -47,7 +47,7 @@
 - 通用环境读数契约为 `0.2-env-draft1`，Harmony/OpenHarmony—Product Agent 契约为 `0.1-draft1`。两者已完成 2026-08-24 E1 兼容审查，但因云表示、签名安装、真机部署和端到端错误语义仍未知而保持 DRAFT。
 - Gateway 多设备 Runtime、异构 Schema 和 SLE 归属逻辑已达到 E1，但 `env_node_01` 没有已授权的 IoTDA 产品/服务/cloud ID，真实 bridge envelope、设备离线和 SLE 断链均未验证。
 - Cangjie `get_env_state`、profile 分流、RealGatewayAdapter 与 Product Agent 读取路径已构建并通过 E1；目前数据来自 fixture，不能宣称温湿度能力已成立。
-- WS63 的 SSAP Client/Server、36 字节 versioned wire frame、队列和重连骨架仍在；AHT20 温湿度传感器驱动、通信参数、换算公式和采样逻辑已由 2026-08-25 R1/R2 任务重新发现并实现，ENV_NODE clean build 通过 E1；真实烧录、启动和传感器读数仍需 R4 验证。
+- WS63 的 SSAP Client/Server、36 字节 versioned wire frame、队列和重连骨架仍在；具体温湿度传感器驱动、通信参数、换算公式和采样逻辑已从默认 clone 移除，需后续任务重新发现并实现；真实烧录、启动和传感器读数仍需 R4 验证。
 - OLED 驱动返回 `oled=ready`，但页面仍需人工目视确认。
 - 30 分钟稳定性与实体影像证据尚待补充。
 

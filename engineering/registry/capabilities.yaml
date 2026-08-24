@@ -179,7 +179,7 @@ capabilities:
         - hardware/ws63/firmware/connectivity/sle_gateway_server.c
         - hardware/ws63/firmware/runtime/env_wire_codec.c
         - hardware/ws63/config/device.json
-      note: ENV_NODE SLE Client 骨架与 AHT20 驱动已构建通过 E1；尚无烧录、配对、真实 SLE 帧或断链重连证据
+      note: ENV_NODE 仅保留 SLE Client 与内部 wire codec 骨架；具体温湿度传感器驱动和硬件事实已从默认 clone 移除，尚无烧录、配对、真实 SLE 帧或断链重连证据
 
   - capability_id: sensor.temperature.read
     provider: env_node_01
@@ -193,22 +193,20 @@ capabilities:
     related_command: null
     related_tool: get_env_state
     preconditions:
-      - AHT20 传感器已通过 I2C1 连接并初始化
+      - 真实温度传感器型号、总线、地址、引脚、命令和换算规则需由后续任务重新发现
       - SLE 桥接链路可用后才能进入实体验证
     verification:
       claim: TARGET_DESIGN
-      status: PARTIAL
-      scope: BUILD
-      evidence_level: E1
+      status: UNKNOWN
+      scope: REPO
+      evidence_level: E0
       sources:
         - book/contracts/env-sensing-contract.md
         - hardware/ws63/firmware/app/env_node.c
-        - hardware/ws63/firmware/drivers/aht20_sensor.c
-        - hardware/ws63/firmware/drivers/aht20_sensor.h
         - hardware/ws63/firmware/CMakeLists.txt
         - hardware/ws63/config/device.json
         - hardware/ws63/tests/test_env_node_logic.py
-      note: AHT20 驱动已实现并构建通过 E1，换算逻辑 16/16 软件测试通过；真实传感器读数需 R4 实体刺激验证
+      note: 默认 clone 只保留无传感器事实的 ENV_NODE 占位入口；真实温度读取需重新实现并通过 R1/R2/R4 分级验证
 
   - capability_id: sensor.humidity.read
     provider: env_node_01
@@ -222,22 +220,20 @@ capabilities:
     related_command: null
     related_tool: get_env_state
     preconditions:
-      - AHT20 传感器已通过 I2C1 连接并初始化
+      - 真实湿度传感器型号、总线、地址、引脚、命令和换算规则需由后续任务重新发现
       - SLE 桥接链路可用后才能进入实体验证
     verification:
       claim: TARGET_DESIGN
-      status: PARTIAL
-      scope: BUILD
-      evidence_level: E1
+      status: UNKNOWN
+      scope: REPO
+      evidence_level: E0
       sources:
         - book/contracts/env-sensing-contract.md
         - hardware/ws63/firmware/app/env_node.c
-        - hardware/ws63/firmware/drivers/aht20_sensor.c
-        - hardware/ws63/firmware/drivers/aht20_sensor.h
         - hardware/ws63/firmware/CMakeLists.txt
         - hardware/ws63/config/device.json
         - hardware/ws63/tests/test_env_node_logic.py
-      note: AHT20 驱动已实现并构建通过 E1，换算逻辑 16/16 软件测试通过；真实传感器读数需 R4 实体刺激验证
+      note: 默认 clone 只保留无传感器事实的 ENV_NODE 占位入口；真实湿度读取需重新实现并通过 R1/R2/R4 分级验证
 
   - capability_id: agent.gateway.device_state
     provider: agent

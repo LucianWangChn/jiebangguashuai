@@ -570,7 +570,7 @@ def _write_prompt(
 5. PLAN 达到 R1/R2/R3 条件后直接 APPLY，不等待用户回复。PLAN 中仍有真正 blocking Gap 时才停止。
 6. 上述读取必须是定向、可解释、上下文节制的读取；大型 Memory、状态文档或日志只读取匹配记录/章节/行段，不要整文件吞入上下文。
 7. Windows 下不要把 `rg`、glob、复杂 PowerShell 管道或多行 `python -c` 失败当作零结果；失败后改用已知路径 exact read、`Get-ChildItem`、`Select-String -SimpleMatch`、短 Python 脚本或小范围 line reads。
-8. 验证命令不能通过 `Select-Object -First`、`Select-Object -Last`、`Select-Object -Skip`、`Select-String` 或普通 PowerShell pipeline 的截断/空输出判定 PASS；必须保留完整日志、检查原始命令退出码，并在最终报告中给出未截断的通过摘要。
+8. 验证命令不能通过 `Select-Object -First`、`Select-Object -Last`、`Select-Object -Skip`、`Select-String` 或普通 PowerShell pipeline 的截断/空输出判定 PASS；必须保留完整日志、检查原始命令退出码，并在最终报告中给出未截断的通过摘要。不要给 validator/tests/doctor/sync-cloud 追加任何管道；如需短摘要，等命令完整结束后再概括。
 
 本轮已授权：
 - R1 仓库代码修改；
@@ -616,7 +616,12 @@ cloud-gateway profile 额外要求：
 - 完成时必须更新当前 active EngineeringTask acceptance matrix/status，并更新 `book/project.json.next_engineering_gate`；只改 Capability Registry 不算完成；
 - 如果 R3 或 Gateway 改写失败且两次没有新判断，停止重复尝试，清理已创建的临时云资源或记录残留状态，然后开启新一轮。
 
-cloud-gateway R2/R3 标准命令（从仓库根执行，不要管道截断）：
+cloud-gateway R2/R3 标准命令（优先从仓库根执行这一条；不要追加任何管道）：
+```powershell
+python ./tools/run_gateway_cloud_checks.py --target-device {target_device}
+```
+
+如果需要手工分步排查，才使用下面的等价命令（从仓库根执行，不要管道截断）：
 ```powershell
 python ./tools/write_gateway_config_from_env.py --target-device {target_device}
 $env:PYTHONPATH = "gateway"
