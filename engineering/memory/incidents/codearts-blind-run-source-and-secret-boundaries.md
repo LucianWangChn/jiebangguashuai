@@ -73,6 +73,10 @@ A fresh one-shot run hid `HUAWEI_CREDENTIAL_DIR` and completed R2, but after Gat
 
 A later one-shot run avoided CredentialDir, environment dumps and `.local/codearts_r1r2_runs`, and it completed Gateway tests, doctor and sync-cloud successfully. The supervisor still interrupted it because CodeArts ran Engineering Validator through `Select-Object -Last 30`, which truncated evidence and violated the no-pipeline verification rule. Its task/book completion edits were discarded from the temporary worktree. Future runs should use the single canonical `tools/run_gateway_cloud_checks.py` command and treat any `Select-Object -First/-Last/-Skip` validation command as a failed run even when the underlying check passed.
 
+### Cloud Gateway Retest 2026-08-25 04:50
+
+A follow-up run used the canonical Gateway check command and completed Gateway tests, compileall, engineering validation, IoTDA doctor and sync-cloud readback without reading credential files, dumping environment values, or reading `.local/codearts_r1r2_runs`. The supervisor still rejected direct merge of its task/book edits because the launcher had not replaced stale example tasks, so CodeArts had to remove an old active-task fixture itself, then changed `capabilities_before` from the prepared baseline into post-run VERIFIED facts and became silent during final documentation edits. Future cloud-gateway bound-task launchers should replace stale examples by default, keep `repository_baseline` and `capabilities_before` immutable, and require supervisor diff review before accepting task/book state.
+
 ## Verification Notes
 
 This incident is a supervision-process boundary. It does not prove any cloud mutation, device behavior, firmware build, or CodeArts product defect by itself.

@@ -12,18 +12,27 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
+def _configure_stdout() -> None:
+    reconfigure = getattr(sys.stdout, "reconfigure", None)
+    if callable(reconfigure):
+        reconfigure(encoding="utf-8", errors="replace")
+
+
 def _run(
     name: str,
     command: list[str],
     log_dir: Path,
     env: dict[str, str],
 ) -> dict[str, object]:
+    _configure_stdout()
     started_at = datetime.now(timezone.utc).isoformat()
     completed = subprocess.run(
         command,
         cwd=REPO_ROOT,
         env=env,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         check=False,

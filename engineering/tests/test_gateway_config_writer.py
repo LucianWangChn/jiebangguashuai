@@ -1,8 +1,13 @@
 from __future__ import annotations
 
+import sys
+import tempfile
 import unittest
+import os
+from pathlib import Path
 from unittest import mock
 
+from tools.run_gateway_cloud_checks import REPO_ROOT, _run
 from tools.write_gateway_config_from_env import build_config
 
 
@@ -39,6 +44,23 @@ class GatewayConfigWriterTests(unittest.TestCase):
         with mock.patch.dict("os.environ", {}, clear=True):
             with self.assertRaisesRegex(ValueError, "missing gateway config inputs"):
                 build_config({"physical_devices": []}, "room_node_01")
+
+    def test_gateway_check_runner_captures_utf8_child_output_on_windows(self) -> None:
+        local_root = REPO_ROOT / ".local"
+        local_root.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="gateway-checks-", dir=local_root) as directory:
+            env = os.environ.copy()
+            env["PYTHONIOENCODING"] = "utf-8"
+            result = _run(
+                "unicode-child",
+                [sys.executable, "-c", "print('sensor status -> 温湿度 ok')"],
+                Path(directory),
+                env,
+            )
+            log = (Path(directory) / "unicode-child.log").read_text(encoding="utf-8")
+
+        self.assertEqual(result["exit_code"], 0)
+        self.assertIn("温湿度 ok", log)
 
 
 if __name__ == "__main__":

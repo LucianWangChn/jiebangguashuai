@@ -105,6 +105,17 @@ class CodeArtsR1R2PrepareTests(unittest.TestCase):
             )
             self.assertEqual(parsed.returncode, 0, parsed.stdout)
 
+    def test_r1r2_launcher_defaults_cloud_gateway_bound_tasks_to_replace_examples(self) -> None:
+        launcher = REPO_ROOT / "engineering" / "tools" / "codearts-r1r2-launcher.ps1"
+        text = launcher.read_text(encoding="utf-8")
+
+        self.assertIn("[switch]$KeepExamples", text)
+        self.assertIn(
+            '$autoReplaceExamples = $BindActiveTask -and $Profile -eq "cloud-gateway" -and -not $KeepExamples',
+            text,
+        )
+        self.assertIn("if ($ReplaceExamples -or $autoReplaceExamples)", text)
+
     def test_cloud_gateway_prompt_contains_bounded_phase_guardrails(self) -> None:
         local_root = REPO_ROOT / ".local"
         local_root.mkdir(exist_ok=True)
@@ -142,6 +153,8 @@ class CodeArtsR1R2PrepareTests(unittest.TestCase):
             self.assertIn("不要给 validator/tests/doctor/sync-cloud 追加任何管道", text)
             self.assertIn("active EngineeringTask acceptance matrix", text)
             self.assertIn("book/project.json.next_engineering_gate", text)
+            self.assertIn("`repository_baseline` 和 `capabilities_before`", text)
+            self.assertIn("不要把它们改写成事后 VERIFIED", text)
             self.assertIn("cloud-gateway R2/R3 标准命令", text)
             self.assertIn("python ./tools/run_gateway_cloud_checks.py --target-device room_node_01", text)
             self.assertIn("python ./tools/write_gateway_config_from_env.py --target-device room_node_01", text)

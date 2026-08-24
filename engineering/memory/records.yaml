@@ -1453,7 +1453,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: 0e128d594f202f2522b26cdd3a32e9fdb1bc4cf6
-          content_sha256: d9dac24cdeffcc2eab734c8b7c8c5db2917cf450e158758e2386c5afbc6dbe7f
+          content_sha256: 57a3173f8dc3688aaf2f8be84abca0969991d8819fd7acd28a57af7073970d76
         artifact: null
       - kind: SOURCE_REVIEW
         level: E1
@@ -1465,7 +1465,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: 0e128d594f202f2522b26cdd3a32e9fdb1bc4cf6
-          content_sha256: 7cda44d07abb88465d0b0db649399738bc6e91b86ec48923aa1b8c19f21686bf
+          content_sha256: 8c216148ca219e40c4c16489f77e61818d94e2f700f741380bff658832f15906
         artifact: null
       - kind: SOURCE_REVIEW
         level: E1
@@ -1477,7 +1477,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: f2dc951eafeb63d2a02d9f6ad1547b9f6f0c29eb
-          content_sha256: 7cda44d07abb88465d0b0db649399738bc6e91b86ec48923aa1b8c19f21686bf
+          content_sha256: 8c216148ca219e40c4c16489f77e61818d94e2f700f741380bff658832f15906
         artifact: null
       - kind: TEST
         level: E1
@@ -1489,7 +1489,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: f2dc951eafeb63d2a02d9f6ad1547b9f6f0c29eb
-          content_sha256: 171a5ce81c77d09c64e4c78969c1f0249fa94b403960a649ac5f3ff968ee2194
+          content_sha256: fc104f097a68407cbe4728fadd4b9ab71469fb2bdc0c0caf27ad61b7919d9c22
         artifact: null
       - kind: SOURCE_REVIEW
         level: E1
@@ -1525,7 +1525,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: 1d72eb78b5e545f814201f0d3efdced42699d8f1
-          content_sha256: d9dac24cdeffcc2eab734c8b7c8c5db2917cf450e158758e2386c5afbc6dbe7f
+          content_sha256: 57a3173f8dc3688aaf2f8be84abca0969991d8819fd7acd28a57af7073970d76
         artifact: null
       - kind: INCIDENT_REPORT
         level: E0
@@ -1537,7 +1537,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: e292f9b888adc3cd3902fd5f44cad17fd93ef717
-          content_sha256: d9dac24cdeffcc2eab734c8b7c8c5db2917cf450e158758e2386c5afbc6dbe7f
+          content_sha256: 57a3173f8dc3688aaf2f8be84abca0969991d8819fd7acd28a57af7073970d76
         artifact: null
       - kind: INCIDENT_REPORT
         level: E0
@@ -1549,7 +1549,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: 73f4fe6de2a7aa47b689eb29001b9b86901c3dd7
-          content_sha256: d9dac24cdeffcc2eab734c8b7c8c5db2917cf450e158758e2386c5afbc6dbe7f
+          content_sha256: 57a3173f8dc3688aaf2f8be84abca0969991d8819fd7acd28a57af7073970d76
         artifact: null
       - kind: INCIDENT_REPORT
         level: E0
@@ -1561,7 +1561,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: f9004f653880ceaafc1278ac8c8228aba3301744
-          content_sha256: d9dac24cdeffcc2eab734c8b7c8c5db2917cf450e158758e2386c5afbc6dbe7f
+          content_sha256: 57a3173f8dc3688aaf2f8be84abca0969991d8819fd7acd28a57af7073970d76
         artifact: null
       - kind: INCIDENT_REPORT
         level: E0
@@ -1573,7 +1573,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: d723680f592920c50d02a87009ef1c1517c2af28
-          content_sha256: d9dac24cdeffcc2eab734c8b7c8c5db2917cf450e158758e2386c5afbc6dbe7f
+          content_sha256: 57a3173f8dc3688aaf2f8be84abca0969991d8819fd7acd28a57af7073970d76
         artifact: null
       - kind: SOURCE_REVIEW
         level: E1
@@ -1591,13 +1591,13 @@ memories:
         level: E1
         source: engineering/tests/test_gateway_config_writer.py
         locator: test_build_config_uses_book_mapping_and_injected_env_without_secrets
-        assertion: 回归测试验证 Gateway config helper 使用 book/cloud env 补齐路由，同时不把 secret 值写入生成的配置对象
+        assertion: 回归测试验证 Gateway config helper 使用 book/cloud env 补齐路由，同时不把 secret 值写入生成的配置对象；Gateway 一键校验 runner 可在 Windows 上捕获 UTF-8 子进程输出而不因控制台代码页失败
         result: PASS
         verified_at: "2026-08-25T06:55:00+08:00"
         repository_revision:
           kind: WORKTREE
           commit: f9004f653880ceaafc1278ac8c8228aba3301744
-          content_sha256: cf358563888cb95ea7019e81cfb810b7244d9139b705b30171faf15e6d30208c
+          content_sha256: cc48217c490b4857a86756ec2f29d47d10d51d7c108107682363995739cb8d3c
         artifact: null
     limitations:
       - 该记忆只约束监督流程，不保存或恢复任何凭据

@@ -614,6 +614,7 @@ cloud-gateway profile 额外要求：
 - Gateway 函数必须有单元测试覆盖：配置解析、设备映射、状态分区、命令目标选择、shadow/readback、Agent API admission；
 - Registry 修改必须符合 `engineering/registry/capabilities.yaml` schema；`provider` 使用实现提供方（如 `gateway`），设备身份放入 `source_manifest`/输入字段/说明，不要把 logical device 写成 Gateway 能力 provider；
 - 完成时必须更新当前 active EngineeringTask acceptance matrix/status，并更新 `book/project.json.next_engineering_gate`；只改 Capability Registry 不算完成；
+- `repository_baseline` 和 `capabilities_before` 是准备器捕获的任务开始状态，完成时不要把它们改写成事后 VERIFIED；新证据应写入 `capabilities_after`、acceptance matrix、Result 或 book gate；
 - 如果 R3 或 Gateway 改写失败且两次没有新判断，停止重复尝试，清理已创建的临时云资源或记录残留状态，然后开启新一轮。
 
 cloud-gateway R2/R3 标准命令（优先从仓库根执行这一条；不要追加任何管道）：

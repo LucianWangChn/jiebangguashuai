@@ -22,6 +22,8 @@ param(
 
     [switch]$ReplaceExamples,
 
+    [switch]$KeepExamples,
+
     [switch]$PrepareOnly
 )
 
@@ -46,7 +48,8 @@ foreach ($path in $ForbidPath) {
     }
 }
 if ($BindActiveTask) { $prepareArgs += "--bind-active-task" }
-if ($ReplaceExamples) { $prepareArgs += "--replace-examples" }
+$autoReplaceExamples = $BindActiveTask -and $Profile -eq "cloud-gateway" -and -not $KeepExamples
+if ($ReplaceExamples -or $autoReplaceExamples) { $prepareArgs += "--replace-examples" }
 
 Push-Location $repoRoot
 try {
