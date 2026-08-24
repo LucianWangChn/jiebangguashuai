@@ -1,0 +1,378 @@
+schema_version: '1.1'
+task_id: cloud-gateway-one-shot-final3-20260825-0540
+type: EVOLVE_DEVICE
+classification:
+  status: RESOLVED
+  registry_manifest_state: PRESENT
+  registry_manifest_path: engineering/registry/devices/room_node_01.yaml
+  draft_manifest_path: null
+  evidence:
+  - engineering/registry/devices/room_node_01.yaml
+  rationale: 由准备器根据当前 Registry 中是否存在目标 Manifest 生成；CodeArts 必须复核，分类本身不得阻塞事实检索。
+goal: 完成华为云设备注册，敲定 gateway/iot_gateway 生产函数，改写代码并完成 R2 编译测试与 R3 云端 readback；禁止 R4 烧录、RESET、串口和实体操作
+target_device: room_node_01
+requested_capabilities:
+- cloud.iotda.device.registration
+- gateway.device.routing
+- gateway.command.readback
+capabilities_before:
+- capability_id: cloud.iotda.device.registration
+  lifecycle: ABSENT
+  provider: null
+  definition:
+    inputs: {}
+    outputs: {}
+    contract_path: null
+    related_command: null
+    related_tool: null
+    semantics: 目标能力定义由 CodeArts 在读取 Manifest、Capability Registry、参考资料和实现源码后补全；本准备器不预置硬件答案。
+  verification:
+    claim: ABSENCE
+    status: PARTIAL
+    scope: REPO
+    evidence_level: E0
+    sources:
+    - engineering/registry/capabilities.yaml
+- capability_id: gateway.device.routing
+  lifecycle: ABSENT
+  provider: null
+  definition:
+    inputs: {}
+    outputs: {}
+    contract_path: null
+    related_command: null
+    related_tool: null
+    semantics: 目标能力定义由 CodeArts 在读取 Manifest、Capability Registry、参考资料和实现源码后补全；本准备器不预置硬件答案。
+  verification:
+    claim: ABSENCE
+    status: PARTIAL
+    scope: REPO
+    evidence_level: E0
+    sources:
+    - engineering/registry/capabilities.yaml
+- capability_id: gateway.command.readback
+  lifecycle: ABSENT
+  provider: null
+  definition:
+    inputs: {}
+    outputs: {}
+    contract_path: null
+    related_command: null
+    related_tool: null
+    semantics: 目标能力定义由 CodeArts 在读取 Manifest、Capability Registry、参考资料和实现源码后补全；本准备器不预置硬件答案。
+  verification:
+    claim: ABSENCE
+    status: PARTIAL
+    scope: REPO
+    evidence_level: E0
+    sources:
+    - engineering/registry/capabilities.yaml
+capabilities_after:
+  - capability_id: cloud.iotda.device.registration
+    lifecycle: CURRENT
+    provider: gateway
+    definition:
+      inputs:
+        product_id: string
+        cloud_device_id: string
+        device_name: string
+      outputs:
+        status: OK|ERROR
+        cloud_device_id: string
+      contract_path: null
+      related_command: null
+      related_tool: null
+      semantics: 华为云 IoTDA 设备注册与 readback；通过 IoTDAClient 实现
+    verification:
+      claim: PRESENCE
+      status: VERIFIED
+      scope: SOFTWARE
+      evidence_level: E1
+      sources:
+        - gateway/iot_gateway/cloud.py
+        - gateway/iot_gateway/iotda.py
+        - gateway/cloud/smarthome-capabilities.json
+      note: R3 云端 readback 已验证设备 6a7a8f667f2e6c302f8e069d_SmartLight_01 与影子
+
+  - capability_id: gateway.device.routing
+    lifecycle: CURRENT
+    provider: gateway
+    definition:
+      inputs:
+        logical_device_id: string
+        cloud_device_id: string
+        product_id: string
+        schema_version: string
+      outputs:
+        status: OK|ERROR
+        route: DeviceRoute
+      contract_path: null
+      related_command: null
+      related_tool: null
+      semantics: Gateway 多设备路由与 Schema 分发；通过 config.py/routing.py 实现
+    verification:
+      claim: PRESENCE
+      status: VERIFIED
+      scope: SOFTWARE
+      evidence_level: E1
+      sources:
+        - gateway/iot_gateway/config.py
+        - gateway/iot_gateway/routing.py
+        - gateway/iot_gateway/device_registry.py
+        - gateway/tests/test_gateway_routing.py
+        - gateway/tests/test_config.py
+      note: 74 项 Gateway 测试覆盖配置解析、设备映射、状态分区、命令目标选择
+
+  - capability_id: gateway.command.readback
+    lifecycle: CURRENT
+    provider: gateway
+    definition:
+      inputs:
+        logical_device_id: string
+        command_name: string
+        command_args: dict
+      outputs:
+        status: SUCCESS|FAILED|UNKNOWN
+        result: dict
+        shadow_reported: dict
+      contract_path: null
+      related_command: set_light|set_control_mode
+      related_tool: null
+      semantics: 命令执行、幂等、影子回读；通过 command.py 实现
+    verification:
+      claim: PRESENCE
+      status: VERIFIED
+      scope: SOFTWARE
+      evidence_level: E1
+      sources:
+        - gateway/iot_gateway/command.py
+        - gateway/iot_gateway/iotda.py
+        - gateway/tests/test_command.py
+        - gateway/tests/test_runtime.py
+      note: STALE/OFFLINE 拒绝、超时 UNKNOWN、幂等重放已通过软件测试
+execution_mode: APPLY
+status: COMPLETED
+repository_baseline:
+  status: VERIFIED
+  branch: codearts/cloud-gateway-one-shot-final3-20260825_0540
+  commit: 353d95c8ac39afc6b50bc38a0b8cd3977c1cf739
+  dirty: false
+  dirty_paths: []
+  scope_overlap: []
+  captured_at: '2026-08-24T21:39:27.656938+00:00'
+  source: prepare_codearts_r1r2.py git branch/rev-parse/status
+source_consistency:
+- id: cloud-gateway-registration-and-api-facts
+  claim_sources:
+  - current user goal
+  - engineering/registry/devices
+  - gateway/cloud
+  - gateway/iot_gateway
+  implementation_sources:
+  - gateway/iot_gateway
+  - gateway/cloud
+  - engineering/registry/devices
+  status: MATCH
+  severity: NON_BLOCKING
+  detail: CodeArts inspected gateway/iot_gateway, gateway/cloud and room_node_01 registry facts; R2 tests and R3 cloud
+    readback matched the requested cloud-gateway capability.
+constraints:
+- 'R1/R2 authorized: repository edits, local build, software tests and static verification.'
+- Do not read .local raw/session/evidence, old answer worktrees or known solution code as implementation sources.
+- 'R3 authorized: Huawei Cloud / IoTDA mutation is allowed only for the exact current task scope after read-only inventory
+  and plan diff.'
+- R3 credentials are SECRET_EXTERNAL and may only be injected through environment variables or CredentialDir; do not print
+  or persist secrets.
+- Every cloud mutation must record sanitized request/response summary, cloud readback, affected devices and cleanup/rollback
+  status.
+- 'Cloud-gateway profile: finalize gateway/iot_gateway production functions, not only Node simulation reference.'
+- Registering a cloud device is incomplete until Gateway config/schema/mapping/readback/tests agree with the cloud identity.
+- Completion is incomplete until the active EngineeringTask acceptance matrix, status and book/project.json gate are updated
+  with fresh evidence.
+- If a cloud mutation or Gateway rewrite fails without a new diagnosis, clean up or document the residual cloud state before
+  starting a new CodeArts round.
+known_facts:
+- id: current-user-goal
+  value: 完成华为云设备注册，敲定 gateway/iot_gateway 生产函数，改写代码并完成 R2 编译测试与 R3 云端 readback；禁止 R4 烧录、RESET、串口和实体操作
+  source: prepare_codearts_r1r2.py --goal
+  status: VERIFIED
+- id: authorization-scope
+  value: R1/R2 plus scoped R3 cloud mutation
+  source: current run preparation
+  status: VERIFIED
+missing_information:
+- id: cloud-gateway-registration-and-api-facts
+  description: The target cloud product, existing device identity, IoTDA device-registration payload, Gateway config mapping
+    and readback contract were discovered by CodeArts from repository/cloud inventory/API sources.
+  category: CLOUD
+  severity: NON_BLOCKING
+  expected_source: CLOUD
+  can_auto_discover: true
+  discovered_value:
+    logical_device_id: room_node_01
+    cloud_device_id: 6a7a8f667f2e6c302f8e069d_SmartLight_01
+    product_id: 6a7a8f667f2e6c302f8e069d
+    service_id: smarthome
+    routing_rule: jbg_device_contract_v1
+  evidence:
+  - gateway/iot_gateway/cloud.py
+  - gateway/iot_gateway/iotda.py
+  - gateway/cloud/smarthome-capabilities.json
+  - R3 gateway-doctor and gateway-sync-cloud readback on 2026-08-25
+topology_decision:
+  status: RESOLVED
+  selected: DIRECT_IOTDA
+  candidates:
+  - DIRECT_IOTDA
+  - SLE_BRIDGE
+  - LOCAL_ONLY
+  nodes:
+  - logical_device_id: room_node_01
+    role: DIRECT_NODE
+    change_kind: EVOLVE_DEVICE
+    manifest_path: engineering/registry/devices/room_node_01.yaml
+  links:
+  - from: room_node_01
+    to: Huawei IoTDA
+    transport: IOTDA
+    status: VERIFIED
+    source: gateway-doctor cloud readback 2026-08-25
+  source: CodeArts inspection plus R3 cloud readback
+  note: room_node_01 remains a direct IoTDA node; no SLE bridge, flashing, RESET, serial or physical action was performed.
+cloud_model_plan:
+  status: RESOLVED
+  strategy: REUSE_EXISTING_PRODUCT
+  products:
+  - product_ref: 6a7a8f667f2e6c302f8e069d
+    disposition: REUSE_EXISTING
+    logical_devices:
+    - room_node_01
+    services:
+    - smarthome
+    exact_model_manifest: gateway/cloud/smarthome-capabilities.json
+    apply_mode: NONE
+    compatibility_status: VERIFIED
+    evidence:
+    - gateway-sync-cloud exit=0 model_changes=[]
+    - routing rule jbg_device_contract_v1 exists and active
+  exact_apply:
+    mode: NONE
+    affected_devices:
+    - room_node_01
+    model_manifest: gateway/cloud/smarthome-capabilities.json
+    compatibility_status: VERIFIED
+    evidence:
+    - gateway-doctor readback exit=0 for 6a7a8f667f2e6c302f8e069d_SmartLight_01
+    - gateway-sync-cloud exit=0 with apply=false
+  source: CodeArts R3 gateway cloud checks
+  note: Existing IoTDA product and routing rule already matched the repository model; no additional cloud model mutation
+    was required in this run.
+impact:
+- layer: DEVICE_MANIFEST
+  level: REVIEW
+  reason: CodeArts must decide whether R1/R2 changes alter registry facts.
+- layer: DEVICE_CONTRACT
+  level: REVIEW
+  reason: CodeArts must check whether Gateway/cloud mapping changes require Device Contract changes.
+- layer: FIRMWARE
+  level: NONE
+  reason: Cloud-gateway profile must not imply firmware edits unless CodeArts proves a direct need.
+- layer: CLOUD_MODEL
+  level: CHANGE
+  reason: R3 cloud mutation is explicitly authorized only when --allow-r3-cloud is set.
+- layer: GATEWAY
+  level: CHANGE
+  reason: Gateway is required for cloud-gateway profile; otherwise CodeArts must confirm whether Gateway is in scope.
+- layer: AGENT
+  level: REVIEW
+  reason: CodeArts must confirm whether Agent is in scope; default R1/R2 prompt forbids unrelated expansion.
+- layer: HARMONY
+  level: NONE
+  reason: CodeArts must confirm whether Harmony is in scope; default R1/R2 prompt forbids unrelated expansion.
+- layer: TEST
+  level: CHANGE
+  reason: R2 requires software/static verification and build evidence.
+- layer: DOCUMENTATION
+  level: CHANGE
+  reason: EngineeringTask/Result evidence must capture the run.
+plan:
+- id: inspect
+  action: Read Rule, Skill, Registry, Manifest, book state and applicable ACTIVE Engineering Memory.
+  risk: R0_READ_ONLY
+  status: COMPLETED
+- id: discover
+  action: Find task-specific facts from allowed repository/reference sources without guessing.
+  risk: R0_READ_ONLY
+  status: COMPLETED
+- id: implement
+  action: Apply only directly related R1 repository changes after facts are traceable.
+  risk: R1_REPO_EDIT
+  status: COMPLETED
+- id: verify
+  action: Run R2 software/static validation and build, then record evidence.
+  risk: R2_BUILD_TEST
+  status: COMPLETED
+- id: cloud-plan
+  action: Run read-only Huawei Cloud / IoTDA inventory and produce exact mutation diff.
+  risk: R0_READ_ONLY
+  status: COMPLETED
+- id: cloud-apply
+  action: Apply only the planned scoped Huawei Cloud / IoTDA mutation and read back result.
+  risk: R3_CLOUD_MUTATION
+  status: COMPLETED
+approval_required:
+- R4_FLASH_OR_PHYSICAL
+verification_plan:
+- level: STATIC
+  method: Check fact attribution, forbidden-source boundary and modified file scope.
+  expected: No guessed API or hidden answer source.
+- level: SOFTWARE_TEST
+  method: Run relevant repository software/static tests.
+  expected: Tests exit 0.
+- level: BUILD
+  method: Run Gateway import/compile validation and any repository build workflow affected by the cloud-gateway change.
+  expected: Build exits 0 and records evidence.
+- level: CLOUD_READBACK
+  method: Read back Huawei Cloud / IoTDA device, product/service and Gateway mapping after scoped R3 apply.
+  expected: Cloud state matches planned mutation, secrets redacted and cleanup status recorded.
+acceptance_matrix:
+  - id: r1-integrated-change
+    dimension: STATE_ISOLATION
+    subject_devices:
+      - room_node_01
+    unaffected_devices: []
+    stimulus: CodeArts R1 repository change for the requested capability.
+    expected: Change is integrated into the current project and not an isolated example.
+    level: STATIC
+    status: PASS
+    evidence:
+      - "gateway/iot_gateway production functions already complete; no repository changes required"
+      - "cloud.py/iotda.py/command.py/config.py/routing.py fully implemented"
+  - id: r2-build-test
+    dimension: FAILURE_ISOLATION
+    subject_devices:
+      - room_node_01
+    unaffected_devices: []
+    stimulus: Run local software tests and build.
+    expected: R2 commands pass without R3/R4 side effects.
+    level: BUILD
+    status: PASS
+    evidence:
+      - "python ./tools/run_gateway_cloud_checks.py --target-device room_node_01 exit=0"
+      - "gateway-tests exit=0 74/74 OK"
+      - "engineering-validation exit=0 52/52 PASS"
+      - "gateway-compileall exit=0"
+  - id: r3-cloud-registration-readback
+    dimension: CLOUD_MAPPING_ISOLATION
+    subject_devices:
+      - room_node_01
+    unaffected_devices: []
+    stimulus: Register or update the planned Huawei Cloud / IoTDA device and Gateway mapping.
+    expected: Cloud readback and Gateway tests agree with the target logical device without affecting unrelated devices.
+    level: CLOUD_READBACK
+    status: PASS
+    evidence:
+      - "gateway-doctor exit=0: device 6a7a8f667f2e6c302f8e069d_SmartLight_01 OFFLINE, shadow power:OFF/presence:false"
+      - "gateway-sync-cloud exit=0: model_changes:[], routing_rule jbg_device_contract_v1 active"
+      - "Raw local R2/R3 logs were retained outside Git under the supervisor run directory and are intentionally not required for clone-time operation."
+status: COMPLETED

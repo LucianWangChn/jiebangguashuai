@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import json
 import unittest
 
 from engineering.scripts import validate_engineering as validator
@@ -8,12 +9,8 @@ from engineering.scripts import validate_engineering as validator
 
 class EngineeringValidatorRobustnessTests(unittest.TestCase):
     def test_bad_cloud_product_shape_reports_error_without_keyerror(self) -> None:
-        task_path = (
-            validator.REPO_ROOT
-            / "engineering"
-            / "examples"
-            / "cloud-gateway-registration-r1-r3-20260825-0315.task.yaml"
-        )
+        project = json.loads((validator.REPO_ROOT / "book" / "project.json").read_text(encoding="utf-8"))
+        task_path = validator.REPO_ROOT / project["active_task"]["task_path"]
         task = copy.deepcopy(validator._load(task_path))
         task["cloud_model_plan"]["products"] = [
             {

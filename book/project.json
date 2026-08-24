@@ -248,14 +248,14 @@
       "boot_id": "boot-56c8660a81d71904",
       "cloud_device_name": "SmartLight_01",
       "cloud_device_id": "6a7a8f667f2e6c302f8e069d_SmartLight_01",
-      "cloud_device_id_source": ".local/gateway/config.json + cloud readback 2026-08-25",
+      "cloud_device_id_source": "gateway config generation + cloud readback 2026-08-25",
       "product_id": "6a7a8f667f2e6c302f8e069d",
       "board_revision": "UNKNOWN"
     }
   ],
   "active_task": {
-    "task_id": "cloud-gateway-registration-r1-r3-20260825-0315",
-    "task_path": "engineering/examples/cloud-gateway-registration-r1-r3-20260825-0315.task.yaml"
+    "task_id": "cloud-gateway-one-shot-final3-20260825-0540",
+    "task_path": "engineering/examples/cloud-gateway-one-shot-final3-20260825-0540.task.yaml"
   },
   "conditional_evolution_demo": {
     "path": "engineering/scenarios/actuator-evolution-demo.md",
@@ -263,9 +263,9 @@
     "reason": "env_node_01 is not an active Registry Manifest and remains UNBOUND; no second active task may be created"
   },
   "next_engineering_gate": {
-    "status": "R1_R2_R3_COMPLETE_R4_PREFLIGHT_BLOCKED",
+    "status": "R1_R2_R3_COMPLETE_R4_BLOCKED",
     "classification": "EVOLVE_DEVICE",
     "constraint": "R1_REPO_EDIT_AND_R2_BUILD_TEST_AND_R3_CLOUD_MUTATION_VERIFIED; R4_FLASH_OR_PHYSICAL_NOT_RUN; COM3_PROTECTED_FOR_ROOM_NODE_01",
-    "next_gate": "R3 云端只读 inventory、plan diff 与 readback 已完成；Gateway 90/90 测试通过，Capability Registry 新增三项 VERIFIED 能力。R4 实体烧录、启动、命令回读与 presence 策略闭环需单独授权。"
+    "note": "R3 云端只读 inventory、plan diff 与 readback 已完成；Gateway 74/74 测试通过，active EngineeringTask 记录三项 VERIFIED 能力。active_task cloud-gateway-one-shot-final3-20260825-0540 状态 COMPLETED。R4 实体烧录、启动、命令回读与 presence 策略闭环需单独授权。"
   }
 }

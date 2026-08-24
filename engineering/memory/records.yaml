@@ -1641,13 +1641,13 @@ memories:
         level: E1
         source: engineering/tests/test_validate_engineering.py
         locator: test_bad_cloud_product_shape_reports_error_without_keyerror
-        assertion: 回归测试覆盖 `product_id`/`manifest_path` 错字段不会触发 KeyError，并返回可读 semantic error
+        assertion: 回归测试从 book active_task 读取当前 EngineeringTask，覆盖 `product_id`/`manifest_path` 错字段不会触发 KeyError，并返回可读 semantic error
         result: PASS
         verified_at: "2026-08-25T07:40:00+08:00"
         repository_revision:
           kind: WORKTREE
           commit: d55959e105fa3531af058c5ec2246cb10cb35f6f
-          content_sha256: 71d3b16fe71b7f348e4d1beeb0a73cf27667b1692389534138a52ccefd0855a8
+          content_sha256: 375ae5850611a95d8c9f2c5bb875fd310bb1504833bcc157a446c3e5b4c71741
         artifact: null
     limitations:
       - 该记忆只约束监督流程，不保存或恢复任何凭据
