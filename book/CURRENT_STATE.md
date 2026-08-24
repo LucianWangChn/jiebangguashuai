@@ -25,7 +25,7 @@
 - Agent RealGatewayAdapter 目前证据为 localhost fixture 的 E1 软件验证；尚未执行 Agent → 正式 Python Gateway → IoTDA → WS63 的真实命令与事件 E2E。Agent HTTP API 同样只有 localhost fixture 的 E1 验证。
 - Harmony 工程骨架与页面接入 Agent HTTP API 已完成，但本机 DevEco 命令行构建受沙箱写主目录限制未在本会话内跑通（hvigor/ohpm 需要写 `~/.hvigor`、`~/.ohpm`、npm cache）；需在普通 PowerShell 运行 `harmony/build.ps1`，真机展示证据待补。
 - Gateway 新增的停机异常路径只有确定性软件测试；尚未在实体设备上执行断网、超时、进程中断和恢复失败注入。
-- Harmony 当前只有 ArkTS 主页面源码，缺少完整工程元数据、构建验证与真机证据；页面接口与正式 Gateway 的端口、路径、SSE 及真机网络地址仍需统一。
+- Harmony 工程骨架与页面已接入 Agent HTTP API，但 DevEco 命令行构建尚未在本机跑通、无真机证据；真机需把 `AGENT_API_BASE` 改为局域网地址。
 - OLED 驱动返回 `oled=ready`，但页面仍需人工目视确认。
 - 30 分钟稳定性与实体影像证据尚待补充。
 
