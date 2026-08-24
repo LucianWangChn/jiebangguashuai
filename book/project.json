@@ -254,8 +254,8 @@
     }
   ],
   "active_task": {
-    "task_id": "ws63-env-temperature-humidity-r1-r2-20260825-0215",
-    "task_path": "engineering/examples/ws63-env-temperature-humidity-r1-r2-20260825-0215.task.yaml"
+    "task_id": "cloud-gateway-registration-r1-r3-20260825-0315",
+    "task_path": "engineering/examples/cloud-gateway-registration-r1-r3-20260825-0315.task.yaml"
   },
   "conditional_evolution_demo": {
     "path": "engineering/scenarios/actuator-evolution-demo.md",

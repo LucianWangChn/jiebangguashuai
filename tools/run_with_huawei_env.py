@@ -36,6 +36,10 @@ def load_environment(root: Path) -> dict[str, str]:
     for name, value in values.items():
         if value:
             env[name] = value
+    if not env.get("CODEARTS_CLI_AK") and user_keys.get("Access Key Id"):
+        env["CODEARTS_CLI_AK"] = user_keys["Access Key Id"]
+    if not env.get("CODEARTS_CLI_SK") and user_keys.get("Secret Access Key"):
+        env["CODEARTS_CLI_SK"] = user_keys["Secret Access Key"]
     required = (
         "HUAWEICLOUD_IOTDA_ENDPOINT",
         "HUAWEICLOUD_PROJECT_ID",

@@ -6,13 +6,45 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tools.run_with_huawei_env import redact, secret_markers
+from tools.run_with_huawei_env import load_environment, redact, secret_markers
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 class HuaweiEnvRedactionTests(unittest.TestCase):
+    def test_load_environment_maps_user_key_to_codearts_cli_by_default(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="huawei-env-load-") as directory:
+            root = Path(directory)
+            (root / "HTTP连接信息.txt").write_text(
+                "\n".join(
+                    [
+                        "接入地址: example.iotda.cn-north-4.myhuaweicloud.com",
+                        "IAM账号名: domain",
+                        "IAM用户名: user",
+                        "IAM密码: secret-password",
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            (root / "MQTT连接信息.txt").write_text(
+                "iInstanceId: instance-id\n",
+                encoding="utf-8",
+            )
+            (root / "项目ID.txt").write_text(
+                "所属区域: cn-north-4\n项目ID: project-id\n",
+                encoding="utf-8",
+            )
+            (root / "用户key.csv").write_text(
+                "Access Key Id,Secret Access Key\nsecret-ak,secret-sk\n",
+                encoding="utf-8",
+            )
+
+            env = load_environment(root)
+
+        self.assertEqual(env["CODEARTS_CLI_AK"], "secret-ak")
+        self.assertEqual(env["CODEARTS_CLI_SK"], "secret-sk")
+
     def test_secret_markers_cover_huawei_and_codearts_values(self) -> None:
         markers = secret_markers(
             {
