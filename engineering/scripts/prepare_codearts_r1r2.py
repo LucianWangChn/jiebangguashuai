@@ -540,6 +540,7 @@ cloud-gateway profile 额外要求：
 - 本地 R2 可使用 `.local/ws63/runtime.json` 中的 dummy build config；
 - dummy config 只用于编译，不代表真实 Wi-Fi、IoTDA 或设备凭据；
 - 真实 key 只能由当前进程环境注入，不得写入仓库、prompt、日志或 Engineering Memory。
+- cloud-gateway R3 如需华为云凭据，优先使用启动 helper 通过 `HUAWEI_CREDENTIAL_DIR` 注入到同一短生命周期子进程的环境变量；不要把凭据目录、值或本机 `.local/` 文件作为仓库事实或实现来源。
 
 完成后输出：
 1. cold PLAN 的事实和 Gap；
@@ -563,7 +564,12 @@ if (-not [string]::IsNullOrWhiteSpace($env:CODEARTS_MODEL)) {{
     $ModelArgs = @("--model", $env:CODEARTS_MODEL)
 }}
 $Instruction = "Read the attached codearts_prompt.md and follow the current device engineering task exactly."
-codearts run --format json --auto @ModelArgs $Instruction --file $PromptPath *>&1 | Tee-Object -FilePath $RawLog
+$CodeArtsArgs = @("run", "--format", "json", "--auto") + $ModelArgs + @($Instruction, "--file", $PromptPath)
+if (-not [string]::IsNullOrWhiteSpace($env:HUAWEI_CREDENTIAL_DIR)) {{
+    python ./tools/run_with_huawei_env.py --cred-dir $env:HUAWEI_CREDENTIAL_DIR -- codearts @CodeArtsArgs *>&1 | Tee-Object -FilePath $RawLog
+}} else {{
+    codearts @CodeArtsArgs *>&1 | Tee-Object -FilePath $RawLog
+}}
 $CodeArtsExit = $LASTEXITCODE
 git status --short | Tee-Object -FilePath (Join-Path (Split-Path $PromptPath -Parent) "git-status.after.txt")
 git diff | Out-File -FilePath (Join-Path (Split-Path $PromptPath -Parent) "git-diff.after.patch") -Encoding utf8

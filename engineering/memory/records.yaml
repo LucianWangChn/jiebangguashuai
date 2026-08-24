@@ -1423,25 +1423,25 @@ memories:
         level: E0
         source: engineering/memory/incidents/codearts-blind-run-source-and-secret-boundaries.md
         locator: "## Required Guardrails"
-        assertion: 脱敏事件报告记录了旧会话越界、默认 clone 答案污染、重开边界和 PowerShell helper ASCII-only 要求
+        assertion: 脱敏事件报告记录了旧会话越界、默认 clone 答案污染、重开边界、PowerShell helper ASCII-only/路径转义要求和 cloud-gateway CredentialDir 注入要求
         result: OBSERVED
-        verified_at: "2026-08-25T00:14:00+08:00"
+        verified_at: "2026-08-25T00:34:00+08:00"
         repository_revision:
           kind: WORKTREE
           commit: 0e128d594f202f2522b26cdd3a32e9fdb1bc4cf6
-          content_sha256: 05cd1643a72b2920d27f7b102b0b2dc3300c27a2dee34d0b0bd3f1304674a2a6
+          content_sha256: c89df16c39839e581da657335580397adf46522ed7a18eabe1e0203182051a5e
         artifact: null
       - kind: SOURCE_REVIEW
         level: E1
         source: engineering/scripts/prepare_codearts_r1r2.py
         locator: def _write_prompt
-        assertion: 准备器生成附件式 CodeArts prompt，并写入 forbidden-source、R3 凭据、失败重开、cloud-gateway 约束和 ASCII-only PowerShell helper
+        assertion: 准备器生成附件式 CodeArts prompt，并写入 forbidden-source、R3 凭据、失败重开、cloud-gateway 约束、ASCII-only PowerShell helper 和路径安全的可选 CredentialDir env wrapper
         result: PASS
-        verified_at: "2026-08-25T00:14:00+08:00"
+        verified_at: "2026-08-25T00:34:00+08:00"
         repository_revision:
           kind: WORKTREE
           commit: 0e128d594f202f2522b26cdd3a32e9fdb1bc4cf6
-          content_sha256: ede7832f687c7a2ae7f382401abc40d9b4f254a0730808e0071dd067ffaf7e6d
+          content_sha256: 451c17e905998ce5a3e51bbb8191dac5babe8a0b3ddb869069e320670282f8f3
         artifact: null
     limitations:
       - 该记忆只约束监督流程，不保存或恢复任何凭据

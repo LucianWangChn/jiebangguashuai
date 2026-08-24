@@ -22,7 +22,10 @@ class CodeArtsR1R2PrepareTests(unittest.TestCase):
             text = commands_path.read_text(encoding="utf-8")
             text.encode("ascii")
             self.assertIn("$Instruction =", text)
-            self.assertIn("codearts run --format json --auto", text)
+            self.assertIn("$CodeArtsArgs =", text)
+            self.assertIn("HUAWEI_CREDENTIAL_DIR", text)
+            self.assertIn("./tools/run_with_huawei_env.py", text)
+            self.assertIn("codearts @CodeArtsArgs", text)
             self.assertNotIn("请读取附件", text)
 
 

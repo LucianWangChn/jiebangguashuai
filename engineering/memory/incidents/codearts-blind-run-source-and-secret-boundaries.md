@@ -12,6 +12,8 @@ The session was interrupted before using those credentials for cloud mutation. T
 - A repository clone that still contains previous answer implementations can invalidate a blind test even when the current working prompt forbids known solution code.
 - Cloud credentials are not implementation references. Reading them for a non-cloud R1/R2 task is a scope violation even if the files are locally accessible.
 - Generated PowerShell helpers that contain non-ASCII inline task text can fail before CodeArts starts on Windows PowerShell 5.1 when the script is read as a legacy code page instead of UTF-8.
+- Generated helpers must avoid Python string escape pitfalls such as `\r` in Windows-style relative paths; use forward slashes or escaped backslashes for embedded helper paths.
+- A cloud-gateway R3 run can pass CodeArts authentication but still miss Huawei IoTDA runtime credentials; partial environment such as only `IAM_PASSWORD` and `IOTDA_INSTANCE_ID` is not enough for Gateway doctor, cloud inventory, application MQTT, or readback.
 
 ## Required Guardrails
 
@@ -20,6 +22,7 @@ The session was interrupted before using those credentials for cloud mutation. T
 - Prompt CodeArts with explicit forbidden-source boundaries: `.local/`, old answer worktrees, known solution code, and task-specific complete SDK examples.
 - Cloud credentials may only be used in a task whose current prompt explicitly authorizes scoped R3 cloud mutation.
 - Keep generated `.ps1` helpers ASCII-only; put the full natural-language task body in attached Markdown prompt files.
+- For cloud-gateway runs, inject Huawei IoTDA credentials into the same short-lived CodeArts child process via `HUAWEI_CREDENTIAL_DIR` and `tools/run_with_huawei_env.py`; never commit the directory path or values.
 - If a session crosses the task boundary, interrupt it, freeze Git status/diff, sanitize local logs, record the incident, and restart from a clean baseline.
 
 ## Verification Notes
