@@ -1380,77 +1380,96 @@ struct Index {
   // -------------------------------------------------------------------------
   build() {
     Column() {
-      Scroll() {
-        Column({ space: 12 }) {
-          // 1. 顶部状态栏：设备名 + 在线指示器 + 最后更新时间
-          this.HeaderBar()
+      if (this.isWide) {
+        // 横屏/平板：一屏双栏仪表盘，整页不滚动（日志内部滚动）
+        this.DashboardLayout()
+      } else {
+        Scroll() {
+          Column({ space: 12 }) {
+            // 1. 顶部状态栏：设备名 + 在线指示器 + 最后更新时间
+            this.HeaderBar()
 
-          // 6. 错误提示横幅：离线红色 / 陈旧黄色
-          if (!this.deploymentReady) {
-            Row() {
-              Text('请由部署层注入 Product Agent 地址和 Agent API Token：' + this.deploymentError)
-                .fontSize(13)
-                .fontColor(Color.White)
-            }
-            .width('100%')
-            .padding({ top: 8, bottom: 8, left: 12, right: 12 })
-            .backgroundColor(COLOR_DANGER)
-            .borderRadius(8)
-          } else if (this.apiError || this.availability === STATUS_OFFLINE) {
-            Row() {
-              Text('设备离线 / 无法连接 Agent —— 控制操作不可用')
-                .fontSize(13)
-                .fontColor(Color.White)
-            }
-            .width('100%')
-            .padding({ top: 8, bottom: 8, left: 12, right: 12 })
-            .backgroundColor(COLOR_DANGER)
-            .borderRadius(8)
-          } else if (this.availability === STATUS_STALE) {
-            Row() {
-              Text('状态陈旧（超过 ' + (STALE_AGE_MS / 1000).toString() + ' 秒未更新）—— 控制操作受限')
-                .fontSize(13)
-                .fontColor('#5c3d00')
-            }
-            .width('100%')
-            .padding({ top: 8, bottom: 8, left: 12, right: 12 })
-            .backgroundColor('#ffe9a8')
-            .borderRadius(8)
-          }
+            // 6. 错误提示横幅：离线红色 / 陈旧黄色
+            this.BannerArea()
 
-          // 演示模式切换 + 演示操作（明确标注，不代表实体闭环）
-          Row() {
-            Text('演示模式').fontSize(12).fontColor('#8a63d2')
-            Blank()
-            Toggle({ type: ToggleType.Switch, isOn: this.demoMode })
-              .selectedColor('#8a63d2')
-              .onChange((on: boolean) => {
-                this.demoMode = on
-                this.configureClient(on)
-                this.refresh()
-                this.addLog('SYSTEM', on ? '已切换到演示模式（本地模拟，不代表实体闭环）' : '已切换到真实 Agent 接口')
-              })
+            // 演示模式切换 + 演示操作（明确标注，不代表实体闭环）
+            this.DemoRow()
+
+            // 2. 传感器卡片：PIR 有人/无人 + 明暗 明亮/昏暗
+            Row({ space: 12 }) {
+              this.SensorCard('PIR 人体', this.motionDetected ? '有人' : '无人',
+                this.motionDetected ? COLOR_DANGER : '#8a94a6', this.flashMotion)
+              this.SensorCard('环境明暗', this.isBright ? '明亮' : '昏暗',
+                this.isBright ? COLOR_SUCCESS : '#5a5a5a', this.flashBright)
+            }
+            .width('100%')
+
+            // 环境节点 + 控制卡片（手机竖屏单列堆叠）
+            Column({ space: 12 }) {
+              this.EnvironmentCard()
+              this.ControlCard()
+            }
+            .width('100%')
+
+            // 自由文本对话输入 + 事件日志（手机竖屏单列堆叠）
+            Column({ space: 12 }) {
+              this.TextInputCard()
+              this.LogCard()
+            }
+            .width('100%')
+
+            // 执行中指示
+            if (this.lightCmdState === 'SENDING' || this.modeCmdState === 'SENDING' ||
+              this.textCmdState === 'SENDING') {
+              Row({ space: 8 }) {
+                LoadingProgress()
+                  .width(18)
+                  .height(18)
+                  .color(COLOR_PRIMARY)
+                Text('执行中…')
+                  .fontSize(13)
+                  .fontColor(COLOR_PRIMARY)
+              }
+              .width('100%')
+              .justifyContent(FlexAlign.Center)
+              .padding(6)
+            }
+
+            // 诚实性声明（ARCHITECTURE.md：界面状态必须来自真实回读）
+            Text('状态来自 Product Agent 回读；请求受理 ≠ 实体闭环验证')
+              .fontSize(10)
+              .fontColor('#a5aebc')
+              .width('100%')
+              .textAlign(TextAlign.Center)
+              .margin({ top: 8, bottom: 28 })
           }
           .width('100%')
-          .padding({ left: 12, right: 12 })
-          if (this.demoMode) {
-            Row() {
-              Text('演示模式：数据为本地模拟，不代表实体闭环').fontSize(11).fontColor('#8a63d2')
-              Blank()
-              Button('模拟事件')
-                .fontSize(12)
-                .height(28)
-                .backgroundColor('#8a63d2')
-                .onClick(() => {
-                  DemoAgent.get().simulateMotionEvent()
-                  this.refresh()
-                })
-            }
-            .width('100%')
-          }
+          .padding({ left: 14, right: 14, top: 14, bottom: 14 })
+        }
+        .width('100%')
+        .height('100%')
+        .scrollBar(BarState.Off)
+      }
+    }
+    .width('100%')
+    .height('100%')
+    .backgroundColor('#f5f7fb')
+  }
 
-          // 2. 传感器卡片：PIR 有人/无人 + 明暗 明亮/昏暗
-          Row({ space: 12 }) {
+  // -------------------------------------------------------------------------
+  // 横屏仪表盘：左（传感器/环境/控制）右（对话/日志），一屏放满不滚动
+  // -------------------------------------------------------------------------
+  @Builder
+  DashboardLayout() {
+    Column({ space: 10 }) {
+      this.HeaderBar()
+      this.BannerArea()
+      this.DemoRow()
+
+      Row({ space: 10 }) {
+        // 左栏：传感器 + 环境/控制
+        Column({ space: 10 }) {
+          Row({ space: 10 }) {
             this.SensorCard('PIR 人体', this.motionDetected ? '有人' : '无人',
               this.motionDetected ? COLOR_DANGER : '#8a94a6', this.flashMotion)
             this.SensorCard('环境明暗', this.isBright ? '明亮' : '昏暗',
@@ -1458,77 +1477,166 @@ struct Index {
           }
           .width('100%')
 
-          // 2b. 环境节点 + 控制卡片：窄屏单列 / 宽屏（>=600vp）并排
-          if (this.isWide) {
-            Row({ space: 12 }) {
-              Column() { this.EnvironmentCard() }
-                .layoutWeight(1)
-              Column() { this.ControlCard() }
-                .layoutWeight(1)
-            }
-            .width('100%')
-            .alignItems(VerticalAlign.Top)
-          } else {
-            Column({ space: 12 }) {
-              this.EnvironmentCard()
-              this.ControlCard()
-            }
-            .width('100%')
+          Row({ space: 10 }) {
+            Column() { this.EnvironmentCard() }
+              .layoutWeight(1)
+            Column() { this.ControlCard() }
+              .layoutWeight(1)
           }
-
-          // 3b. 自由文本对话输入 + 事件日志：窄屏单列 / 宽屏并排
-          if (this.isWide) {
-            Row({ space: 12 }) {
-              Column() { this.TextInputCard() }
-                .layoutWeight(1)
-              Column() { this.LogCard() }
-                .layoutWeight(1)
-            }
-            .width('100%')
-            .alignItems(VerticalAlign.Top)
-          } else {
-            Column({ space: 12 }) {
-              this.TextInputCard()
-              this.LogCard()
-            }
-            .width('100%')
-          }
-
-          // 执行中指示
-          if (this.lightCmdState === 'SENDING' || this.modeCmdState === 'SENDING' ||
-            this.textCmdState === 'SENDING') {
-            Row({ space: 8 }) {
-              LoadingProgress()
-                .width(18)
-                .height(18)
-                .color(COLOR_PRIMARY)
-              Text('执行中…')
-                .fontSize(13)
-                .fontColor(COLOR_PRIMARY)
-            }
-            .width('100%')
-            .justifyContent(FlexAlign.Center)
-            .padding(6)
-          }
-
-          // 诚实性声明（ARCHITECTURE.md：界面状态必须来自真实回读）
-          Text('状态来自 Product Agent 回读；请求受理 ≠ 实体闭环验证')
-            .fontSize(10)
-            .fontColor('#a5aebc')
-            .width('100%')
-            .textAlign(TextAlign.Center)
-            .margin({ top: 8, bottom: 28 })
+          .width('100%')
+          .layoutWeight(1)
+          .alignItems(VerticalAlign.Top)
         }
-        .width('100%')
-        .padding({ left: 14, right: 14, top: 14, bottom: 14 })
+        .layoutWeight(5)
+        .height('100%')
+
+        // 右栏：对话 + 日志（日志内部滚动）
+        Column({ space: 10 }) {
+          this.TextInputCard()
+
+          Column() {
+            Text('事件日志（最近 ' + MAX_LOG_ITEMS.toString() + ' 条）')
+              .fontSize(14)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(COLOR_INK)
+              .margin({ bottom: 8 })
+            Scroll() {
+              Column({ space: 4 }) {
+                this.LogRows()
+              }
+              .width('100%')
+            }
+            .layoutWeight(1)
+            .width('100%')
+            .scrollBar(BarState.Auto)
+          }
+          .layoutWeight(1)
+          .width('100%')
+          .padding(14)
+          .backgroundColor(Color.White)
+          .borderRadius(CARD_RADIUS)
+          .shadow({ radius: 12, color: 'rgba(15,23,42,0.05)', offsetX: 0, offsetY: 3 })
+        }
+        .layoutWeight(7)
+        .height('100%')
       }
+      .layoutWeight(1)
       .width('100%')
-      .height('100%')
-      .scrollBar(BarState.Off)
+      .alignItems(VerticalAlign.Top)
+
+      Text('状态来自 Product Agent 回读；请求受理 ≠ 实体闭环验证')
+        .fontSize(10)
+        .fontColor('#a5aebc')
+        .width('100%')
+        .textAlign(TextAlign.Center)
     }
     .width('100%')
     .height('100%')
-    .linearGradient({ angle: 135, colors: [['#f7f9fc', 0.0], ['#edf1f7', 1.0]] })
+    .padding({ left: 12, right: 12, top: 12, bottom: 10 })
+  }
+
+  // ---------- 错误提示横幅（离线红色 / 陈旧黄色）----------
+  @Builder
+  BannerArea() {
+    if (!this.deploymentReady) {
+      Row() {
+        Text('请由部署层注入 Product Agent 地址和 Agent API Token：' + this.deploymentError)
+          .fontSize(13)
+          .fontColor(Color.White)
+      }
+      .width('100%')
+      .padding({ top: 8, bottom: 8, left: 12, right: 12 })
+      .backgroundColor(COLOR_DANGER)
+      .borderRadius(8)
+    } else if (this.apiError || this.availability === STATUS_OFFLINE) {
+      Row() {
+        Text('设备离线 / 无法连接 Agent —— 控制操作不可用')
+          .fontSize(13)
+          .fontColor(Color.White)
+      }
+      .width('100%')
+      .padding({ top: 8, bottom: 8, left: 12, right: 12 })
+      .backgroundColor(COLOR_DANGER)
+      .borderRadius(8)
+    } else if (this.availability === STATUS_STALE) {
+      Row() {
+        Text('状态陈旧（超过 ' + (STALE_AGE_MS / 1000).toString() + ' 秒未更新）—— 控制操作受限')
+          .fontSize(13)
+          .fontColor('#5c3d00')
+      }
+      .width('100%')
+      .padding({ top: 8, bottom: 8, left: 12, right: 12 })
+      .backgroundColor('#ffe9a8')
+      .borderRadius(8)
+    }
+  }
+
+  // ---------- 演示模式行 ----------
+  @Builder
+  DemoRow() {
+    Row() {
+      Text('演示模式').fontSize(12).fontColor('#8a63d2')
+      Blank()
+      Toggle({ type: ToggleType.Switch, isOn: this.demoMode })
+        .selectedColor('#8a63d2')
+        .onChange((on: boolean) => {
+          this.demoMode = on
+          this.configureClient(on)
+          this.refresh()
+          this.addLog('SYSTEM', on ? '已切换到演示模式（本地模拟，不代表实体闭环）' : '已切换到真实 Agent 接口')
+        })
+    }
+    .width('100%')
+    .padding({ left: 12, right: 12 })
+    if (this.demoMode) {
+      Row() {
+        Text('演示模式：数据为本地模拟，不代表实体闭环').fontSize(11).fontColor('#8a63d2')
+        Blank()
+        Button('模拟事件')
+          .fontSize(12)
+          .height(28)
+          .backgroundColor('#8a63d2')
+          .onClick(() => {
+            DemoAgent.get().simulateMotionEvent()
+            this.refresh()
+          })
+      }
+      .width('100%')
+    }
+  }
+
+  // ---------- 事件日志行（LogCard 与仪表盘共用）----------
+  @Builder
+  LogRows() {
+    if (this.logs.length === 0) {
+      Text('暂无事件记录')
+        .fontSize(12)
+        .fontColor('#c3cad6')
+        .width('100%')
+        .textAlign(TextAlign.Center)
+        .padding({ top: 16, bottom: 16 })
+    } else {
+      ForEach(this.logs, (item: EventLogItem) => {
+        Row() {
+          Text(item.time)
+            .fontSize(11)
+            .fontColor('#8a94a6')
+            .width(64)
+          Text(item.kind)
+            .fontSize(11)
+            .fontColor(COLOR_PRIMARY)
+            .width(80)
+          Text(item.content)
+            .fontSize(12)
+            .fontColor('#263042')
+            .layoutWeight(1)
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+        }
+        .width('100%')
+        .padding({ top: 5, bottom: 5 })
+      }, (item: EventLogItem, index: number) => item.time + '-' + item.kind + '-' + index.toString())
+    }
   }
 
   // ---------- 子组件 ----------
@@ -1551,7 +1659,7 @@ struct Index {
     Row() {
       Column() {
         Text(this.deviceName)
-          .fontSize(20)
+          .fontSize(18)
           .fontWeight(FontWeight.Bold)
           .fontColor(COLOR_INK)
         Row({ space: 6 }) {
@@ -1586,7 +1694,7 @@ struct Index {
       .alignItems(HorizontalAlign.End)
     }
     .width('100%')
-    .padding({ left: 18, right: 18, top: 18, bottom: 18 })
+    .padding({ left: 16, right: 16, top: 12, bottom: 12 })
     .backgroundColor(Color.White)
     .borderRadius(CARD_RADIUS)
     .shadow({ radius: 12, color: 'rgba(15,23,42,0.05)', offsetX: 0, offsetY: 3 })
@@ -1786,35 +1894,10 @@ struct Index {
         .fontColor(COLOR_INK)
         .margin({ bottom: 8 })
 
-      if (this.logs.length === 0) {
-        Text('暂无事件记录')
-          .fontSize(12)
-          .fontColor('#cccccc')
-          .width('100%')
-          .textAlign(TextAlign.Center)
-          .padding({ top: 16, bottom: 16 })
-      } else {
-        ForEach(this.logs, (item: EventLogItem) => {
-          Row() {
-            Text(item.time)
-              .fontSize(11)
-              .fontColor('#8a94a6')
-              .width(64)
-            Text(item.kind)
-              .fontSize(11)
-              .fontColor(COLOR_PRIMARY)
-              .width(80)
-            Text(item.content)
-              .fontSize(12)
-              .fontColor('#263042')
-              .layoutWeight(1)
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-          }
-          .width('100%')
-          .padding({ top: 5, bottom: 5 })
-        }, (item: EventLogItem, index: number) => item.time + '-' + item.kind + '-' + index.toString())
+      Column({ space: 4 }) {
+        this.LogRows()
       }
+      .width('100%')
     }
     .width('100%')
     .padding(16)
