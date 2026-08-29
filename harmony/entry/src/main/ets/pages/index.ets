@@ -1497,7 +1497,7 @@ struct Index {
 
           Column() {
             Text('事件日志（最近 ' + MAX_LOG_ITEMS.toString() + ' 条）')
-              .fontSize(15)
+              .fontSize(16)
               .fontWeight(FontWeight.Medium)
               .fontColor(COLOR_INK)
               .margin({ bottom: 8 })
@@ -1620,15 +1620,15 @@ struct Index {
       ForEach(this.logs, (item: EventLogItem) => {
         Row() {
           Text(item.time)
-            .fontSize(12)
+            .fontSize(14)
             .fontColor('#8a94a6')
-            .width(64)
+            .width(72)
           Text(item.kind)
-            .fontSize(12)
+            .fontSize(14)
             .fontColor(COLOR_PRIMARY)
-            .width(80)
+            .width(88)
           Text(item.content)
-            .fontSize(13)
+            .fontSize(15)
             .fontColor('#263042')
             .layoutWeight(1)
             .maxLines(1)
@@ -1728,7 +1728,7 @@ struct Index {
     Column({ space: 8 }) {
       Row() {
         Text(this.environmentDeviceName + ' · 环境节点')
-          .fontSize(14)
+          .fontSize(16)
           .fontWeight(FontWeight.Medium)
           .fontColor('#334155')
         Blank()
@@ -1737,7 +1737,7 @@ struct Index {
           .height(8)
           .fill(this.availabilityColor(this.environmentAvailability))
         Text(this.environmentError ? '待接入/不可用' : this.availabilityText(this.environmentAvailability))
-          .fontSize(12)
+          .fontSize(14)
           .fontColor(this.availabilityColor(this.environmentAvailability))
           .margin({ left: 5 })
       }
