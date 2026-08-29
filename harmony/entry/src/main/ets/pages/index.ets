@@ -724,23 +724,23 @@ struct AuthDialog {
   build() {
     Column() {
       Text(this.req.title)
-        .fontSize(18)
+        .fontSize(20)
         .fontWeight(FontWeight.Bold)
         .fontColor(COLOR_INK)
       Text(this.req.message)
-        .fontSize(14)
+        .fontSize(15)
         .fontColor('#5b6b84')
         .lineHeight(20)
         .margin({ top: 12 })
       if (this.req.requestId.length > 0) {
         Text('request_id: ' + this.req.requestId)
-          .fontSize(10)
+          .fontSize(11)
           .fontColor('#8a94a6')
           .margin({ top: 8 })
       }
       Row({ space: 16 }) {
         Button(this.req.retryDecision === null ? '拒绝' : '稍后')
-          .fontSize(14)
+          .fontSize(15)
           .backgroundColor('#eef2f7')
           .fontColor('#5b6b84')
           .layoutWeight(1)
@@ -752,7 +752,7 @@ struct AuthDialog {
           })
         Button(this.req.retryDecision === null ? '确认授权' :
           (this.req.retryDecision ? '重试原授权' : '重试原拒绝'))
-          .fontSize(14)
+          .fontSize(15)
           .backgroundColor(COLOR_DANGER)
           .fontColor(Color.White)
           .layoutWeight(1)
@@ -1427,7 +1427,7 @@ struct Index {
                   .height(18)
                   .color(COLOR_PRIMARY)
                 Text('执行中…')
-                  .fontSize(13)
+                  .fontSize(14)
                   .fontColor(COLOR_PRIMARY)
               }
               .width('100%')
@@ -1437,7 +1437,7 @@ struct Index {
 
             // 诚实性声明（ARCHITECTURE.md：界面状态必须来自真实回读）
             Text('状态来自 Product Agent 回读；请求受理 ≠ 实体闭环验证')
-              .fontSize(10)
+              .fontSize(11)
               .fontColor('#a5aebc')
               .width('100%')
               .textAlign(TextAlign.Center)
@@ -1497,7 +1497,7 @@ struct Index {
 
           Column() {
             Text('事件日志（最近 ' + MAX_LOG_ITEMS.toString() + ' 条）')
-              .fontSize(14)
+              .fontSize(15)
               .fontWeight(FontWeight.Medium)
               .fontColor(COLOR_INK)
               .margin({ bottom: 8 })
@@ -1526,7 +1526,7 @@ struct Index {
       .alignItems(VerticalAlign.Top)
 
       Text('状态来自 Product Agent 回读；请求受理 ≠ 实体闭环验证')
-        .fontSize(10)
+        .fontSize(11)
         .fontColor('#a5aebc')
         .width('100%')
         .textAlign(TextAlign.Center)
@@ -1542,7 +1542,7 @@ struct Index {
     if (!this.deploymentReady) {
       Row() {
         Text('请由部署层注入 Product Agent 地址和 Agent API Token：' + this.deploymentError)
-          .fontSize(13)
+          .fontSize(14)
           .fontColor(Color.White)
       }
       .width('100%')
@@ -1552,7 +1552,7 @@ struct Index {
     } else if (this.apiError || this.availability === STATUS_OFFLINE) {
       Row() {
         Text('设备离线 / 无法连接 Agent —— 控制操作不可用')
-          .fontSize(13)
+          .fontSize(14)
           .fontColor(Color.White)
       }
       .width('100%')
@@ -1562,7 +1562,7 @@ struct Index {
     } else if (this.availability === STATUS_STALE) {
       Row() {
         Text('状态陈旧（超过 ' + (STALE_AGE_MS / 1000).toString() + ' 秒未更新）—— 控制操作受限')
-          .fontSize(13)
+          .fontSize(14)
           .fontColor('#5c3d00')
       }
       .width('100%')
@@ -1576,7 +1576,7 @@ struct Index {
   @Builder
   DemoRow() {
     Row() {
-      Text('演示模式').fontSize(12).fontColor('#8a63d2')
+      Text('演示模式').fontSize(13).fontColor('#8a63d2')
       Blank()
       Toggle({ type: ToggleType.Switch, isOn: this.demoMode })
         .selectedColor('#8a63d2')
@@ -1591,10 +1591,10 @@ struct Index {
     .padding({ left: 12, right: 12 })
     if (this.demoMode) {
       Row() {
-        Text('演示模式：数据为本地模拟，不代表实体闭环').fontSize(11).fontColor('#8a63d2')
+        Text('演示模式：数据为本地模拟，不代表实体闭环').fontSize(12).fontColor('#8a63d2')
         Blank()
         Button('模拟事件')
-          .fontSize(12)
+          .fontSize(13)
           .height(28)
           .backgroundColor('#8a63d2')
           .onClick(() => {
@@ -1611,7 +1611,7 @@ struct Index {
   LogRows() {
     if (this.logs.length === 0) {
       Text('暂无事件记录')
-        .fontSize(12)
+        .fontSize(13)
         .fontColor('#c3cad6')
         .width('100%')
         .textAlign(TextAlign.Center)
@@ -1620,15 +1620,15 @@ struct Index {
       ForEach(this.logs, (item: EventLogItem) => {
         Row() {
           Text(item.time)
-            .fontSize(11)
+            .fontSize(12)
             .fontColor('#8a94a6')
             .width(64)
           Text(item.kind)
-            .fontSize(11)
+            .fontSize(12)
             .fontColor(COLOR_PRIMARY)
             .width(80)
           Text(item.content)
-            .fontSize(12)
+            .fontSize(13)
             .fontColor('#263042')
             .layoutWeight(1)
             .maxLines(1)
@@ -1660,7 +1660,7 @@ struct Index {
     Row() {
       Column() {
         Text(this.deviceName)
-          .fontSize(18)
+          .fontSize(20)
           .fontWeight(FontWeight.Bold)
           .fontColor(COLOR_INK)
         Row({ space: 6 }) {
@@ -1669,7 +1669,7 @@ struct Index {
             .height(8)
             .fill(this.statusColor())
           Text(this.statusText())
-            .fontSize(12)
+            .fontSize(13)
             .fontWeight(FontWeight.Medium)
             .fontColor(this.statusColor())
         }
@@ -1684,10 +1684,10 @@ struct Index {
 
       Column() {
         Text('最后更新')
-          .fontSize(11)
+          .fontSize(12)
           .fontColor('#8a94a6')
         Text(this.lastUpdateText)
-          .fontSize(15)
+          .fontSize(16)
           .fontWeight(FontWeight.Medium)
           .fontColor('#263042')
           .margin({ top: 3 })
@@ -1705,10 +1705,10 @@ struct Index {
   SensorCard(title: string, value: string, color: string, flash: boolean) {
     Column() {
       Text(title)
-        .fontSize(12)
+        .fontSize(13)
         .fontColor('#8a94a6')
       Text(value)
-        .fontSize(26)
+        .fontSize(30)
         .fontWeight(FontWeight.Bold)
         .fontColor(color)
         .margin({ top: 10 })
@@ -1728,7 +1728,7 @@ struct Index {
     Column({ space: 8 }) {
       Row() {
         Text(this.environmentDeviceName + ' · 环境节点')
-          .fontSize(13)
+          .fontSize(14)
           .fontWeight(FontWeight.Medium)
           .fontColor('#334155')
         Blank()
@@ -1737,7 +1737,7 @@ struct Index {
           .height(8)
           .fill(this.availabilityColor(this.environmentAvailability))
         Text(this.environmentError ? '待接入/不可用' : this.availabilityText(this.environmentAvailability))
-          .fontSize(11)
+          .fontSize(12)
           .fontColor(this.availabilityColor(this.environmentAvailability))
           .margin({ left: 5 })
       }
@@ -1748,7 +1748,7 @@ struct Index {
       }
       .width('100%')
       Text('schema 0.2-env-draft1 · 最后更新 ' + this.environmentUpdateText)
-        .fontSize(10)
+        .fontSize(11)
         .fontColor('#aaaaaa')
         .width('100%')
         .textAlign(TextAlign.End)
@@ -1767,12 +1767,12 @@ struct Index {
     Column() {
       Row() {
         Text('灯')
-          .fontSize(16)
+          .fontSize(17)
           .fontWeight(FontWeight.Medium)
           .fontColor(COLOR_INK)
         Blank()
         Text(this.lightCmdMsg)
-          .fontSize(12)
+          .fontSize(13)
           .fontColor(this.lightCmdState === 'FAILED' || this.lightCmdState === 'UNKNOWN' ? COLOR_DANGER : '#8a94a6')
         Toggle({ type: ToggleType.Switch, isOn: this.lightOn })
           .selectedColor(COLOR_PRIMARY)
@@ -1790,12 +1790,12 @@ struct Index {
 
       Row() {
         Text('控制模式')
-          .fontSize(16)
+          .fontSize(17)
           .fontWeight(FontWeight.Medium)
           .fontColor(COLOR_INK)
         Blank()
         Text(this.modeCmdMsg)
-          .fontSize(12)
+          .fontSize(13)
           .fontColor(this.modeCmdState === 'FAILED' || this.modeCmdState === 'UNKNOWN' ? COLOR_DANGER : '#8a94a6')
           .margin({ right: 10 })
         this.ModeSegment()
@@ -1825,7 +1825,7 @@ struct Index {
   @Builder
   ModeButton(m: string) {
     Text(m)
-      .fontSize(13)
+      .fontSize(14)
       .fontWeight(this.controlMode === m ? FontWeight.Bold : FontWeight.Normal)
       .fontColor(this.controlMode === m ? Color.White : '#5b6b84')
       .padding({ left: 20, right: 20, top: 8, bottom: 8 })
@@ -1842,12 +1842,12 @@ struct Index {
     Column({ space: 10 }) {
       Row() {
         Text('对话 / 指令')
-          .fontSize(16)
+          .fontSize(17)
           .fontWeight(FontWeight.Medium)
           .fontColor(COLOR_INK)
         Blank()
         Text(this.textCmdMsg)
-          .fontSize(12)
+          .fontSize(13)
           .fontColor(this.textCmdState === 'FAILED' || this.textCmdState === 'UNKNOWN' ? COLOR_DANGER : '#8a94a6')
       }
       .width('100%')
@@ -1856,7 +1856,7 @@ struct Index {
         TextInput({ text: $$this.draftText, placeholder: '输入自然语言，如：开灯 / 屋里有点暗 / 灯开了吗' })
           .layoutWeight(1)
           .height(42)
-          .fontSize(14)
+          .fontSize(15)
           .fontColor('#263042')
           .backgroundColor('#f4f6fa')
           .borderRadius(10)
@@ -1865,7 +1865,7 @@ struct Index {
             this.lightCmdState !== 'SENDING' && this.lightCmdState !== 'UNKNOWN' &&
             this.modeCmdState !== 'SENDING' && this.modeCmdState !== 'UNKNOWN')
         Button('发送')
-          .fontSize(14)
+          .fontSize(15)
           .height(40)
           .padding({ left: 22, right: 22 })
           .backgroundColor(COLOR_PRIMARY)
@@ -1879,7 +1879,7 @@ struct Index {
       .width('100%')
 
       Text('指令以自然语言提交 Product Agent：涉及实体动作会先弹授权确认；无法精确解析时如实返回 NEEDS_INPUT（如否定句、歧义表达）。')
-        .fontSize(10)
+        .fontSize(11)
         .fontColor('#aaaaaa')
         .width('100%')
     }
@@ -1894,7 +1894,7 @@ struct Index {
   LogCard() {
     Column() {
       Text('事件日志（最近 ' + MAX_LOG_ITEMS.toString() + ' 条）')
-        .fontSize(16)
+        .fontSize(17)
         .fontWeight(FontWeight.Medium)
         .fontColor(COLOR_INK)
         .margin({ bottom: 8 })
