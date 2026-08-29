@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Agent 智能家居控制面板 · 横屏仪表盘</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = { theme: { extend: { fontFamily: { sans: ['-apple-system','BlinkMacSystemFont','Segoe UI','PingFang SC','Microsoft YaHei','sans-serif'] } } } };
+</script>
+<style type="text/tailwindcss">
+  .card { @apply bg-white rounded-2xl border border-slate-200/70 shadow-sm; }
+  .dim { @apply text-slate-400; }
+  .seg-btn.active { @apply bg-blue-600 text-white shadow-sm; }
+  .log-scroll::-webkit-scrollbar { width: 5px; }
+  .log-scroll::-webkit-scrollbar-thumb { @apply bg-slate-200 rounded-full; }
+  .fade-in { animation: fadeIn .2s ease; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+  input:focus, button:focus { outline: none; }
+</style>
+</head>
+<body class="font-sans text-slate-800 antialiased bg-[#f5f7fb] h-screen overflow-hidden">
+<div id="app" class="h-full max-w-[1280px] mx-auto flex flex-col gap-3 px-3 sm:px-5 py-3">
+
+  <!-- ============ 顶栏 ============ -->
+  <header class="card px-4 py-2.5 flex items-center gap-3 shrink-0">
+    <div class="flex items-center gap-2.5 min-w-0 flex-1">
+      <h1 id="deviceName" class="text-lg font-bold tracking-tight truncate">room_node_01</h1>
+      <span id="statusPill" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-600 shrink-0">
+        <span id="statusDot" class="size-1.5 rounded-full bg-emerald-500"></span>
+        <span id="statusText">在线</span>
+      </span>
+      <span class="hidden md:inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-medium dim border border-slate-200/70 shrink-0">横屏仪表盘 · Web UI 原型</span>
+    </div>
+    <div class="text-right shrink-0 leading-tight">
+      <div class="text-[10px] dim">最后更新</div>
+      <div id="lastUpdate" class="text-xs font-semibold tabular-nums text-slate-600">--:--:--</div>
+    </div>
+    <button id="settingsBtn" class="shrink-0 size-8 rounded-lg border border-slate-200/80 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-500 transition" title="Agent 连接设置">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    </button>
+  </header>
+
+  <!-- 设置面板（可折叠） -->
+  <section id="settingsPanel" class="card p-4 hidden fade-in shrink-0">
+    <div class="flex items-center justify-between mb-3">
+      <h2 class="text-sm font-semibold">Agent 连接设置</h2>
+      <span class="text-[11px] dim">仅影响「真实 Agent 模式」；演示模式无需配置</span>
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <label class="block">
+        <span class="text-xs text-slate-500 mb-1 block">Product Agent 地址</span>
+        <input id="cfgBaseUrl" type="text" placeholder="http://127.0.0.1:8791"
+               class="w-full rounded-lg border border-slate-200/80 bg-slate-50/60 px-3 py-2 text-sm focus:border-blue-400 focus:ring-2 focus:ring-blue-500/20 transition">
+      </label>
+      <label class="block">
+        <span class="text-xs text-slate-500 mb-1 block">Agent API Token</span>
+        <input id="cfgToken" type="password" placeholder="部署注入的 Bearer Token"
+               class="w-full rounded-lg border border-slate-200/80 bg-slate-50/60 px-3 py-2 text-sm focus:border-blue-400 focus:ring-2 focus:ring-blue-500/20 transition">
+      </label>
+    </div>
+    <p class="mt-2.5 text-[11px] leading-relaxed dim">浏览器直连需要 Agent 服务允许跨域（当前 Product Agent 未下发 CORS 头，请经本机代理 127.0.0.1:8791 或使用 OpenHarmony 应用）。</p>
+  </section>
+
+  <!-- 横幅 -->
+  <div id="bannerArea" class="shrink-0"></div>
+
+  <!-- 演示模式行 -->
+  <div class="flex items-center gap-3 shrink-0">
+    <div class="inline-flex items-center gap-2.5 bg-white/80 border border-slate-200/70 rounded-full pl-3.5 pr-3 py-1.5">
+      <span class="text-[11px] font-medium text-violet-600">演示模式</span>
+      <label class="relative inline-flex items-center cursor-pointer">
+        <input type="checkbox" id="demoToggle" class="sr-only peer">
+        <div class="w-9 h-5 bg-slate-300 peer-checked:bg-violet-500 rounded-full transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-4 after:h-4 after:bg-white after:rounded-full after:shadow after:transition-transform peer-checked:after:translate-x-4"></div>
+      </label>
+    </div>
+    <span id="demoNote" class="hidden text-[11px] text-violet-600/80">演示模式：数据为本地模拟，不代表实体闭环</span>
+    <button id="simEventBtn" class="hidden ml-auto inline-flex items-center gap-1.5 rounded-lg bg-violet-500/10 text-violet-600 hover:bg-violet-500/20 px-3.5 py-1.5 text-[11px] font-semibold transition">⚡ 模拟事件</button>
+  </div>
+
+  <!-- ============ 仪表盘主体 ============ -->
+  <main class="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-3">
+
+    <!-- 左栏：传感器 / 环境 / 控制 -->
+    <div class="lg:col-span-5 flex flex-col gap-3 min-h-0">
+      <div class="grid grid-cols-2 gap-3 shrink-0">
+        <div class="card px-4 py-3.5">
+          <div class="text-[11px] dim mb-1">PIR 人体</div>
+          <div id="motionValue" class="text-2xl font-bold tracking-tight text-slate-700">无人</div>
+          <div class="mt-1.5 text-[10px] dim"><span class="inline-block size-1 rounded-full bg-slate-300 mr-1"></span>人体感应回读</div>
+        </div>
+        <div class="card px-4 py-3.5">
+          <div class="text-[11px] dim mb-1">环境明暗</div>
+          <div id="brightValue" class="text-2xl font-bold tracking-tight text-emerald-600">明亮</div>
+          <div class="mt-1.5 text-[10px] dim"><span class="inline-block size-1 rounded-full bg-emerald-400 mr-1"></span>光照强度回读</div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 xl:grid-cols-2 gap-3 flex-1 min-h-0">
+        <!-- 环境节点 -->
+        <div class="card px-4 py-3.5 flex flex-col min-h-0">
+          <div class="flex items-center justify-between mb-3">
+            <div class="text-xs font-semibold truncate">env_node_01 <span class="font-normal text-slate-400">· 环境</span></div>
+            <span id="envStatus" class="inline-flex items-center gap-1 text-[10px] font-medium text-slate-400 shrink-0">
+              <span class="size-1.5 rounded-full bg-slate-300"></span>待接入/不可用
+            </span>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div class="rounded-xl bg-slate-50 border border-slate-100 p-3">
+              <div class="text-[10px] dim mb-0.5">温度</div>
+              <div id="tempValue" class="text-xl font-bold tabular-nums text-blue-600">--</div>
+            </div>
+            <div class="rounded-xl bg-slate-50 border border-slate-100 p-3">
+              <div class="text-[10px] dim mb-0.5">相对湿度</div>
+              <div id="humiValue" class="text-xl font-bold tabular-nums text-emerald-600">--</div>
+            </div>
+          </div>
+          <div class="mt-auto pt-2 text-right text-[9px] dim opacity-70">schema 0.2-env-draft1 · <span id="envUpdate" class="tabular-nums">--:--:--</span></div>
+        </div>
+
+        <!-- 控制 -->
+        <div class="card px-4 py-3.5 flex flex-col min-h-0">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold">灯</span>
+            <span id="lightMsg" class="text-[10px] dim truncate max-w-[45%]"></span>
+          </div>
+          <div class="flex items-center justify-between rounded-xl bg-slate-50 border border-slate-100 px-3 py-2.5 mt-2">
+            <div>
+              <div id="lightValue" class="text-base font-bold">关</div>
+              <div class="text-[10px] dim mt-0.5">当前回读</div>
+            </div>
+            <label class="relative inline-flex items-center cursor-pointer">
+              <input type="checkbox" id="lightToggle" class="sr-only peer">
+              <div class="w-11 h-6 bg-slate-300 peer-checked:bg-blue-600 rounded-full transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-5 after:h-5 after:bg-white after:rounded-full after:shadow after:transition-transform peer-checked:after:translate-x-5"></div>
+            </label>
+          </div>
+          <div class="flex items-center justify-between mt-3 mb-1.5">
+            <span class="text-xs font-semibold">控制模式</span>
+            <span id="modeMsg" class="text-[10px] dim truncate max-w-[45%]"></span>
+          </div>
+          <div class="inline-flex rounded-full bg-slate-100 p-0.5 w-full mt-auto">
+            <button id="modeAUTO" class="seg-btn flex-1 px-3 py-1.5 rounded-full text-xs font-semibold text-slate-500 hover:text-slate-700 transition">AUTO</button>
+            <button id="modeREMOTE" class="seg-btn flex-1 px-3 py-1.5 rounded-full text-xs font-semibold text-slate-500 hover:text-slate-700 transition">REMOTE</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 右栏：对话 / 日志 -->
+    <div class="lg:col-span-7 flex flex-col gap-3 min-h-0">
+      <!-- 对话/指令 -->
+      <div class="card px-4 py-3.5 shrink-0">
+        <div class="flex items-center justify-between mb-2.5">
+          <h2 class="text-sm font-semibold">对话 / 指令</h2>
+          <span id="chatMsg" class="text-[11px] dim truncate max-w-[50%]"></span>
+        </div>
+        <div class="flex gap-2">
+          <input id="chatInput" type="text" placeholder="输入自然语言，如：开灯 / 屋里有点暗 / 灯开了吗"
+                 class="flex-1 min-w-0 rounded-lg border border-slate-200/80 bg-slate-50/60 px-3.5 py-2.5 text-sm focus:border-blue-400 focus:ring-2 focus:ring-blue-500/20 transition">
+          <button id="sendBtn" class="shrink-0 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed text-white px-5 py-2.5 text-sm font-semibold shadow-sm transition">发送</button>
+        </div>
+        <p class="mt-2 text-[10px] leading-relaxed dim opacity-70">指令以自然语言提交 Product Agent：实体动作先弹授权确认；无法精确解析时如实返回 NEEDS_INPUT（否定句、歧义表达）。</p>
+      </div>
+
+      <!-- 事件日志 -->
+      <div class="card px-4 py-3.5 flex flex-col flex-1 min-h-0">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-sm font-semibold">事件日志</h2>
+          <span class="text-[10px] dim">最近 10 条</span>
+        </div>
+        <div id="logList" class="log-scroll flex-1 min-h-0 overflow-y-auto space-y-0.5 -mx-1 px-1">
+          <div class="text-center text-xs text-slate-300 py-8">暂无事件记录</div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- 页脚 -->
+  <footer class="shrink-0 text-center leading-tight pb-0.5">
+    <div class="text-[10px] text-slate-400/80">状态来自 Product Agent 回读；请求受理 ≠ 实体闭环验证</div>
+  </footer>
+</div>
+
+<!-- 授权弹窗 -->
+<div id="authModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-6">
+  <div class="w-full max-w-sm card p-6 fade-in">
+    <h3 class="text-lg font-bold">实体动作授权</h3>
+    <p id="authMsg" class="mt-2.5 text-sm text-slate-500 leading-relaxed"></p>
+    <div id="authReqId" class="mt-3 text-[10px] font-mono text-slate-400 break-all hidden"></div>
+    <div class="mt-5 grid grid-cols-2 gap-3">
+      <button id="authDeny" class="rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 py-2.5 text-sm font-medium transition">拒绝</button>
+      <button id="authConfirm" class="rounded-xl bg-red-500 hover:bg-red-600 text-white py-2.5 text-sm font-semibold shadow-sm transition">确认授权</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div id="toast" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-slate-800/95 text-white text-sm px-5 py-3 rounded-full shadow-xl max-w-[85vw] text-center fade-in"></div>
+
+<script>
+'use strict';
+/* =====================================================================
+   Agent 智能家居控制面板 · 横屏仪表盘（Web UI 原型 v2）
+   布局：一屏双栏仪表盘（左：传感器/环境/控制；右：对话/日志），无整页滚动
+   逻辑与 openharmony-agent-service-contract.md v0.1-draft1 保持一致。
+   ===================================================================== */
+
+const STALE_AGE_MS = 15000;
+const POLL_INTERVAL_MS = 3000;
+const TASK_POLL_INTERVAL_MS = 800;
+const TASK_POLL_LIMIT = 20;
+const MAX_LOG_ITEMS = 10;
+
+const S = {
+  ONLINE: 'ONLINE', STALE: 'STALE', OFFLINE: 'OFFLINE', UNKNOWN: 'UNKNOWN',
+  PENDING: 'PENDING_AUTHORIZATION', RUNNING: 'RUNNING', SUCCESS: 'SUCCESS',
+  FAILED: 'FAILED', UNKNOWN_TASK: 'UNKNOWN', NEEDS_INPUT: 'NEEDS_INPUT', DENIED: 'DENIED',
+};
+
+const state = {
+  demo: true,
+  deploymentReady: false,
+  baseUrl: '', apiToken: '',
+  deviceName: 'room_node_01',
+  availability: S.UNKNOWN, lastUpdate: '--:--:--', apiError: false,
+  motion: false, bright: true,
+  envName: 'env_node_01', envAvailability: S.UNKNOWN, envError: false,
+  tempText: '--', humiText: '--', envUpdate: '--:--:--',
+  lightOn: false, lightCmd: { st: 'IDLE', msg: '' },
+  controlMode: 'AUTO', modeCmd: { st: 'IDLE', msg: '' },
+  chatCmd: { st: 'IDLE', msg: '' }, draftText: '',
+  logs: [],
+  pending: { kind: '', reqId: '', devId: '', decision: null, lightPrev: false, modePrev: 'AUTO', lightTarget: null, modeTarget: null },
+  auth: { open: false, reqId: '', devId: '', message: '', retryDecision: null },
+  busy: false,
+};
+
+const $ = (id) => document.getElementById(id);
+const statusText = (v) => v === S.ONLINE ? '在线' : v === S.STALE ? '陈旧' : v === S.OFFLINE ? '离线' : '未知';
+const statusColor = (v) => v === S.ONLINE ? ['text-emerald-600', 'bg-emerald-500'] : v === S.STALE ? ['text-amber-500', 'bg-amber-400'] : v === S.OFFLINE ? ['text-red-500', 'bg-red-500'] : ['text-slate-400', 'bg-slate-400'];
+
+function applyStatusPill() {
+  const [tc, bc] = statusColor(state.availability);
+  const pill = $('statusPill');
+  pill.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ' + tc + ' bg-' + bc.replace('bg-', '') + '/10';
+  const dot = $('statusDot');
+  dot.className = 'size-1.5 rounded-full ' + bc + (state.availability === S.ONLINE ? ' animate-pulse' : '');
+  $('statusText').textContent = statusText(state.availability);
+}
+
+const KIND_COLOR = { REQUEST: 'bg-blue-50 text-blue-600', TASK: 'bg-violet-50 text-violet-600', AUTH: 'bg-amber-50 text-amber-600', SYSTEM: 'bg-slate-100 text-slate-500', STATE: 'bg-emerald-50 text-emerald-600' };
+function addLog(kind, content) {
+  state.logs = [{ time: fmtTime(new Date()), kind, content }].concat(state.logs).slice(0, MAX_LOG_ITEMS);
+  renderLog();
+}
+function renderLog() {
+  const box = $('logList');
+  if (state.logs.length === 0) { box.innerHTML = '<div class="text-center text-xs text-slate-300 py-8">暂无事件记录</div>'; return; }
+  box.innerHTML = state.logs.map((it) =>
+    '<div class="flex items-center gap-2 px-1.5 py-1.5 rounded-lg hover:bg-slate-50 transition">' +
+      '<span class="text-[10px] tabular-nums dim shrink-0 w-12">' + it.time + '</span>' +
+      '<span class="text-[10px] font-semibold shrink-0 px-1.5 py-0.5 rounded ' + (KIND_COLOR[it.kind] || KIND_COLOR.SYSTEM) + '">' + it.kind + '</span>' +
+      '<span class="text-xs text-slate-600 truncate">' + esc(it.content) + '</span>' +
+    '</div>').join('');
+}
+
+let toastTimer = null;
+function toast(msg, ms) {
+  const t = $('toast');
+  t.textContent = msg; t.classList.remove('hidden');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add('hidden'), ms || 2600);
+}
+
+const pad = (n) => String(n).padStart(2, '0');
+function fmtTime(d) { return pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()); }
+function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function genRequestId() { return 'ui-' + Date.now() + '-' + Math.floor(Math.random() * 100000); }
+
+const LS = {
+  baseUrl: 'jbg.web.baseUrl', token: 'jbg.web.apiToken',
+  activeReq: 'jbg.productAgent.activeRequestId', activeDev: 'jbg.productAgent.activeDeviceId',
+  decision: 'jbg.productAgent.authorizationDecision',
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null || v === '' ? d : v; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
+  del(k) { try { localStorage.removeItem(k); } catch (e) {} },
+};
+
+const DemoAgent = {
+  mode: 'AUTO', power: 'OFF', motion: false, bright: true, seq: 0,
+  requests: new Map(),
+  lightingEnvelope(deviceId) {
+    this.seq++;
+    return { device_id: deviceId, profile: 'lighting', schema_version: '0.1-rc1',
+      snapshot: { device: { schema_version: '0.1-rc1', type: 'state', device_id: deviceId, boot_id: 'demo-light-boot', seq: this.seq, uptime_ms: this.seq * 1000,
+        sensors: { motion_detected: this.motion, is_bright: this.bright },
+        actuators: { light: { reported: { power: this.power } } }, control_mode: this.mode },
+      gateway: { availability: S.ONLINE, last_state_age_ms: 100 } } };
+  },
+  envEnvelope(deviceId) {
+    return { device_id: deviceId, profile: 'environment', schema_version: '0.2-env-draft1',
+      snapshot: { device: { schema_version: '0.2-env-draft1', type: 'state', device_id: deviceId, boot_id: 'demo-env-boot', seq: 1, uptime_ms: 1000, sensors: { temperature: 24.6, humidity: 55.2 } },
+      gateway: { availability: S.ONLINE, last_state_age_ms: 100 } } };
+  },
+  submit(payload) {
+    const exist = this.requests.get(payload.request_id);
+    if (exist) return Promise.resolve(exist.task);
+    const task = { request_id: payload.request_id, device_id: payload.device_id, status: S.PENDING, detail: 'authorization required (demo)', outcome: null, snapshot: null };
+    this.requests.set(payload.request_id, { payload, task });
+    return Promise.resolve(task);
+  },
+  authorize(decision) {
+    const stored = this.requests.get(decision.request_id);
+    if (!stored) return Promise.reject(new Error('demo task not found'));
+    if (decision.principal !== stored.payload.principal) return Promise.reject(new Error('demo principal mismatch'));
+    if (!decision.approved) {
+      stored.task = { request_id: stored.task.request_id, device_id: stored.task.device_id, status: S.DENIED, detail: 'not authorized (demo)', outcome: 'Denied', snapshot: null };
+      return Promise.resolve(stored.task);
+    }
+    return new Promise((resolve) => setTimeout(() => {
+      const text = stored.payload.text;
+      if (text.indexOf('AUTO') >= 0) { this.mode = 'AUTO'; this.power = this.motion && !this.bright ? 'ON' : 'OFF'; }
+      else if (text.indexOf('REMOTE') >= 0) { this.mode = 'REMOTE'; }
+      else if (text.indexOf('开灯') >= 0) { this.mode = 'REMOTE'; this.power = 'ON'; }
+      else if (text.indexOf('关灯') >= 0) { this.mode = 'REMOTE'; this.power = 'OFF'; }
+      else {
+        stored.task = { request_id: stored.task.request_id, device_id: stored.task.device_id, status: S.NEEDS_INPUT, detail: '演示 Agent 无法理解该请求', outcome: 'NeedsInput', snapshot: null };
+        resolve(stored.task); return;
+      }
+      stored.task = { request_id: stored.task.request_id, device_id: stored.task.device_id, status: S.SUCCESS, detail: 'demo action completed', outcome: 'Completed', snapshot: this.lightingEnvelope(stored.payload.device_id) };
+      resolve(stored.task);
+    }, 300));
+  },
+  task(requestId) {
+    const stored = this.requests.get(requestId);
+    if (!stored) return Promise.reject(new Error('demo task not found'));
+    return Promise.resolve(stored.task);
+  },
+  simulateMotionEvent() {
+    this.motion = !this.motion;
+    if (this.mode === 'AUTO') this.power = this.motion && !this.bright ? 'ON' : 'OFF';
+  },
+};
+
+class AgentHttpError extends Error { constructor(statusCode, message) { super(message); this.statusCode = statusCode; } }
+
+const AgentClient = {
+  async http(method, path, body) {
+    const headers = { 'Accept': 'application/json' };
+    if (state.apiToken) headers['Authorization'] = 'Bearer ' + state.apiToken;
+    if (body) headers['Content-Type'] = 'application/json';
+    const resp = await fetch(state.baseUrl + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+    const text = await resp.text();
+    if (resp.status === 200 || resp.status === 202) return text;
+    throw new AgentHttpError(resp.status, text || ('Product Agent HTTP ' + resp.status));
+  },
+  getSnapshot(deviceId, profile, schemaVersion) {
+    return this.http('GET', '/api/v1/snapshot?device_id=' + encodeURIComponent(deviceId))
+      .then((txt) => {
+        const env = JSON.parse(txt);
+        if (env.device_id !== deviceId || env.profile !== profile || env.schema_version !== schemaVersion)
+          throw new Error('Product Agent snapshot profile/schema/device mismatch');
+        if (profile === 'environment') {
+          const s = env.snapshot.device.sensors;
+          if (env.snapshot.device.schema_version !== '0.2-env-draft1' || s.temperature < -40 || s.temperature > 125 || s.humidity < 0 || s.humidity > 100)
+            throw new Error('environment snapshot violates 0.2-env-draft1');
+        }
+        return env;
+      });
+  },
+  getLighting() { return state.demo ? Promise.resolve(DemoAgent.lightingEnvelope('room_node_01')) : this.getSnapshot('room_node_01', 'lighting', '0.1-rc1'); },
+  getEnvironment() { return state.demo ? Promise.resolve(DemoAgent.envEnvelope('env_node_01')) : this.getSnapshot('env_node_01', 'environment', '0.2-env-draft1'); },
+  validStatus(st) { return [S.PENDING, S.RUNNING, S.SUCCESS, S.FAILED, S.UNKNOWN_TASK, S.NEEDS_INPUT, S.DENIED].indexOf(st) >= 0; },
+  validateTask(task, expectedReqId, expectedDevId) {
+    if (!task || typeof task.request_id !== 'string' || typeof task.device_id !== 'string' || typeof task.status !== 'string' ||
+        !task.request_id || !task.device_id || !this.validStatus(task.status)) throw new Error('Product Agent returned an invalid TaskRecord');
+    if (task.request_id !== expectedReqId) throw new Error('Product Agent TaskRecord request_id mismatch');
+    if (expectedDevId !== null && task.device_id !== expectedDevId) throw new Error('Product Agent TaskRecord device_id mismatch');
+    return task;
+  },
+  parseTask(txt, reqId, devId) { return this.validateTask(JSON.parse(txt), reqId, devId); },
+  async recoverUncertainPost(reqId, error, devId) {
+    if (error instanceof AgentHttpError && error.statusCode >= 400 && error.statusCode < 500) throw error;
+    return this.getTaskValidated(reqId, devId);
+  },
+  async getTaskValidated(reqId, devId) {
+    if (state.demo) return DemoAgent.task(reqId).then((t) => this.validateTask(t, reqId, devId));
+    return this.http('GET', '/api/v1/tasks?request_id=' + encodeURIComponent(reqId)).then((txt) => this.parseTask(txt, reqId, devId));
+  },
+  submitRequest(deviceId, text) {
+    const requestId = genRequestId();
+    const payload = { request_id: requestId, device_id: deviceId, principal: 'harmony-user', text };
+    LS.set(LS.activeReq, requestId); LS.set(LS.activeDev, deviceId); LS.set(LS.decision, '');
+    if (state.demo) return DemoAgent.submit(payload).then((t) => this.validateTask(t, requestId, deviceId));
+    return this.http('POST', '/api/v1/requests', payload)
+      .then((txt) => this.parseTask(txt, requestId, deviceId))
+      .catch((e) => this.recoverUncertainPost(requestId, e, deviceId));
+  },
+  authorize(requestId, deviceId, approved) {
+    if (LS.get(LS.activeReq, '') !== requestId || LS.get(LS.activeDev, '') !== deviceId)
+      return Promise.reject(new Error('active task request_id/device_id binding mismatch'));
+    LS.set(LS.decision, approved ? 'APPROVED' : 'DENIED');
+    const payload = { request_id: requestId, approved, principal: 'harmony-user' };
+    if (state.demo) return DemoAgent.authorize(payload).then((t) => this.validateTask(t, requestId, deviceId));
+    return this.http('POST', '/api/v1/authorizations', payload)
+      .then((txt) => this.parseTask(txt, requestId, deviceId))
+      .catch((e) => this.recoverUncertainPost(requestId, e, deviceId));
+  },
+  async awaitTask(record, remaining) {
+    if (record.status === S.UNKNOWN_TASK) return this.getTaskValidated(record.request_id, record.device_id).catch(() => record);
+    if (record.status !== S.RUNNING && record.status !== S.PENDING) return record;
+    if ((remaining || TASK_POLL_LIMIT) <= 0) return record;
+    await new Promise((r) => setTimeout(r, TASK_POLL_INTERVAL_MS));
+    const next = await this.getTaskValidated(record.request_id, record.device_id);
+    return this.awaitTask(next, (remaining || TASK_POLL_LIMIT) - 1);
+  },
+};
+
+function renderBanner() {
+  const area = $('bannerArea');
+  let html = '';
+  if (!state.deploymentReady && !state.demo) {
+    html = '<div class="card px-4 py-2.5 flex items-center gap-2 text-red-600 text-sm rounded-xl border-red-100 bg-red-50/80"><span class="size-2 rounded-full bg-red-500"></span>请由部署层注入 Product Agent 地址和 Agent API Token</div>';
+  } else if ((state.apiError || state.availability === S.OFFLINE) && !state.demo) {
+    html = '<div class="card px-4 py-2.5 flex items-center gap-2 text-red-600 text-sm rounded-xl border-red-100 bg-red-50/80"><span class="size-2 rounded-full bg-red-500"></span>设备离线 / 无法连接 Agent —— 控制操作不可用</div>';
+  } else if (state.availability === S.STALE) {
+    html = '<div class="card px-4 py-2.5 flex items-center gap-2 text-amber-700 text-sm rounded-xl border-amber-100 bg-amber-50/80"><span class="size-2 rounded-full bg-amber-400"></span>状态陈旧（超过 ' + (STALE_AGE_MS / 1000) + ' 秒未更新）—— 控制操作受限</div>';
+  }
+  area.innerHTML = html;
+}
+
+function renderLight() {
+  $('lightValue').textContent = state.lightOn ? '开' : '关';
+  $('lightValue').className = 'text-base font-bold ' + (state.lightOn ? 'text-blue-600' : 'text-slate-500');
+  $('lightToggle').checked = state.lightOn;
+  $('lightMsg').textContent = state.lightCmd.msg;
+  $('lightMsg').className = 'text-[10px] dim truncate max-w-[45%]';
+  $('lightToggle').disabled = state.lightCmd.st === 'SENDING' || state.lightCmd.st === 'UNKNOWN';
+}
+
+function renderMode() {
+  $('modeAUTO').classList.toggle('active', state.controlMode === 'AUTO');
+  $('modeREMOTE').classList.toggle('active', state.controlMode === 'REMOTE');
+  $('modeMsg').textContent = state.modeCmd.msg;
+}
+
+function renderSensors() {
+  $('motionValue').textContent = state.motion ? '有人' : '无人';
+  $('motionValue').className = 'text-2xl font-bold tracking-tight ' + (state.motion ? 'text-red-500' : 'text-slate-700');
+  $('brightValue').textContent = state.bright ? '明亮' : '昏暗';
+  $('brightValue').className = 'text-2xl font-bold tracking-tight ' + (state.bright ? 'text-emerald-600' : 'text-slate-600');
+}
+
+function renderEnv() {
+  $('tempValue').textContent = state.tempText;
+  $('humiValue').textContent = state.humiText;
+  $('envUpdate').textContent = state.envUpdate;
+  const [tc, bc] = state.envError ? ['text-slate-400', 'bg-slate-300'] : statusColor(state.envAvailability);
+  const envPill = $('envStatus');
+  envPill.className = 'inline-flex items-center gap-1 text-[10px] font-medium shrink-0 ' + tc;
+  envPill.innerHTML = '<span class="size-1.5 rounded-full ' + bc + '"></span>' + (state.envError ? '待接入/不可用' : statusText(state.envAvailability));
+}
+
+function renderChat() {
+  $('chatMsg').textContent = state.chatCmd.msg;
+  $('sendBtn').disabled = state.demo ? state.chatCmd.st === 'SENDING' : (!state.deploymentReady || state.apiError || state.chatCmd.st === 'SENDING');
+  $('chatInput').disabled = state.chatCmd.st === 'SENDING' || state.chatCmd.st === 'UNKNOWN';
+}
+
+function renderAll() {
+  applyStatusPill();
+  renderBanner();
+  renderSensors();
+  renderEnv();
+  renderLight();
+  renderMode();
+  renderChat();
+  renderLog();
+  $('lastUpdate').textContent = state.lastUpdate;
+  $('deviceName').textContent = state.deviceName;
+  $('demoNote').classList.toggle('hidden', !state.demo);
+  $('simEventBtn').classList.toggle('hidden', !state.demo);
+}
+
+async function refresh() {
+  if (!state.demo && (!state.deploymentReady || state.apiError)) return;
+  try {
+    const lighting = await AgentClient.getLighting();
+    applyLighting(lighting);
+    state.apiError = false;
+  } catch (e) {
+    if (!state.demo) { state.apiError = true; addLog('SYSTEM', '获取灯光快照失败：' + e.message); }
+  }
+  if (state.demo || !state.apiError) {
+    try {
+      const env = await AgentClient.getEnvironment();
+      applyEnv(env);
+      state.envError = false;
+    } catch (e) { state.envError = true; state.envAvailability = S.UNKNOWN; }
+  }
+  renderAll();
+}
+
+function applyLighting(env) {
+  const snap = env.snapshot; const dev = snap.device; const gw = snap.gateway;
+  const had = state.lastUpdate !== '--:--:--';
+  const om = state.motion, ob = state.bright, ol = state.lightOn;
+  state.deviceName = dev.device_id;
+  state.availability = gw.availability;
+  state.motion = dev.sensors.motion_detected;
+  state.bright = dev.sensors.is_bright;
+  state.controlMode = dev.control_mode;
+  state.lightOn = dev.actuators.light.reported.power === 'ON';
+  state.lastUpdate = fmtTime(new Date());
+  if (had && om !== state.motion) addLog('STATE', 'PIR 回读变化：' + (state.motion ? '有人' : '无人'));
+  if (had && ob !== state.bright) addLog('STATE', '明暗回读变化：' + (state.bright ? '明亮' : '昏暗'));
+  if (had && ol !== state.lightOn) addLog('STATE', '灯状态回读：' + (state.lightOn ? '开' : '关'));
+  if (state.lightCmd.st === 'UNKNOWN' && state.pending.lightTarget !== null) {
+    if (state.lightOn === state.pending.lightTarget) { state.lightCmd = { st: 'SUCCESS', msg: '已回读确认' }; addLog('SYSTEM', '回读确认：灯' + (state.lightOn ? '开' : '关') + '（达到目标）'); }
+    else { state.lightCmd = { st: 'FAILED', msg: '回读未达目标' }; addLog('SYSTEM', '回读未达目标：灯实际' + (state.lightOn ? '开' : '关')); }
+    state.pending.lightTarget = null; LS.del(LS.activeReq); LS.del(LS.activeDev);
+  }
+  if (state.modeCmd.st === 'UNKNOWN' && state.pending.modeTarget !== null) {
+    if (state.controlMode === state.pending.modeTarget) { state.modeCmd = { st: 'SUCCESS', msg: '已回读确认' }; addLog('SYSTEM', '模式回读确认：' + state.controlMode); }
+    else { state.modeCmd = { st: 'FAILED', msg: '回读未达目标' }; addLog('SYSTEM', '模式回读未达目标：实际 ' + state.controlMode); }
+    state.pending.modeTarget = null; LS.del(LS.activeReq); LS.del(LS.activeDev);
+  }
+}
+
+function applyEnv(env) {
+  const snap = env.snapshot;
+  state.envName = snap.device.device_id;
+  state.envAvailability = snap.gateway.availability;
+  state.tempText = snap.device.sensors.temperature.toFixed(1) + ' °C';
+  state.humiText = snap.device.sensors.humidity.toFixed(1) + ' %RH';
+  state.envUpdate = fmtTime(new Date());
+}
+
+function openAuth(task, description, retryDecision) {
+  state.auth = { open: true, reqId: task.request_id, devId: task.device_id, message: description + '\nProduct Agent 状态：' + task.detail, retryDecision: retryDecision === undefined ? null : retryDecision };
+  $('authMsg').textContent = state.auth.message;
+  $('authReqId').textContent = 'request_id: ' + task.request_id;
+  $('authReqId').classList.toggle('hidden', false);
+  $('authDeny').textContent = state.auth.retryDecision === null ? '拒绝' : '稍后';
+  $('authConfirm').textContent = state.auth.retryDecision === null ? '确认授权' : (state.auth.retryDecision ? '重试原授权' : '重试原拒绝');
+  $('authModal').classList.remove('hidden');
+}
+
+function closeAuth() { $('authModal').classList.add('hidden'); state.auth.open = false; }
+
+function markPending(st, msg) {
+  const k = state.pending.kind;
+  if (k === 'LIGHT') state.lightCmd = { st, msg };
+  else if (k === 'MODE') state.modeCmd = { st, msg };
+  else if (k === 'TEXT') state.chatCmd = { st, msg };
+}
+
+function failPending(msg) {
+  markPending('FAILED', msg);
+  if (state.pending.kind === 'LIGHT') { state.lightOn = state.pending.lightPrev; state.pending.lightTarget = null; }
+  else if (state.pending.kind === 'MODE') { state.controlMode = state.pending.modePrev; state.pending.modeTarget = null; }
+}
+
+function canOperate() {
+  if (!state.demo && (!state.deploymentReady || state.apiError)) { toast('无法连接 Agent，操作暂不可用'); return false; }
+  if (state.availability === S.OFFLINE) { toast('设备离线，无法执行操作'); return false; }
+  if (state.availability === S.STALE) { toast('状态陈旧，无法确认当前事实，禁止控制'); return false; }
+  return true;
+}
+
+function handleSubmittedTask(task, description) {
+  state.pending.reqId = task.request_id; state.pending.devId = task.device_id; state.pending.decision = null;
+  if (task.status === S.PENDING) { openAuth(task, description, null); return; }
+  AgentClient.awaitTask(task).then(handleTask);
+}
+
+function handleTask(task) {
+  if (task.request_id !== state.pending.reqId || task.device_id !== state.pending.devId) { failPending('Task request_id/device_id 错配'); return; }
+  if (task.snapshot && task.snapshot.profile === 'lighting') applyLighting(task.snapshot);
+  if (task.status === S.SUCCESS) {
+    markPending('SUCCESS', '已执行');
+    state.pending.lightTarget = null; state.pending.modeTarget = null; state.pending.decision = null;
+    if (state.pending.kind === 'TEXT') $('chatInput').value = '';
+    addLog('TASK', task.request_id + ' → SUCCESS');
+    LS.del(LS.activeReq); LS.del(LS.activeDev); LS.del(LS.decision);
+    refresh();
+  } else if (task.status === S.UNKNOWN_TASK) {
+    markPending('UNKNOWN', '结果未知，回读确认中…');
+    addLog('TASK', task.request_id + ' → UNKNOWN；保留同一 request_id');
+    refresh();
+  } else if (task.status === S.PENDING) {
+    const retryDetail = state.pending.decision === null ? '任务仍等待用户授权。' : '授权 POST 结果不确定；请幂等重试原决定。';
+    openAuth(task, retryDetail, state.pending.decision);
+    addLog('TASK', task.request_id + ' → PENDING_AUTHORIZATION（复用原 ID）');
+  } else if (task.status === S.RUNNING) {
+    markPending('SENDING', '任务仍在进行…');
+    addLog('TASK', task.request_id + ' → ' + task.status);
+    setTimeout(() => { AgentClient.getTaskValidated(task.request_id, task.device_id).then((t) => AgentClient.awaitTask(t)).then(handleTask).catch((e) => addLog('TASK', '轮询任务失败：' + e.message)); }, POLL_INTERVAL_MS);
+  } else {
+    markPending('FAILED', task.status + '：' + task.detail);
+    state.pending.lightTarget = null; state.pending.modeTarget = null; state.pending.decision = null;
+    addLog('TASK', task.request_id + ' → ' + task.status + ' ' + task.detail);
+    if (task.status === S.NEEDS_INPUT) toast('Agent 需要补充信息：' + task.detail, 3500);
+  }
+  renderAll();
+}
+
+function submitAs(kind, text) {
+  if (!canOperate()) return;
+  if (state.busy) return;
+  state.busy = true;
+  state.pending.kind = kind;
+  markPending('SENDING', '提交请求…');
+  addLog('REQUEST', text + ' → Product Agent');
+  AgentClient.submitRequest('room_node_01', text)
+    .then((task) => handleSubmittedTask(task, '请求 Product Agent：' + text))
+    .catch((e) => { failPending('请求失败'); addLog('REQUEST', '提交失败：' + e.message); })
+    .finally(() => { state.busy = false; renderAll(); });
+}
+
+function toggleLight(on) {
+  if (state.demo) {
+    DemoAgent.mode = 'REMOTE'; DemoAgent.power = on ? 'ON' : 'OFF';
+    state.lightOn = on; state.controlMode = 'REMOTE';
+    addLog('STATE', '演示灯状态：' + (on ? '开' : '关'));
+    renderAll(); return;
+  }
+  state.pending.lightPrev = state.lightOn;
+  state.pending.lightTarget = on;
+  state.lightOn = on;
+  submitAs('LIGHT', on ? '开灯' : '关灯');
+}
+
+function requestModeSwitch(mode) {
+  if (mode === state.controlMode) return;
+  if (state.demo) {
+    DemoAgent.mode = mode;
+    state.controlMode = mode;
+    if (mode === 'AUTO') DemoAgent.power = DemoAgent.motion && !DemoAgent.bright ? 'ON' : 'OFF';
+    addLog('STATE', '演示模式切换：' + mode);
+    renderAll(); return;
+  }
+  state.pending.modePrev = state.controlMode;
+  state.pending.modeTarget = mode;
+  submitAs('MODE', '将灯光控制模式切换为 ' + mode);
+}
+
+function sendText() {
+  const text = $('chatInput').value.trim();
+  if (!text) return;
+  if (state.demo) {
+    DemoAgent.submit({ request_id: genRequestId(), device_id: 'room_node_01', principal: 'harmony-user', text })
+      .then((t) => DemoAgent.authorize({ request_id: t.request_id, approved: true, principal: 'harmony-user' }))
+      .then((t) => {
+        if (t.status === S.NEEDS_INPUT) { addLog('TASK', 'NEEDS_INPUT：' + t.detail); toast('Agent 需要补充信息：' + t.detail, 3500); }
+        else if (t.status === S.SUCCESS) { addLog('TASK', t.request_id + ' → SUCCESS'); applyLighting(t.snapshot); $('chatInput').value = ''; }
+        else addLog('TASK', t.request_id + ' → ' + t.status + ' ' + t.detail);
+        renderAll();
+      });
+    return;
+  }
+  state.pending.kind = 'TEXT';
+  submitAs('TEXT', text);
+}
+
+function confirmAuth() {
+  const a = state.auth;
+  closeAuth();
+  const approved = a.retryDecision === null ? true : a.retryDecision;
+  state.pending.decision = approved;
+  state.pending.reqId = a.reqId; state.pending.devId = a.devId;
+  addLog('AUTH', (approved ? '授权' : '拒绝') + '决定提交：' + a.reqId);
+  markPending('SENDING', '执行中…');
+  AgentClient.authorize(a.reqId, a.devId, approved)
+    .then((task) => (task.status === S.PENDING ? task : AgentClient.awaitTask(task)))
+    .then((task) => { handleTask(task); renderAll(); })
+    .catch((e) => { failPending('授权/任务查询失败'); addLog('AUTH', '授权或任务恢复失败：' + e.message); renderAll(); });
+}
+
+function denyAuth() {
+  const a = state.auth;
+  closeAuth();
+  state.pending.decision = false;
+  state.pending.reqId = a.reqId; state.pending.devId = a.devId;
+  addLog('AUTH', '已拒绝自治执行：' + a.reqId);
+  AgentClient.authorize(a.reqId, a.devId, false)
+    .then((task) => AgentClient.awaitTask(task))
+    .then((task) => { handleTask(task); renderAll(); })
+    .catch((e) => addLog('AUTH', '拒绝上报失败：' + e.message));
+}
+
+function resumeActiveTask() {
+  const reqId = LS.get(LS.activeReq, ''), devId = LS.get(LS.activeDev, '');
+  if (!reqId && !devId) return;
+  if (!reqId || !devId) { LS.del(LS.activeReq); LS.del(LS.activeDev); addLog('TASK', '拒绝恢复：本地任务缺少 request_id/device_id 身份绑定'); return; }
+  state.pending.reqId = reqId; state.pending.devId = devId; state.pending.kind = 'RECOVERED';
+  state.pending.decision = LS.get(LS.decision, '') === 'APPROVED' ? true : LS.get(LS.decision, '') === 'DENIED' ? false : null;
+  AgentClient.getTaskValidated(reqId, devId)
+    .then((task) => {
+      if (task.status === S.PENDING) {
+        const detail = state.pending.decision === null ? '恢复了一个待授权实体任务。' : '上次授权 POST 结果不确定；请只幂等重试原决定。';
+        openAuth(task, detail, state.pending.decision);
+      } else { AgentClient.awaitTask(task).then(handleTask); }
+      renderAll();
+    })
+    .catch((e) => addLog('TASK', '恢复任务失败：' + e.message));
+}
+
+function applyConfig() {
+  state.baseUrl = LS.get(LS.baseUrl, '').replace(/\/+$/, '');
+  state.apiToken = LS.get(LS.token, '');
+  state.deploymentReady = !state.demo && state.baseUrl.length > 0 && state.apiToken.length > 0;
+  $('cfgBaseUrl').value = state.baseUrl; $('cfgToken').value = state.apiToken;
+  if (!state.demo && !state.deploymentReady) { state.apiError = true; addLog('SYSTEM', 'Product Agent 部署配置不可用'); }
+  else if (!state.demo) { state.apiError = false; addLog('SYSTEM', '已切换到真实 Agent 接口：' + state.baseUrl); }
+  else { state.apiError = false; }
+  renderAll();
+}
+
+function setDemo(on) {
+  state.demo = on;
+  if (on) addLog('SYSTEM', '已切换到演示模式（本地模拟，不代表实体闭环）');
+  applyConfig();
+  refresh();
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  $('settingsBtn').addEventListener('click', () => $('settingsPanel').classList.toggle('hidden'));
+  $('demoToggle').addEventListener('change', (e) => setDemo(e.target.checked));
+  $('simEventBtn').addEventListener('click', () => { DemoAgent.simulateMotionEvent(); state.motion = DemoAgent.motion; state.lightOn = DemoAgent.power === 'ON'; state.controlMode = DemoAgent.mode; addLog('STATE', 'PIR 演示变化：' + (state.motion ? '有人' : '无人')); renderAll(); });
+  $('lightToggle').addEventListener('change', (e) => toggleLight(e.target.checked));
+  $('modeAUTO').addEventListener('click', () => requestModeSwitch('AUTO'));
+  $('modeREMOTE').addEventListener('click', () => requestModeSwitch('REMOTE'));
+  $('sendBtn').addEventListener('click', sendText);
+  $('chatInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendText(); });
+  $('authConfirm').addEventListener('click', confirmAuth);
+  $('authDeny').addEventListener('click', denyAuth);
+  $('cfgBaseUrl').addEventListener('change', (e) => { LS.set(LS.baseUrl, e.target.value.trim()); applyConfig(); });
+  $('cfgToken').addEventListener('change', (e) => { LS.set(LS.token, e.target.value.trim()); applyConfig(); });
+
+  const q = new URLSearchParams(location.search);
+  const qBase = (q.get('base') || '').trim();
+  const qToken = (q.get('token') || '').trim();
+  const qDemo = q.get('demo');
+  if (qBase) LS.set(LS.baseUrl, qBase);
+  if (qToken) LS.set(LS.token, qToken);
+  if (qDemo !== null) LS.set('jbg.web.demo', qDemo === '1' ? '1' : '0');
+
+  state.demo = $('demoToggle').checked = LS.get('jbg.web.demo', '1') === '1';
+  applyConfig();
+  addLog('SYSTEM', '页面已加载，按 Product Agent HTTP MVP 开始轮询（3s）');
+  resumeActiveTask();
+  setInterval(refresh, POLL_INTERVAL_MS);
+  refresh();
+  $('demoToggle').addEventListener('change', () => LS.set('jbg.web.demo', $('demoToggle').checked ? '1' : '0'));
+});
+</script>
+</body>
+</html>
