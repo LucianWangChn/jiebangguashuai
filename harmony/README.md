@@ -21,6 +21,8 @@ Harmony / OpenHarmony 应用 ↔ Product Agent ↔ Gateway ↔ IoTDA/设备
 
 AUTO/REMOTE 模式按钮提交 Product Agent 已注册的精确自然语言意图 `将灯光控制模式切换为 AUTO|REMOTE`，随后仍走授权、Task 与回读流程。Harmony 不解析该意图为底层动作，也不拼接设备 Command。
 
+页面另提供自由文本「对话 / 指令」输入卡片：任意自然语言经同一四接口提交（如「开灯」「屋里有点暗」「灯开了吗」「不要开灯」），实体动作仍需授权确认，否定句/歧义表达由 Product Agent 如实返回 `NEEDS_INPUT`，疑问句只读快照，页面不做本地意图解析。
+
 ## 本机构建
 
 在仓库根目录运行：

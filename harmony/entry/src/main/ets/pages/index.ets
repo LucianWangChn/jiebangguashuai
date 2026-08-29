@@ -793,6 +793,10 @@ struct Index {
   @State modeCmdState: string = 'IDLE'           // IDLE | SENDING | SUCCESS | FAILED | UNKNOWN
   @State modeCmdMsg: string = ''
 
+  @State textCmdState: string = 'IDLE'           // IDLE | SENDING | SUCCESS | FAILED | UNKNOWN
+  @State textCmdMsg: string = ''
+  @State draftText: string = ''                  // 自由文本对话输入
+
   @State logs: EventLogItem[] = []
 
   // 收到事件时卡片闪烁
@@ -1099,6 +1103,9 @@ struct Index {
       this.pendingLightTarget = null
       this.pendingModeTarget = null
       this.pendingAuthorizationDecision = null
+      if (this.pendingActionKind === 'TEXT') {
+        this.draftText = '' // 指令已执行，清空输入框
+      }
       this.addLog('TASK', task.request_id + ' → SUCCESS')
       this.refresh()
       return
@@ -1161,6 +1168,9 @@ struct Index {
     } else if (this.pendingActionKind === 'MODE') {
       this.modeCmdState = state
       this.modeCmdMsg = message
+    } else if (this.pendingActionKind === 'TEXT') {
+      this.textCmdState = state
+      this.textCmdMsg = message
     }
   }
 
@@ -1172,6 +1182,8 @@ struct Index {
     } else if (this.pendingActionKind === 'MODE') {
       this.controlMode = this.pendingModePrevious
       this.pendingModeTarget = null
+    } else if (this.pendingActionKind === 'TEXT') {
+      // 文本请求失败：保留输入内容供用户修改重试，不做乐观回滚。
     }
   }
 
@@ -1211,6 +1223,32 @@ struct Index {
     this.modeCmdState = 'SENDING'
     this.modeCmdMsg = '提交请求…'
     const text: string = '将灯光控制模式切换为 ' + mode
+    this.addLog('REQUEST', text + ' → Product Agent')
+    AgentClient.submitRequest(AgentClient.lightingDeviceId, text)
+      .then((task: TaskRecord) => { this.handleSubmittedTask(task, '请求 Product Agent：' + text) })
+      .catch((e: Error) => {
+        this.failPendingAction('请求失败')
+        this.addLog('REQUEST', '提交失败：' + e.message)
+      })
+  }
+
+  // ---------- 用户操作：自由文本自然语言 → Product Agent（对话输入）----------
+  private sendTextRequest(): void {
+    const text: string = this.draftText.trim()
+    if (text.length === 0) {
+      return
+    }
+    if (!this.canOperate()) {
+      return
+    }
+    if (this.textCmdState === 'SENDING' || this.textCmdState === 'UNKNOWN' ||
+      this.lightCmdState === 'SENDING' || this.lightCmdState === 'UNKNOWN' ||
+      this.modeCmdState === 'SENDING' || this.modeCmdState === 'UNKNOWN') {
+      return
+    }
+    this.pendingActionKind = 'TEXT'
+    this.textCmdState = 'SENDING'
+    this.textCmdMsg = '提交请求…'
     this.addLog('REQUEST', text + ' → Product Agent')
     AgentClient.submitRequest(AgentClient.lightingDeviceId, text)
       .then((task: TaskRecord) => { this.handleSubmittedTask(task, '请求 Product Agent：' + text) })
@@ -1430,8 +1468,12 @@ struct Index {
           // 3. 控制卡片：灯开关 + 模式切换
           this.ControlCard()
 
+          // 3b. 自由文本对话输入：自然语言 → Product Agent 四接口
+          this.TextInputCard()
+
           // 执行中指示
-          if (this.lightCmdState === 'SENDING' || this.modeCmdState === 'SENDING') {
+          if (this.lightCmdState === 'SENDING' || this.modeCmdState === 'SENDING' ||
+            this.textCmdState === 'SENDING') {
             Row({ space: 8 }) {
               LoadingProgress()
                 .width(18)
@@ -1546,7 +1588,8 @@ struct Index {
         Toggle({ type: ToggleType.Switch, isOn: this.lightOn })
           .selectedColor('#0a59f7')
           .enabled(this.lightCmdState !== 'SENDING' && this.lightCmdState !== 'UNKNOWN' &&
-            this.modeCmdState !== 'SENDING' && this.modeCmdState !== 'UNKNOWN')
+            this.modeCmdState !== 'SENDING' && this.modeCmdState !== 'UNKNOWN' &&
+            this.textCmdState !== 'SENDING' && this.textCmdState !== 'UNKNOWN')
           .onChange((isOn: boolean) => { this.toggleLight(isOn) })
       }
       .width('100%')
@@ -1597,8 +1640,59 @@ struct Index {
       .backgroundColor(this.controlMode === m ? '#0a59f7' : Color.Transparent)
       .borderRadius(6)
       .enabled(this.lightCmdState !== 'SENDING' && this.lightCmdState !== 'UNKNOWN' &&
-        this.modeCmdState !== 'SENDING' && this.modeCmdState !== 'UNKNOWN')
+        this.modeCmdState !== 'SENDING' && this.modeCmdState !== 'UNKNOWN' &&
+        this.textCmdState !== 'SENDING' && this.textCmdState !== 'UNKNOWN')
       .onClick(() => { this.requestModeSwitch(m) })
+  }
+
+  @Builder
+  TextInputCard() {
+    Column({ space: 10 }) {
+      Row() {
+        Text('对话 / 指令')
+          .fontSize(16)
+          .fontWeight(FontWeight.Medium)
+          .fontColor('#1a1a1a')
+        Blank()
+        Text(this.textCmdMsg)
+          .fontSize(12)
+          .fontColor(this.textCmdState === 'FAILED' || this.textCmdState === 'UNKNOWN' ? '#e64545' : '#999999')
+      }
+      .width('100%')
+
+      Row({ space: 8 }) {
+        TextInput({ text: $$this.draftText, placeholder: '输入自然语言，如：开灯 / 屋里有点暗 / 灯开了吗' })
+          .layoutWeight(1)
+          .height(40)
+          .fontSize(14)
+          .fontColor('#1a1a1a')
+          .backgroundColor('#f7f8fa')
+          .borderRadius(8)
+          .onChange((value: string) => { this.draftText = value })
+          .enabled(this.textCmdState !== 'SENDING' && this.textCmdState !== 'UNKNOWN' &&
+            this.lightCmdState !== 'SENDING' && this.lightCmdState !== 'UNKNOWN' &&
+            this.modeCmdState !== 'SENDING' && this.modeCmdState !== 'UNKNOWN')
+        Button('发送')
+          .fontSize(14)
+          .height(40)
+          .padding({ left: 20, right: 20 })
+          .backgroundColor('#0a59f7')
+          .fontColor(Color.White)
+          .borderRadius(8)
+          .enabled(this.draftText.trim().length > 0 && this.textCmdState !== 'SENDING')
+          .onClick(() => { this.sendTextRequest() })
+      }
+      .width('100%')
+
+      Text('指令以自然语言提交 Product Agent：涉及实体动作会先弹授权确认；无法精确解析时如实返回 NEEDS_INPUT（如否定句、歧义表达）。')
+        .fontSize(10)
+        .fontColor('#aaaaaa')
+        .width('100%')
+    }
+    .width('100%')
+    .padding(16)
+    .backgroundColor(Color.White)
+    .borderRadius(12)
   }
 
   @Builder

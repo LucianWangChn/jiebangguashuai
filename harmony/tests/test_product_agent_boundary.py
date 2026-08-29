@@ -168,6 +168,18 @@ class ProductAgentBoundaryTests(unittest.TestCase):
         self.assertIn("不证明签名、安装、真机网络", self.readme)
         self.assertIn("仍必须报告 `NOT_RUN`", self.readme)
 
+    def test_free_text_input_uses_the_same_four_interface_flow(self) -> None:
+        self.assertIn("TextInput({ placeholder:", self.source)
+        self.assertIn("this.draftText", self.source)
+        self.assertIn("this.sendTextRequest()", self.source)
+        self.assertIn("AgentClient.submitRequest(AgentClient.lightingDeviceId, text)", self.source)
+        self.assertIn("this.handleSubmittedTask(task, '请求 Product Agent：' + text)", self.source)
+        self.assertIn("this.pendingActionKind = 'TEXT'", self.source)
+        self.assertIn("this.textCmdState !== 'SENDING'", self.source)
+        # 文本请求同样不能绕过授权与任务恢复，也不能引入 Gateway 命令形状。
+        self.assertNotIn("Gateway Command", self.source)
+        self.assertNotIn("command:", self.source)
+
 
 if __name__ == "__main__":
     unittest.main()
