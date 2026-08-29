@@ -1478,14 +1478,15 @@ struct Index {
           .width('100%')
 
           Row({ space: 10 }) {
-            Column() { this.EnvironmentCard() }
+            Column() { this.EnvironmentCard(true) }
               .layoutWeight(1)
-            Column() { this.ControlCard() }
+              .height('100%')
+            Column() { this.ControlCard(true) }
               .layoutWeight(1)
+              .height('100%')
           }
           .width('100%')
           .layoutWeight(1)
-          .alignItems(VerticalAlign.Top)
         }
         .layoutWeight(5)
         .height('100%')
@@ -1723,7 +1724,7 @@ struct Index {
 
   // ---------- 环境节点卡片（0.2-env-draft1 只读；失败不污染灯光节点状态）----------
   @Builder
-  EnvironmentCard() {
+  EnvironmentCard(fillHeight: boolean = false) {
     Column({ space: 8 }) {
       Row() {
         Text(this.environmentDeviceName + ' · 环境节点')
@@ -1757,10 +1758,12 @@ struct Index {
     .backgroundColor(Color.White)
     .borderRadius(CARD_RADIUS)
     .shadow({ radius: 12, color: 'rgba(15,23,42,0.05)', offsetX: 0, offsetY: 3 })
+    .flexGrow(fillHeight ? 1 : 0)
+    .justifyContent(fillHeight ? FlexAlign.SpaceBetween : FlexAlign.Start)
   }
 
   @Builder
-  ControlCard() {
+  ControlCard(fillHeight: boolean = false) {
     Column() {
       Row() {
         Text('灯')
@@ -1804,6 +1807,8 @@ struct Index {
     .backgroundColor(Color.White)
     .borderRadius(CARD_RADIUS)
     .shadow({ radius: 12, color: 'rgba(15,23,42,0.05)', offsetX: 0, offsetY: 3 })
+    .flexGrow(fillHeight ? 1 : 0)
+    .justifyContent(fillHeight ? FlexAlign.SpaceBetween : FlexAlign.Start)
   }
 
   @Builder
