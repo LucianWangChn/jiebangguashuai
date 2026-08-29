@@ -33,6 +33,16 @@ const STATUS_ONLINE: string = 'ONLINE'
 const STATUS_STALE: string = 'STALE'
 const STATUS_OFFLINE: string = 'OFFLINE'
 const STATUS_UNKNOWN: string = 'UNKNOWN'
+
+// ---- 设计令牌（大厂质感：统一色彩/间距/圆角）----
+const COLOR_PRIMARY: string = '#2f6bff'
+const COLOR_SUCCESS: string = '#16a34a'
+const COLOR_DANGER: string = '#ef4444'
+const COLOR_WARNING: string = '#f59e0b'
+const COLOR_INK: string = '#0f172a'
+const COLOR_INK_SOFT: string = '#64748b'
+const COLOR_LINE: string = '#e8ecf3'
+const CARD_RADIUS: number = 16
 const TASK_PENDING_AUTHORIZATION: string = 'PENDING_AUTHORIZATION'
 const TASK_RUNNING: string = 'RUNNING'
 const TASK_SUCCESS: string = 'SUCCESS'
@@ -716,23 +726,23 @@ struct AuthDialog {
       Text(this.req.title)
         .fontSize(18)
         .fontWeight(FontWeight.Bold)
-        .fontColor('#1a1a1a')
+        .fontColor(COLOR_INK)
       Text(this.req.message)
         .fontSize(14)
-        .fontColor('#666666')
+        .fontColor('#5b6b84')
         .lineHeight(20)
         .margin({ top: 12 })
       if (this.req.requestId.length > 0) {
         Text('request_id: ' + this.req.requestId)
           .fontSize(10)
-          .fontColor('#999999')
+          .fontColor('#8a94a6')
           .margin({ top: 8 })
       }
       Row({ space: 16 }) {
         Button(this.req.retryDecision === null ? '拒绝' : '稍后')
           .fontSize(14)
-          .backgroundColor('#eef0f3')
-          .fontColor('#666666')
+          .backgroundColor('#eef2f7')
+          .fontColor('#5b6b84')
           .layoutWeight(1)
           .onClick(() => {
             this.controller.close()
@@ -743,7 +753,7 @@ struct AuthDialog {
         Button(this.req.retryDecision === null ? '确认授权' :
           (this.req.retryDecision ? '重试原授权' : '重试原拒绝'))
           .fontSize(14)
-          .backgroundColor('#e64545')
+          .backgroundColor(COLOR_DANGER)
           .fontColor(Color.White)
           .layoutWeight(1)
           .onClick(() => {
@@ -1354,15 +1364,15 @@ struct Index {
 
   private availabilityColor(value: string): string {
     if (value === STATUS_ONLINE) {
-      return '#18a058'
+      return COLOR_SUCCESS
     }
     if (value === STATUS_STALE) {
       return '#f0a020'
     }
     if (value === STATUS_OFFLINE) {
-      return '#e64545'
+      return COLOR_DANGER
     }
-    return '#999999'
+    return '#8a94a6'
   }
 
   // -------------------------------------------------------------------------
@@ -1384,7 +1394,7 @@ struct Index {
             }
             .width('100%')
             .padding({ top: 8, bottom: 8, left: 12, right: 12 })
-            .backgroundColor('#e64545')
+            .backgroundColor(COLOR_DANGER)
             .borderRadius(8)
           } else if (this.apiError || this.availability === STATUS_OFFLINE) {
             Row() {
@@ -1394,7 +1404,7 @@ struct Index {
             }
             .width('100%')
             .padding({ top: 8, bottom: 8, left: 12, right: 12 })
-            .backgroundColor('#e64545')
+            .backgroundColor(COLOR_DANGER)
             .borderRadius(8)
           } else if (this.availability === STATUS_STALE) {
             Row() {
@@ -1442,9 +1452,9 @@ struct Index {
           // 2. 传感器卡片：PIR 有人/无人 + 明暗 明亮/昏暗
           Row({ space: 12 }) {
             this.SensorCard('PIR 人体', this.motionDetected ? '有人' : '无人',
-              this.motionDetected ? '#e64545' : '#999999', this.flashMotion)
+              this.motionDetected ? COLOR_DANGER : '#8a94a6', this.flashMotion)
             this.SensorCard('环境明暗', this.isBright ? '明亮' : '昏暗',
-              this.isBright ? '#18a058' : '#5a5a5a', this.flashBright)
+              this.isBright ? COLOR_SUCCESS : '#5a5a5a', this.flashBright)
           }
           .width('100%')
 
@@ -1491,10 +1501,10 @@ struct Index {
               LoadingProgress()
                 .width(18)
                 .height(18)
-                .color('#0a59f7')
+                .color(COLOR_PRIMARY)
               Text('执行中…')
                 .fontSize(13)
-                .fontColor('#0a59f7')
+                .fontColor(COLOR_PRIMARY)
             }
             .width('100%')
             .justifyContent(FlexAlign.Center)
@@ -1504,13 +1514,13 @@ struct Index {
           // 诚实性声明（ARCHITECTURE.md：界面状态必须来自真实回读）
           Text('状态来自 Product Agent 回读；请求受理 ≠ 实体闭环验证')
             .fontSize(10)
-            .fontColor('#bbbbbb')
+            .fontColor('#a5aebc')
             .width('100%')
             .textAlign(TextAlign.Center)
-            .margin({ bottom: 12 })
+            .margin({ top: 8, bottom: 28 })
         }
         .width('100%')
-        .padding(12)
+        .padding({ left: 14, right: 14, top: 14, bottom: 14 })
       }
       .width('100%')
       .height('100%')
@@ -1518,28 +1528,46 @@ struct Index {
     }
     .width('100%')
     .height('100%')
-    .backgroundColor('#f2f3f5')
+    .linearGradient({ angle: 135, colors: [['#f7f9fc', 0.0], ['#edf1f7', 1.0]] })
   }
 
   // ---------- 子组件 ----------
+  // 状态胶囊底色（大厂风格：浅色底 + 同色系文字/圆点）
+  private statusPillBg(): string {
+    if (this.availability === STATUS_ONLINE) {
+      return '#e6f7ef'
+    }
+    if (this.availability === STATUS_STALE) {
+      return '#fef3e2'
+    }
+    if (this.availability === STATUS_OFFLINE) {
+      return '#fdeaea'
+    }
+    return '#f1f5f9'
+  }
+
   @Builder
   HeaderBar() {
     Row() {
       Column() {
         Text(this.deviceName)
-          .fontSize(18)
+          .fontSize(20)
           .fontWeight(FontWeight.Bold)
-          .fontColor('#1a1a1a')
+          .fontColor(COLOR_INK)
         Row({ space: 6 }) {
           Circle()
-            .width(10)
-            .height(10)
+            .width(8)
+            .height(8)
             .fill(this.statusColor())
           Text(this.statusText())
-            .fontSize(13)
+            .fontSize(12)
+            .fontWeight(FontWeight.Medium)
             .fontColor(this.statusColor())
         }
-        .margin({ top: 4 })
+        .padding({ left: 10, right: 10, top: 4, bottom: 4 })
+        .backgroundColor(this.statusPillBg())
+        .borderRadius(999)
+        .margin({ top: 8 })
       }
       .alignItems(HorizontalAlign.Start)
 
@@ -1548,19 +1576,20 @@ struct Index {
       Column() {
         Text('最后更新')
           .fontSize(11)
-          .fontColor('#999999')
+          .fontColor('#8a94a6')
         Text(this.lastUpdateText)
-          .fontSize(14)
+          .fontSize(15)
           .fontWeight(FontWeight.Medium)
-          .fontColor('#333333')
-          .margin({ top: 2 })
+          .fontColor('#263042')
+          .margin({ top: 3 })
       }
       .alignItems(HorizontalAlign.End)
     }
     .width('100%')
-    .padding(16)
+    .padding({ left: 18, right: 18, top: 18, bottom: 18 })
     .backgroundColor(Color.White)
-    .borderRadius(12)
+    .borderRadius(CARD_RADIUS)
+    .shadow({ radius: 12, color: 'rgba(15,23,42,0.05)', offsetX: 0, offsetY: 3 })
   }
 
   @Builder
@@ -1568,18 +1597,19 @@ struct Index {
     Column() {
       Text(title)
         .fontSize(12)
-        .fontColor('#999999')
+        .fontColor('#8a94a6')
       Text(value)
-        .fontSize(22)
+        .fontSize(26)
         .fontWeight(FontWeight.Bold)
         .fontColor(color)
-        .margin({ top: 8 })
+        .margin({ top: 10 })
     }
     .layoutWeight(1)
-    .padding(16)
+    .padding(18)
     .alignItems(HorizontalAlign.Start)
-    .backgroundColor(flash ? '#fff3cd' : Color.White)
-    .borderRadius(12)
+    .backgroundColor(flash ? '#fef6e7' : Color.White)
+    .borderRadius(CARD_RADIUS)
+    .shadow({ radius: 12, color: 'rgba(15,23,42,0.05)', offsetX: 0, offsetY: 3 })
     .animation({ duration: 200, curve: Curve.EaseOut })
   }
 
@@ -1591,7 +1621,7 @@ struct Index {
         Text(this.environmentDeviceName + ' · 环境节点')
           .fontSize(13)
           .fontWeight(FontWeight.Medium)
-          .fontColor('#444444')
+          .fontColor('#334155')
         Blank()
         Circle()
           .width(8)
@@ -1604,8 +1634,8 @@ struct Index {
       }
       .width('100%')
       Row({ space: 12 }) {
-        this.SensorCard('温度', this.temperatureText, '#0a59f7', false)
-        this.SensorCard('相对湿度', this.humidityText, '#18a058', false)
+        this.SensorCard('温度', this.temperatureText, COLOR_PRIMARY, false)
+        this.SensorCard('相对湿度', this.humidityText, COLOR_SUCCESS, false)
       }
       .width('100%')
       Text('schema 0.2-env-draft1 · 最后更新 ' + this.environmentUpdateText)
@@ -1617,7 +1647,8 @@ struct Index {
     .width('100%')
     .padding(16)
     .backgroundColor(Color.White)
-    .borderRadius(12)
+    .borderRadius(CARD_RADIUS)
+    .shadow({ radius: 12, color: 'rgba(15,23,42,0.05)', offsetX: 0, offsetY: 3 })
   }
 
   @Builder
@@ -1627,13 +1658,13 @@ struct Index {
         Text('灯')
           .fontSize(16)
           .fontWeight(FontWeight.Medium)
-          .fontColor('#1a1a1a')
+          .fontColor(COLOR_INK)
         Blank()
         Text(this.lightCmdMsg)
           .fontSize(12)
-          .fontColor(this.lightCmdState === 'FAILED' || this.lightCmdState === 'UNKNOWN' ? '#e64545' : '#999999')
+          .fontColor(this.lightCmdState === 'FAILED' || this.lightCmdState === 'UNKNOWN' ? COLOR_DANGER : '#8a94a6')
         Toggle({ type: ToggleType.Switch, isOn: this.lightOn })
-          .selectedColor('#0a59f7')
+          .selectedColor(COLOR_PRIMARY)
           .enabled(this.lightCmdState !== 'SENDING' && this.lightCmdState !== 'UNKNOWN' &&
             this.modeCmdState !== 'SENDING' && this.modeCmdState !== 'UNKNOWN' &&
             this.textCmdState !== 'SENDING' && this.textCmdState !== 'UNKNOWN')
@@ -1643,18 +1674,18 @@ struct Index {
 
       Divider()
         .strokeWidth(1)
-        .color('#f0f0f0')
+        .color(COLOR_LINE)
         .margin({ top: 12, bottom: 12 })
 
       Row() {
         Text('控制模式')
           .fontSize(16)
           .fontWeight(FontWeight.Medium)
-          .fontColor('#1a1a1a')
+          .fontColor(COLOR_INK)
         Blank()
         Text(this.modeCmdMsg)
           .fontSize(12)
-          .fontColor(this.modeCmdState === 'FAILED' || this.modeCmdState === 'UNKNOWN' ? '#e64545' : '#999999')
+          .fontColor(this.modeCmdState === 'FAILED' || this.modeCmdState === 'UNKNOWN' ? COLOR_DANGER : '#8a94a6')
           .margin({ right: 10 })
         this.ModeSegment()
       }
@@ -1663,7 +1694,8 @@ struct Index {
     .width('100%')
     .padding(16)
     .backgroundColor(Color.White)
-    .borderRadius(12)
+    .borderRadius(CARD_RADIUS)
+    .shadow({ radius: 12, color: 'rgba(15,23,42,0.05)', offsetX: 0, offsetY: 3 })
   }
 
   @Builder
@@ -1672,20 +1704,20 @@ struct Index {
       this.ModeButton('AUTO')
       this.ModeButton('REMOTE')
     }
-    .padding(3)
-    .backgroundColor('#eef0f3')
-    .borderRadius(8)
+    .padding(4)
+    .backgroundColor('#eef2f7')
+    .borderRadius(999)
   }
 
   @Builder
   ModeButton(m: string) {
     Text(m)
       .fontSize(13)
-      .fontWeight(this.controlMode === m ? FontWeight.Medium : FontWeight.Normal)
-      .fontColor(this.controlMode === m ? Color.White : '#666666')
-      .padding({ left: 18, right: 18, top: 6, bottom: 6 })
-      .backgroundColor(this.controlMode === m ? '#0a59f7' : Color.Transparent)
-      .borderRadius(6)
+      .fontWeight(this.controlMode === m ? FontWeight.Bold : FontWeight.Normal)
+      .fontColor(this.controlMode === m ? Color.White : '#5b6b84')
+      .padding({ left: 20, right: 20, top: 8, bottom: 8 })
+      .backgroundColor(this.controlMode === m ? COLOR_PRIMARY : Color.Transparent)
+      .borderRadius(999)
       .enabled(this.lightCmdState !== 'SENDING' && this.lightCmdState !== 'UNKNOWN' &&
         this.modeCmdState !== 'SENDING' && this.modeCmdState !== 'UNKNOWN' &&
         this.textCmdState !== 'SENDING' && this.textCmdState !== 'UNKNOWN')
@@ -1699,22 +1731,22 @@ struct Index {
         Text('对话 / 指令')
           .fontSize(16)
           .fontWeight(FontWeight.Medium)
-          .fontColor('#1a1a1a')
+          .fontColor(COLOR_INK)
         Blank()
         Text(this.textCmdMsg)
           .fontSize(12)
-          .fontColor(this.textCmdState === 'FAILED' || this.textCmdState === 'UNKNOWN' ? '#e64545' : '#999999')
+          .fontColor(this.textCmdState === 'FAILED' || this.textCmdState === 'UNKNOWN' ? COLOR_DANGER : '#8a94a6')
       }
       .width('100%')
 
       Row({ space: 8 }) {
         TextInput({ text: $$this.draftText, placeholder: '输入自然语言，如：开灯 / 屋里有点暗 / 灯开了吗' })
           .layoutWeight(1)
-          .height(40)
+          .height(42)
           .fontSize(14)
-          .fontColor('#1a1a1a')
-          .backgroundColor('#f7f8fa')
-          .borderRadius(8)
+          .fontColor('#263042')
+          .backgroundColor('#f4f6fa')
+          .borderRadius(10)
           .onChange((value: string) => { this.draftText = value })
           .enabled(this.textCmdState !== 'SENDING' && this.textCmdState !== 'UNKNOWN' &&
             this.lightCmdState !== 'SENDING' && this.lightCmdState !== 'UNKNOWN' &&
@@ -1722,10 +1754,12 @@ struct Index {
         Button('发送')
           .fontSize(14)
           .height(40)
-          .padding({ left: 20, right: 20 })
-          .backgroundColor('#0a59f7')
+          .padding({ left: 22, right: 22 })
+          .backgroundColor(COLOR_PRIMARY)
           .fontColor(Color.White)
-          .borderRadius(8)
+          .borderRadius(10)
+          .shadow({ radius: 8, color: 'rgba(47,107,255,0.25)', offsetX: 0, offsetY: 2 })
+          .stateEffect(true)
           .enabled(this.draftText.trim().length > 0 && this.textCmdState !== 'SENDING')
           .onClick(() => { this.sendTextRequest() })
       }
@@ -1739,7 +1773,8 @@ struct Index {
     .width('100%')
     .padding(16)
     .backgroundColor(Color.White)
-    .borderRadius(12)
+    .borderRadius(CARD_RADIUS)
+    .shadow({ radius: 12, color: 'rgba(15,23,42,0.05)', offsetX: 0, offsetY: 3 })
   }
 
   @Builder
@@ -1748,7 +1783,7 @@ struct Index {
       Text('事件日志（最近 ' + MAX_LOG_ITEMS.toString() + ' 条）')
         .fontSize(16)
         .fontWeight(FontWeight.Medium)
-        .fontColor('#1a1a1a')
+        .fontColor(COLOR_INK)
         .margin({ bottom: 8 })
 
       if (this.logs.length === 0) {
@@ -1763,15 +1798,15 @@ struct Index {
           Row() {
             Text(item.time)
               .fontSize(11)
-              .fontColor('#999999')
+              .fontColor('#8a94a6')
               .width(64)
             Text(item.kind)
               .fontSize(11)
-              .fontColor('#0a59f7')
+              .fontColor(COLOR_PRIMARY)
               .width(80)
             Text(item.content)
               .fontSize(12)
-              .fontColor('#333333')
+              .fontColor('#263042')
               .layoutWeight(1)
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -1784,6 +1819,7 @@ struct Index {
     .width('100%')
     .padding(16)
     .backgroundColor(Color.White)
-    .borderRadius(12)
+    .borderRadius(CARD_RADIUS)
+    .shadow({ radius: 12, color: 'rgba(15,23,42,0.05)', offsetX: 0, offsetY: 3 })
   }
 }
