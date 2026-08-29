@@ -21,6 +21,7 @@
 
 import http from '@ohos.net.http'
 import promptAction from '@ohos.promptAction'
+import mediaquery from '@ohos.mediaquery'
 
 const POLL_INTERVAL_MS: number = 3000
 const TASK_POLL_INTERVAL_MS: number = 800
@@ -804,6 +805,10 @@ struct Index {
   @State flashBright: boolean = false
   @State flashLight: boolean = false
 
+  // 响应式布局：窗口宽度 >= 600vp 时切换为双列（平板/横屏），否则单列（手机竖屏）
+  @State isWide: boolean = false
+  private wideQuery: mediaquery.MediaQueryListener | null = null
+
   // ---------- 非响应式内部状态 ----------
   private pollTimer: number = -1
   private taskTimer: number = -1
@@ -839,6 +844,11 @@ struct Index {
   // ---------- 生命周期 ----------
   aboutToAppear(): void {
     this.pageActive = true
+    this.wideQuery = mediaquery.matchMediaSync('(width >= 600vp)')
+    this.wideQuery.on('change', (result: mediaquery.MediaQueryResult) => {
+      this.isWide = result.matches
+    })
+    this.isWide = this.wideQuery.matches
     this.configureClient(this.demoMode)
     this.refresh()
     this.pollTimer = setInterval(() => { this.refresh() }, POLL_INTERVAL_MS)
@@ -848,6 +858,10 @@ struct Index {
 
   aboutToDisappear(): void {
     this.pageActive = false
+    if (this.wideQuery !== null) {
+      this.wideQuery.off('change')
+      this.wideQuery = null
+    }
     if (this.pollTimer !== -1) {
       clearInterval(this.pollTimer)
       this.pollTimer = -1
@@ -1434,42 +1448,41 @@ struct Index {
           }
           .width('100%')
 
-          // 0.2-env-draft1 只读环境节点；失败不污染灯光节点状态。
-          Column({ space: 8 }) {
-            Row() {
-              Text(this.environmentDeviceName + ' · 环境节点')
-                .fontSize(13)
-                .fontWeight(FontWeight.Medium)
-                .fontColor('#444444')
-              Blank()
-              Circle()
-                .width(8)
-                .height(8)
-                .fill(this.availabilityColor(this.environmentAvailability))
-              Text(this.environmentError ? '待接入/不可用' : this.availabilityText(this.environmentAvailability))
-                .fontSize(11)
-                .fontColor(this.availabilityColor(this.environmentAvailability))
-                .margin({ left: 5 })
-            }
-            .width('100%')
+          // 2b. 环境节点 + 控制卡片：窄屏单列 / 宽屏（>=600vp）并排
+          if (this.isWide) {
             Row({ space: 12 }) {
-              this.SensorCard('温度', this.temperatureText, '#0a59f7', false)
-              this.SensorCard('相对湿度', this.humidityText, '#18a058', false)
+              Column() { this.EnvironmentCard() }
+                .layoutWeight(1)
+              Column() { this.ControlCard() }
+                .layoutWeight(1)
             }
             .width('100%')
-            Text('schema 0.2-env-draft1 · 最后更新 ' + this.environmentUpdateText)
-              .fontSize(10)
-              .fontColor('#aaaaaa')
-              .width('100%')
-              .textAlign(TextAlign.End)
+            .alignItems(VerticalAlign.Top)
+          } else {
+            Column({ space: 12 }) {
+              this.EnvironmentCard()
+              this.ControlCard()
+            }
+            .width('100%')
           }
-          .width('100%')
 
-          // 3. 控制卡片：灯开关 + 模式切换
-          this.ControlCard()
-
-          // 3b. 自由文本对话输入：自然语言 → Product Agent 四接口
-          this.TextInputCard()
+          // 3b. 自由文本对话输入 + 事件日志：窄屏单列 / 宽屏并排
+          if (this.isWide) {
+            Row({ space: 12 }) {
+              Column() { this.TextInputCard() }
+                .layoutWeight(1)
+              Column() { this.LogCard() }
+                .layoutWeight(1)
+            }
+            .width('100%')
+            .alignItems(VerticalAlign.Top)
+          } else {
+            Column({ space: 12 }) {
+              this.TextInputCard()
+              this.LogCard()
+            }
+            .width('100%')
+          }
 
           // 执行中指示
           if (this.lightCmdState === 'SENDING' || this.modeCmdState === 'SENDING' ||
@@ -1487,9 +1500,6 @@ struct Index {
             .justifyContent(FlexAlign.Center)
             .padding(6)
           }
-
-          // 4. 事件日志：最近 10 条 [时间][类型][内容]
-          this.LogCard()
 
           // 诚实性声明（ARCHITECTURE.md：界面状态必须来自真实回读）
           Text('状态来自 Product Agent 回读；请求受理 ≠ 实体闭环验证')
@@ -1571,6 +1581,43 @@ struct Index {
     .backgroundColor(flash ? '#fff3cd' : Color.White)
     .borderRadius(12)
     .animation({ duration: 200, curve: Curve.EaseOut })
+  }
+
+  // ---------- 环境节点卡片（0.2-env-draft1 只读；失败不污染灯光节点状态）----------
+  @Builder
+  EnvironmentCard() {
+    Column({ space: 8 }) {
+      Row() {
+        Text(this.environmentDeviceName + ' · 环境节点')
+          .fontSize(13)
+          .fontWeight(FontWeight.Medium)
+          .fontColor('#444444')
+        Blank()
+        Circle()
+          .width(8)
+          .height(8)
+          .fill(this.availabilityColor(this.environmentAvailability))
+        Text(this.environmentError ? '待接入/不可用' : this.availabilityText(this.environmentAvailability))
+          .fontSize(11)
+          .fontColor(this.availabilityColor(this.environmentAvailability))
+          .margin({ left: 5 })
+      }
+      .width('100%')
+      Row({ space: 12 }) {
+        this.SensorCard('温度', this.temperatureText, '#0a59f7', false)
+        this.SensorCard('相对湿度', this.humidityText, '#18a058', false)
+      }
+      .width('100%')
+      Text('schema 0.2-env-draft1 · 最后更新 ' + this.environmentUpdateText)
+        .fontSize(10)
+        .fontColor('#aaaaaa')
+        .width('100%')
+        .textAlign(TextAlign.End)
+    }
+    .width('100%')
+    .padding(16)
+    .backgroundColor(Color.White)
+    .borderRadius(12)
   }
 
   @Builder

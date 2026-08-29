@@ -169,7 +169,7 @@ class ProductAgentBoundaryTests(unittest.TestCase):
         self.assertIn("仍必须报告 `NOT_RUN`", self.readme)
 
     def test_free_text_input_uses_the_same_four_interface_flow(self) -> None:
-        self.assertIn("TextInput({ placeholder:", self.source)
+        self.assertIn("TextInput({ text: $$this.draftText, placeholder:", self.source)
         self.assertIn("this.draftText", self.source)
         self.assertIn("this.sendTextRequest()", self.source)
         self.assertIn("AgentClient.submitRequest(AgentClient.lightingDeviceId, text)", self.source)
@@ -179,6 +179,17 @@ class ProductAgentBoundaryTests(unittest.TestCase):
         # 文本请求同样不能绕过授权与任务恢复，也不能引入 Gateway 命令形状。
         self.assertNotIn("Gateway Command", self.source)
         self.assertNotIn("command:", self.source)
+
+    def test_layout_adapts_between_single_and_two_columns(self) -> None:
+        self.assertIn("import mediaquery from '@ohos.mediaquery'", self.source)
+        self.assertIn("mediaquery.matchMediaSync('(width >= 600vp)')", self.source)
+        self.assertIn("@State isWide: boolean = false", self.source)
+        self.assertIn("this.wideQuery.on('change'", self.source)
+        self.assertIn("this.wideQuery.off('change')", self.source)
+        self.assertIn("this.EnvironmentCard()", self.source)
+        self.assertIn(".layoutWeight(1)", self.source)
+        self.assertIn("this.TextInputCard()", self.source)
+        self.assertIn("this.LogCard()", self.source)
 
 
 if __name__ == "__main__":
