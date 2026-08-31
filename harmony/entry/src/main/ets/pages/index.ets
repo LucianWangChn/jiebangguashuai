@@ -146,6 +146,22 @@ interface EventLogItem {
   content: string
 }
 
+// 对话界面消息（类 DeepSeek Harness 聊天）：role = user | agent
+interface ChatMessage {
+  role: string
+  text: string
+  time: string
+}
+
+// 环境状态指标（数据驱动：新增指标只需在 rebuildEnvMetrics() 里加一项，网格自动布局）
+interface EnvMetric {
+  key: string
+  label: string
+  value: string
+  color: string
+  flash: boolean
+}
+
 class AuthRequest {
   title: string = '实体动作授权'
   message: string = ''
@@ -724,23 +740,23 @@ struct AuthDialog {
   build() {
     Column() {
       Text(this.req.title)
-        .fontSize(20)
+        .fontSize(24)
         .fontWeight(FontWeight.Bold)
         .fontColor(COLOR_INK)
       Text(this.req.message)
-        .fontSize(15)
+        .fontSize(17)
         .fontColor('#5b6b84')
         .lineHeight(20)
         .margin({ top: 12 })
       if (this.req.requestId.length > 0) {
         Text('request_id: ' + this.req.requestId)
-          .fontSize(11)
+          .fontSize(13)
           .fontColor('#8a94a6')
           .margin({ top: 8 })
       }
       Row({ space: 16 }) {
         Button(this.req.retryDecision === null ? '拒绝' : '稍后')
-          .fontSize(15)
+          .fontSize(17)
           .backgroundColor('#eef2f7')
           .fontColor('#5b6b84')
           .layoutWeight(1)
@@ -752,7 +768,7 @@ struct AuthDialog {
           })
         Button(this.req.retryDecision === null ? '确认授权' :
           (this.req.retryDecision ? '重试原授权' : '重试原拒绝'))
-          .fontSize(15)
+          .fontSize(17)
           .backgroundColor(COLOR_DANGER)
           .fontColor(Color.White)
           .layoutWeight(1)
@@ -810,6 +826,13 @@ struct Index {
 
   @State logs: EventLogItem[] = []
 
+  // 对话消息流（类聊天界面）；showLog 控制是否显示事件日志卡片
+  @State messages: ChatMessage[] = []
+  @State showLog: boolean = false
+
+  // 环境状态指标（两行自适应网格的数据源）
+  @State envMetrics: EnvMetric[] = []
+
   // 收到事件时卡片闪烁
   @State flashMotion: boolean = false
   @State flashBright: boolean = false
@@ -818,6 +841,9 @@ struct Index {
   // 响应式布局：窗口宽度 >= 600vp 时切换为双列（平板/横屏），否则单列（手机竖屏）
   @State isWide: boolean = false
   private wideQuery: mediaquery.MediaQueryListener | null = null
+  // 视图切换：home 首页（灯控+入口） / chat 对话界面 / env 环境状态界面
+  @State currentView: string = 'home'
+  private msgScroller: Scroller = new Scroller()
 
   // ---------- 非响应式内部状态 ----------
   private pollTimer: number = -1
@@ -861,9 +887,12 @@ struct Index {
     this.isWide = this.wideQuery.matches
     this.configureClient(this.demoMode)
     this.refresh()
+    this.rebuildEnvMetrics()
     this.pollTimer = setInterval(() => { this.refresh() }, POLL_INTERVAL_MS)
     this.resumeActiveTask()
     this.addLog('SYSTEM', '页面已加载，按 Product Agent HTTP MVP 开始轮询（3s）')
+    this.pushMessage('agent',
+      '您好，我是 Product Agent。可以用自然语言告诉我想做什么，例如「开灯」「把灯调成自动模式」「屋里有点暗」；涉及实体动作会先请求您的授权。')
   }
 
   aboutToDisappear(): void {
@@ -966,11 +995,13 @@ struct Index {
         this.lightCmdState = 'SUCCESS'
         this.lightCmdMsg = '已回读确认'
         this.addLog('SYSTEM', '回读确认：灯' + (this.lightOn ? '开' : '关') + '（达到目标）')
+        this.pushMessage('agent', '回读确认：灯已' + (this.lightOn ? '开' : '关') + '。')
       } else {
         this.lightCmdState = 'FAILED'
         this.lightCmdMsg = '回读未达目标'
         // lightOn 已由上方的快照赋值覆盖为真实状态，即视为回滚乐观更新
         this.addLog('SYSTEM', '回读未达目标：灯实际' + (this.lightOn ? '开' : '关'))
+        this.pushMessage('agent', '回读未达目标：灯实际' + (this.lightOn ? '开' : '关') + '。')
       }
       this.pendingLightTarget = null
       AgentDeployment.clearRequest()
@@ -980,14 +1011,17 @@ struct Index {
         this.modeCmdState = 'SUCCESS'
         this.modeCmdMsg = '已回读确认'
         this.addLog('SYSTEM', '模式回读确认：' + this.controlMode)
+        this.pushMessage('agent', '回读确认：控制模式已切换为 ' + this.controlMode + '。')
       } else {
         this.modeCmdState = 'FAILED'
         this.modeCmdMsg = '回读未达目标'
         this.addLog('SYSTEM', '模式回读未达目标：实际 ' + this.controlMode)
+        this.pushMessage('agent', '回读未达目标：实际模式为 ' + this.controlMode + '。')
       }
       this.pendingModeTarget = null
       AgentDeployment.clearRequest()
     }
+    this.rebuildEnvMetrics()
   }
 
   private applyEnvironmentSnapshot(envelope: SnapshotEnvelope): void {
@@ -997,6 +1031,32 @@ struct Index {
     this.temperatureText = snap.device.sensors.temperature.toFixed(1) + ' °C'
     this.humidityText = snap.device.sensors.humidity.toFixed(1) + ' %RH'
     this.environmentUpdateText = this.formatNow()
+    this.rebuildEnvMetrics()
+  }
+
+  // ---------- 环境指标（数据驱动）：新增指标在此加一项，两行网格自动布局 ----------
+  private rebuildEnvMetrics(): void {
+    this.envMetrics = [
+      { key: 'pir', label: 'PIR 人体', value: this.motionDetected ? '有人' : '无人',
+        color: this.motionDetected ? COLOR_DANGER : '#8a94a6', flash: this.flashMotion },
+      { key: 'bright', label: '环境明暗', value: this.isBright ? '明亮' : '昏暗',
+        color: this.isBright ? COLOR_SUCCESS : '#5a5a5a', flash: this.flashBright },
+      { key: 'temperature', label: '温度', value: this.temperatureText,
+        color: COLOR_PRIMARY, flash: false },
+      { key: 'humidity', label: '相对湿度', value: this.humidityText,
+        color: COLOR_SUCCESS, flash: false }
+    ]
+  }
+
+  // 两行网格的列数：ceil(指标数 / 2)，指标增加时列数自动扩展
+  private envGridColumns(): string {
+    const n: number = this.envMetrics.length
+    const cols: number = Math.max(1, Math.ceil(n / 2))
+    let template: string = '1fr'
+    for (let i = 1; i < cols; i++) {
+      template = template + ' 1fr'
+    }
+    return template
   }
 
   // ---------- Task 恢复、授权与轮询 ----------
@@ -1131,12 +1191,14 @@ struct Index {
         this.draftText = '' // 指令已执行，清空输入框
       }
       this.addLog('TASK', task.request_id + ' → SUCCESS')
+      this.pushMessage('agent', '已完成：' + (task.outcome !== null && task.outcome.length > 0 ? task.outcome : task.detail))
       this.refresh()
       return
     }
     if (task.status === TASK_UNKNOWN) {
       this.markPendingAction('UNKNOWN', '结果未知，回读确认中…')
       this.addLog('TASK', task.request_id + ' → UNKNOWN；保留同一 request_id')
+      this.pushMessage('agent', '已受理，结果暂不确定，正在回读确认…')
       this.refresh()
       return
     }
@@ -1159,8 +1221,13 @@ struct Index {
     this.pendingModeTarget = null
     this.pendingAuthorizationDecision = null
     this.addLog('TASK', task.request_id + ' → ' + task.status + ' ' + task.detail)
-    if (task.status === TASK_NEEDS_INPUT) {
+    if (task.status === TASK_DENIED) {
+      this.pushMessage('agent', '已拒绝执行该请求（未获得授权）。')
+    } else if (task.status === TASK_NEEDS_INPUT) {
+      this.pushMessage('agent', '需要补充信息：' + task.detail + '。请换一种说法重新描述。')
       promptAction.showToast({ message: 'Agent 需要补充信息：' + task.detail, duration: 2500 })
+    } else {
+      this.pushMessage('agent', '执行失败：' + task.status + ' ' + task.detail)
     }
   }
 
@@ -1228,6 +1295,7 @@ struct Index {
     this.lightCmdMsg = '提交请求…'
     const text: string = target ? '开灯' : '关灯'
     this.addLog('REQUEST', text + ' → Product Agent')
+    this.pushMessage('user', text)
     AgentClient.submitRequest(AgentClient.lightingDeviceId, text)
       .then((task: TaskRecord) => { this.handleSubmittedTask(task, '请求 Product Agent：' + text) })
       .catch((e: Error) => {
@@ -1248,6 +1316,7 @@ struct Index {
     this.modeCmdMsg = '提交请求…'
     const text: string = '将灯光控制模式切换为 ' + mode
     this.addLog('REQUEST', text + ' → Product Agent')
+    this.pushMessage('user', text)
     AgentClient.submitRequest(AgentClient.lightingDeviceId, text)
       .then((task: TaskRecord) => { this.handleSubmittedTask(task, '请求 Product Agent：' + text) })
       .catch((e: Error) => {
@@ -1274,6 +1343,7 @@ struct Index {
     this.textCmdState = 'SENDING'
     this.textCmdMsg = '提交请求…'
     this.addLog('REQUEST', text + ' → Product Agent')
+    this.pushMessage('user', text)
     AgentClient.submitRequest(AgentClient.lightingDeviceId, text)
       .then((task: TaskRecord) => { this.handleSubmittedTask(task, '请求 Product Agent：' + text) })
       .catch((e: Error) => {
@@ -1331,6 +1401,17 @@ struct Index {
     this.logs = next.length > MAX_LOG_ITEMS ? next.slice(0, MAX_LOG_ITEMS) : next
   }
 
+  // ---------- 对话消息 ----------
+  private pushMessage(role: string, text: string): void {
+    const item: ChatMessage = { role: role, text: text, time: this.formatNow() }
+    const next: ChatMessage[] = this.messages.concat(item)
+    this.messages = next.length > 60 ? next.slice(next.length - 60) : next
+    // 新消息后滚动到底部（等一帧确保布局完成）
+    if (this.pageActive) {
+      setTimeout(() => { this.msgScroller.scrollEdge(Edge.Bottom) }, 120)
+    }
+  }
+
   // ---------- 工具 ----------
   private formatNow(): string {
     const d = new Date()
@@ -1380,75 +1461,15 @@ struct Index {
   // -------------------------------------------------------------------------
   build() {
     Column() {
-      if (this.isWide) {
-        // 横屏/平板：一屏双栏仪表盘，整页不滚动（日志内部滚动）
-        this.DashboardLayout()
+      if (this.currentView === 'chat') {
+        // 对话界面：自由文本对话 + 事件日志
+        this.ChatView()
+      } else if (this.currentView === 'env') {
+        // 环境状态界面：有人无人 / 环境亮暗 / 温湿度
+        this.EnvView()
       } else {
-        Scroll() {
-          Column({ space: 12 }) {
-            // 1. 顶部状态栏：设备名 + 在线指示器 + 最后更新时间
-            this.HeaderBar()
-
-            // 6. 错误提示横幅：离线红色 / 陈旧黄色
-            this.BannerArea()
-
-            // 演示模式切换 + 演示操作（明确标注，不代表实体闭环）
-            this.DemoRow()
-
-            // 2. 传感器卡片：PIR 有人/无人 + 明暗 明亮/昏暗
-            Row({ space: 12 }) {
-              this.SensorCard('PIR 人体', this.motionDetected ? '有人' : '无人',
-                this.motionDetected ? COLOR_DANGER : '#8a94a6', this.flashMotion)
-              this.SensorCard('环境明暗', this.isBright ? '明亮' : '昏暗',
-                this.isBright ? COLOR_SUCCESS : '#5a5a5a', this.flashBright)
-            }
-            .width('100%')
-
-            // 环境节点 + 控制卡片（手机竖屏单列堆叠）
-            Column({ space: 12 }) {
-              this.EnvironmentCard()
-              this.ControlCard()
-            }
-            .width('100%')
-
-            // 自由文本对话输入 + 事件日志（手机竖屏单列堆叠）
-            Column({ space: 12 }) {
-              this.TextInputCard()
-              this.LogCard()
-            }
-            .width('100%')
-
-            // 执行中指示
-            if (this.lightCmdState === 'SENDING' || this.modeCmdState === 'SENDING' ||
-              this.textCmdState === 'SENDING') {
-              Row({ space: 8 }) {
-                LoadingProgress()
-                  .width(18)
-                  .height(18)
-                  .color(COLOR_PRIMARY)
-                Text('执行中…')
-                  .fontSize(14)
-                  .fontColor(COLOR_PRIMARY)
-              }
-              .width('100%')
-              .justifyContent(FlexAlign.Center)
-              .padding(6)
-            }
-
-            // 诚实性声明（ARCHITECTURE.md：界面状态必须来自真实回读）
-            Text('状态来自 Product Agent 回读；请求受理 ≠ 实体闭环验证')
-              .fontSize(11)
-              .fontColor('#a5aebc')
-              .width('100%')
-              .textAlign(TextAlign.Center)
-              .margin({ top: 8, bottom: 28 })
-          }
-          .width('100%')
-          .padding({ left: 14, right: 14, top: 14, bottom: 14 })
-        }
-        .width('100%')
-        .height('100%')
-        .scrollBar(BarState.Off)
+        // 首页：状态栏 + 功能入口按钮（对话 / 环境）+ 灯光控制
+        this.HomeView()
       }
     }
     .width('100%')
@@ -1457,83 +1478,304 @@ struct Index {
   }
 
   // -------------------------------------------------------------------------
-  // 横屏仪表盘：左（传感器/环境/控制）右（对话/日志），一屏放满不滚动
+  // 首页：状态栏 / 入口按钮 / 灯控卡按相同权重均匀分摊整页高度
   // -------------------------------------------------------------------------
   @Builder
-  DashboardLayout() {
-    Column({ space: 10 }) {
-      this.HeaderBar()
+  HomeView() {
+    Column({ space: 16 }) {
+      Column() { this.HeaderBar(true) }
+        .width('100%')
+        .layoutWeight(1)
+
       this.BannerArea()
       this.DemoRow()
 
-      Row({ space: 10 }) {
-        // 左栏：传感器 + 环境/控制
-        Column({ space: 10 }) {
-          Row({ space: 10 }) {
-            this.SensorCard('PIR 人体', this.motionDetected ? '有人' : '无人',
-              this.motionDetected ? COLOR_DANGER : '#8a94a6', this.flashMotion)
-            this.SensorCard('环境明暗', this.isBright ? '明亮' : '昏暗',
-              this.isBright ? COLOR_SUCCESS : '#5a5a5a', this.flashBright)
-          }
-          .width('100%')
-
-          Row({ space: 10 }) {
-            Column() { this.EnvironmentCard(true) }
-              .layoutWeight(1)
-              .height('100%')
-            Column() { this.ControlCard(true) }
-              .layoutWeight(1)
-              .height('100%')
-          }
-          .width('100%')
-          .layoutWeight(1)
-        }
-        .layoutWeight(5)
-        .height('100%')
-
-        // 右栏：对话 + 日志（日志内部滚动）
-        Column({ space: 10 }) {
-          this.TextInputCard()
-
-          Column() {
-            Text('事件日志（最近 ' + MAX_LOG_ITEMS.toString() + ' 条）')
-              .fontSize(16)
-              .fontWeight(FontWeight.Medium)
-              .fontColor(COLOR_INK)
-              .margin({ bottom: 8 })
-            Scroll() {
-              Column({ space: 4 }) {
-                this.LogRows()
-              }
-              .width('100%')
-            }
-            .layoutWeight(1)
-            .width('100%')
-            .scrollBar(BarState.Auto)
-          }
-          .layoutWeight(1)
-          .width('100%')
-          .padding(14)
-          .backgroundColor(Color.White)
-          .borderRadius(CARD_RADIUS)
-          .shadow({ radius: 12, color: 'rgba(15,23,42,0.05)', offsetX: 0, offsetY: 3 })
-        }
-        .layoutWeight(7)
-        .height('100%')
+      // 功能入口：对话 / 环境（点击进入对应子界面）
+      Row({ space: 16 }) {
+        this.EntryButton('对话', '点击进入对话界面', '自然语言指令 · 开灯 / 关灯 / 模式切换', COLOR_PRIMARY, 'chat')
+        this.EntryButton('环境', '点击查看环境状态', '有人无人 · 环境亮暗 · 温湿度', '#0d9488', 'env')
       }
-      .layoutWeight(1)
       .width('100%')
-      .alignItems(VerticalAlign.Top)
+      .layoutWeight(1)
 
+      Column() { this.ControlCard(true) }
+        .width('100%')
+        .layoutWeight(1)
+
+      this.ExecutingIndicator()
+
+      // 诚实性声明（ARCHITECTURE.md：界面状态必须来自真实回读）
       Text('状态来自 Product Agent 回读；请求受理 ≠ 实体闭环验证')
-        .fontSize(11)
+        .fontSize(13)
         .fontColor('#a5aebc')
         .width('100%')
         .textAlign(TextAlign.Center)
     }
     .width('100%')
     .height('100%')
-    .padding({ left: 12, right: 12, top: 12, bottom: 10 })
+    .padding({ left: 16, right: 16, top: 16, bottom: 16 })
+  }
+
+  // -------------------------------------------------------------------------
+  // 对话界面：消息气泡流（用户右侧蓝色 / Agent 左侧白色）+ 底部输入栏
+  // -------------------------------------------------------------------------
+  @Builder
+  ChatView() {
+    Column({ space: 12 }) {
+      this.NavBar('对话', true)
+
+      // 消息区：类聊天界面，可滚动（List 从顶部排列）
+      List({ space: 12, scroller: this.msgScroller }) {
+        ForEach(this.messages, (msg: ChatMessage) => {
+          ListItem() { this.MessageBubble(msg) }
+        }, (msg: ChatMessage, index: number) => msg.time + '-' + msg.role + '-' + index.toString())
+
+        // 执行中的“正在输入/执行”气泡
+        if (this.textCmdState === 'SENDING' || this.lightCmdState === 'SENDING' ||
+          this.modeCmdState === 'SENDING' || this.textCmdState === 'UNKNOWN') {
+          ListItem() {
+            Column() {
+              Text('正在执行…')
+                .fontSize(17)
+                .fontColor('#8a94a6')
+                .padding({ left: 16, right: 16, top: 10, bottom: 10 })
+                .backgroundColor('#ffffff')
+                .borderRadius(16)
+                .shadow({ radius: 6, color: 'rgba(15,23,42,0.06)', offsetX: 0, offsetY: 2 })
+            }
+            .width('100%')
+            .alignItems(HorizontalAlign.Start)
+          }
+        }
+      }
+      .layoutWeight(1)
+      .width('100%')
+      .scrollBar(BarState.Auto)
+
+      // 事件日志（导航栏“日志”按钮切换显示）
+      if (this.showLog) {
+        Column() { this.LogCard() }
+          .width('100%')
+      }
+
+      // 底部输入栏
+      this.TextInputCard()
+
+      Text('状态来自 Product Agent 回读；请求受理 ≠ 实体闭环验证')
+        .fontSize(13)
+        .fontColor('#a5aebc')
+        .width('100%')
+        .textAlign(TextAlign.Center)
+    }
+    .width('100%')
+    .height('100%')
+    .padding({ left: 14, right: 14, top: 14, bottom: 14 })
+  }
+
+  // -------------------------------------------------------------------------
+  // 环境状态界面：节点状态卡 + 两行自适应指标网格（新增指标自动扩展列数）
+  // -------------------------------------------------------------------------
+  @Builder
+  EnvView() {
+    Column({ space: 12 }) {
+      this.NavBar('环境状态')
+
+      this.EnvironmentCard()
+
+      // 指标网格：固定两行，列数 = ceil(指标数 / 2)，指标增减自动适配
+      Grid() {
+        ForEach(this.envMetrics, (m: EnvMetric) => {
+          GridItem() {
+            Column() { this.EnvMetricCard(m) }
+              .width('100%')
+              .height('100%')
+          }
+        }, (m: EnvMetric) => m.key)
+      }
+      .columnsTemplate(this.envGridColumns())
+      .rowsTemplate('1fr 1fr')
+      .columnsGap(12)
+      .rowsGap(12)
+      .layoutWeight(1)
+      .width('100%')
+      .padding(2)
+
+      Text('状态来自 Product Agent 回读；请求受理 ≠ 实体闭环验证')
+        .fontSize(13)
+        .fontColor('#a5aebc')
+        .width('100%')
+        .textAlign(TextAlign.Center)
+    }
+    .width('100%')
+    .height('100%')
+    .padding({ left: 14, right: 14, top: 14, bottom: 14 })
+  }
+
+  // ---------- 子界面顶部导航栏（返回首页；showLogToggle 时右侧显示“日志”开关）----------
+  @Builder
+  NavBar(title: string, showLogToggle: boolean = false) {
+    Row({ space: 10 }) {
+      Button('返回')
+        .fontSize(16)
+        .height(36)
+        .padding({ left: 16, right: 16 })
+        .backgroundColor('#eef2f7')
+        .fontColor('#5b6b84')
+        .borderRadius(999)
+        .stateEffect(true)
+        .onClick(() => { this.currentView = 'home' })
+      Text(title)
+        .fontSize(22)
+        .fontWeight(FontWeight.Bold)
+        .fontColor(COLOR_INK)
+      Blank()
+      if (showLogToggle) {
+        Button(this.showLog ? '隐藏日志' : '事件日志')
+          .fontSize(15)
+          .height(36)
+          .padding({ left: 14, right: 14 })
+          .backgroundColor(this.showLog ? COLOR_PRIMARY : '#eef2f7')
+          .fontColor(this.showLog ? Color.White : '#5b6b84')
+          .borderRadius(999)
+          .stateEffect(true)
+          .onClick(() => { this.showLog = !this.showLog })
+      }
+    }
+    .width('100%')
+    .padding({ left: 4, right: 4 })
+  }
+
+  // ---------- 首页功能入口按钮（对话 / 环境）----------
+  @Builder
+  EntryButton(title: string, subtitle: string, desc: string, color: string, target: string) {
+    Button({ type: ButtonType.Normal, stateEffect: true }) {
+      Column({ space: 10 }) {
+        Text(title)
+          .fontSize(30)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(Color.White)
+        Text(subtitle)
+          .fontSize(18)
+          .fontColor('rgba(255,255,255,0.92)')
+        Text(desc)
+          .fontSize(15)
+          .fontColor('rgba(255,255,255,0.78)')
+          .maxLines(2)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+      }
+      .alignItems(HorizontalAlign.Start)
+      .justifyContent(FlexAlign.Center)
+      .width('100%')
+      .height('100%')
+    }
+    .layoutWeight(1)
+    .height('100%')
+    .padding(20)
+    .backgroundColor(color)
+    .borderRadius(CARD_RADIUS)
+    .shadow({ radius: 12, color: 'rgba(15,23,42,0.10)', offsetX: 0, offsetY: 3 })
+    .onClick(() => { this.currentView = target })
+  }
+
+  // ---------- 对话消息气泡（user 右侧蓝色 / agent 左侧白色）----------
+  @Builder
+  MessageBubble(msg: ChatMessage) {
+    Column({ space: 4 }) {
+      Row() {
+        if (msg.role === 'user') {
+          Blank()
+          this.BubbleBody(msg)
+        } else {
+          this.BubbleBody(msg)
+          Blank()
+        }
+      }
+      .width('100%')
+      .alignItems(VerticalAlign.Top)
+
+      Row() {
+        if (msg.role === 'user') {
+          Blank()
+          Text(msg.time)
+            .fontSize(12)
+            .fontColor('#a5aebc')
+        } else {
+          Text(msg.time)
+            .fontSize(12)
+            .fontColor('#a5aebc')
+          Blank()
+        }
+      }
+      .width('100%')
+    }
+    .width('100%')
+  }
+
+  @Builder
+  BubbleBody(msg: ChatMessage) {
+    Column({ space: 4 }) {
+      if (msg.role !== 'user') {
+        Text('Product Agent')
+          .fontSize(13)
+          .fontColor(COLOR_PRIMARY)
+      }
+      Text(msg.text)
+        .fontSize(18)
+        .fontColor(msg.role === 'user' ? Color.White : '#263042')
+        .lineHeight(26)
+    }
+    .alignItems(HorizontalAlign.Start)
+    .padding({ left: 16, right: 16, top: 12, bottom: 12 })
+    .backgroundColor(msg.role === 'user' ? COLOR_PRIMARY : '#ffffff')
+    .borderRadius(16)
+    .constraintSize({ maxWidth: '78%' })
+    .shadow({ radius: 6, color: 'rgba(15,23,42,0.06)', offsetX: 0, offsetY: 2 })
+  }
+
+  // ---------- 环境指标卡片（两行网格中的单元格，铺满所在格子）----------
+  @Builder
+  EnvMetricCard(m: EnvMetric) {
+    Column({ space: 8 }) {
+      Text(m.label)
+        .fontSize(15)
+        .fontColor('#8a94a6')
+      Text(m.value)
+        .fontSize(30)
+        .fontWeight(FontWeight.Bold)
+        .fontColor(m.color)
+        .margin({ top: 6 })
+        .maxLines(2)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+    }
+    .width('100%')
+    .height('100%')
+    .alignItems(HorizontalAlign.Start)
+    .justifyContent(FlexAlign.Center)
+    .padding(18)
+    .backgroundColor(m.flash ? '#fef6e7' : Color.White)
+    .borderRadius(CARD_RADIUS)
+    .shadow({ radius: 12, color: 'rgba(15,23,42,0.05)', offsetX: 0, offsetY: 3 })
+    .animation({ duration: 200, curve: Curve.EaseOut })
+  }
+
+  // ---------- 执行中指示 ----------
+  @Builder
+  ExecutingIndicator() {
+    if (this.lightCmdState === 'SENDING' || this.modeCmdState === 'SENDING' ||
+      this.textCmdState === 'SENDING') {
+      Row({ space: 8 }) {
+        LoadingProgress()
+          .width(18)
+          .height(18)
+          .color(COLOR_PRIMARY)
+        Text('执行中…')
+          .fontSize(16)
+          .fontColor(COLOR_PRIMARY)
+      }
+      .width('100%')
+      .justifyContent(FlexAlign.Center)
+      .padding(6)
+    }
   }
 
   // ---------- 错误提示横幅（离线红色 / 陈旧黄色）----------
@@ -1542,7 +1784,7 @@ struct Index {
     if (!this.deploymentReady) {
       Row() {
         Text('请由部署层注入 Product Agent 地址和 Agent API Token：' + this.deploymentError)
-          .fontSize(14)
+          .fontSize(16)
           .fontColor(Color.White)
       }
       .width('100%')
@@ -1552,7 +1794,7 @@ struct Index {
     } else if (this.apiError || this.availability === STATUS_OFFLINE) {
       Row() {
         Text('设备离线 / 无法连接 Agent —— 控制操作不可用')
-          .fontSize(14)
+          .fontSize(16)
           .fontColor(Color.White)
       }
       .width('100%')
@@ -1562,7 +1804,7 @@ struct Index {
     } else if (this.availability === STATUS_STALE) {
       Row() {
         Text('状态陈旧（超过 ' + (STALE_AGE_MS / 1000).toString() + ' 秒未更新）—— 控制操作受限')
-          .fontSize(14)
+          .fontSize(16)
           .fontColor('#5c3d00')
       }
       .width('100%')
@@ -1576,7 +1818,7 @@ struct Index {
   @Builder
   DemoRow() {
     Row() {
-      Text('演示模式').fontSize(13).fontColor('#8a63d2')
+      Text('演示模式').fontSize(15).fontColor('#8a63d2')
       Blank()
       Toggle({ type: ToggleType.Switch, isOn: this.demoMode })
         .selectedColor('#8a63d2')
@@ -1591,10 +1833,10 @@ struct Index {
     .padding({ left: 12, right: 12 })
     if (this.demoMode) {
       Row() {
-        Text('演示模式：数据为本地模拟，不代表实体闭环').fontSize(12).fontColor('#8a63d2')
+        Text('演示模式：数据为本地模拟，不代表实体闭环').fontSize(14).fontColor('#8a63d2')
         Blank()
         Button('模拟事件')
-          .fontSize(13)
+          .fontSize(15)
           .height(28)
           .backgroundColor('#8a63d2')
           .onClick(() => {
@@ -1611,7 +1853,7 @@ struct Index {
   LogRows() {
     if (this.logs.length === 0) {
       Text('暂无事件记录')
-        .fontSize(13)
+        .fontSize(15)
         .fontColor('#c3cad6')
         .width('100%')
         .textAlign(TextAlign.Center)
@@ -1620,15 +1862,15 @@ struct Index {
       ForEach(this.logs, (item: EventLogItem) => {
         Row() {
           Text(item.time)
-            .fontSize(14)
+            .fontSize(16)
             .fontColor('#8a94a6')
             .width(72)
           Text(item.kind)
-            .fontSize(14)
+            .fontSize(16)
             .fontColor(COLOR_PRIMARY)
             .width(88)
           Text(item.content)
-            .fontSize(15)
+            .fontSize(17)
             .fontColor('#263042')
             .layoutWeight(1)
             .maxLines(1)
@@ -1656,11 +1898,11 @@ struct Index {
   }
 
   @Builder
-  HeaderBar() {
+  HeaderBar(fillHeight: boolean = false) {
     Row() {
       Column() {
         Text(this.deviceName)
-          .fontSize(20)
+          .fontSize(24)
           .fontWeight(FontWeight.Bold)
           .fontColor(COLOR_INK)
         Row({ space: 6 }) {
@@ -1669,7 +1911,7 @@ struct Index {
             .height(8)
             .fill(this.statusColor())
           Text(this.statusText())
-            .fontSize(13)
+            .fontSize(15)
             .fontWeight(FontWeight.Medium)
             .fontColor(this.statusColor())
         }
@@ -1684,10 +1926,10 @@ struct Index {
 
       Column() {
         Text('最后更新')
-          .fontSize(12)
+          .fontSize(14)
           .fontColor('#8a94a6')
         Text(this.lastUpdateText)
-          .fontSize(16)
+          .fontSize(18)
           .fontWeight(FontWeight.Medium)
           .fontColor('#263042')
           .margin({ top: 3 })
@@ -1699,36 +1941,17 @@ struct Index {
     .backgroundColor(Color.White)
     .borderRadius(CARD_RADIUS)
     .shadow({ radius: 12, color: 'rgba(15,23,42,0.05)', offsetX: 0, offsetY: 3 })
+    .flexGrow(fillHeight ? 1 : 0)
+    .justifyContent(fillHeight ? FlexAlign.SpaceBetween : FlexAlign.Start)
   }
 
-  @Builder
-  SensorCard(title: string, value: string, color: string, flash: boolean) {
-    Column() {
-      Text(title)
-        .fontSize(13)
-        .fontColor('#8a94a6')
-      Text(value)
-        .fontSize(30)
-        .fontWeight(FontWeight.Bold)
-        .fontColor(color)
-        .margin({ top: 10 })
-    }
-    .layoutWeight(1)
-    .padding(18)
-    .alignItems(HorizontalAlign.Start)
-    .backgroundColor(flash ? '#fef6e7' : Color.White)
-    .borderRadius(CARD_RADIUS)
-    .shadow({ radius: 12, color: 'rgba(15,23,42,0.05)', offsetX: 0, offsetY: 3 })
-    .animation({ duration: 200, curve: Curve.EaseOut })
-  }
-
-  // ---------- 环境节点卡片（0.2-env-draft1 只读；失败不污染灯光节点状态）----------
+  // ---------- 环境节点状态卡（0.2-env-draft1 只读；指标本体在两行网格中）----------
   @Builder
   EnvironmentCard(fillHeight: boolean = false) {
     Column({ space: 8 }) {
       Row() {
         Text(this.environmentDeviceName + ' · 环境节点')
-          .fontSize(16)
+          .fontSize(18)
           .fontWeight(FontWeight.Medium)
           .fontColor('#334155')
         Blank()
@@ -1737,21 +1960,22 @@ struct Index {
           .height(8)
           .fill(this.availabilityColor(this.environmentAvailability))
         Text(this.environmentError ? '待接入/不可用' : this.availabilityText(this.environmentAvailability))
-          .fontSize(14)
+          .fontSize(16)
           .fontColor(this.availabilityColor(this.environmentAvailability))
           .margin({ left: 5 })
       }
       .width('100%')
-      Row({ space: 12 }) {
-        this.SensorCard('温度', this.temperatureText, COLOR_PRIMARY, false)
-        this.SensorCard('相对湿度', this.humidityText, COLOR_SUCCESS, false)
+
+      Row() {
+        Text('schema 0.2-env-draft1')
+          .fontSize(13)
+          .fontColor('#aaaaaa')
+        Blank()
+        Text('最后更新 ' + this.environmentUpdateText)
+          .fontSize(13)
+          .fontColor('#aaaaaa')
       }
       .width('100%')
-      Text('schema 0.2-env-draft1 · 最后更新 ' + this.environmentUpdateText)
-        .fontSize(11)
-        .fontColor('#aaaaaa')
-        .width('100%')
-        .textAlign(TextAlign.End)
     }
     .width('100%')
     .padding(16)
@@ -1767,12 +1991,12 @@ struct Index {
     Column() {
       Row() {
         Text('灯')
-          .fontSize(17)
+          .fontSize(19)
           .fontWeight(FontWeight.Medium)
           .fontColor(COLOR_INK)
         Blank()
         Text(this.lightCmdMsg)
-          .fontSize(13)
+          .fontSize(15)
           .fontColor(this.lightCmdState === 'FAILED' || this.lightCmdState === 'UNKNOWN' ? COLOR_DANGER : '#8a94a6')
         Toggle({ type: ToggleType.Switch, isOn: this.lightOn })
           .selectedColor(COLOR_PRIMARY)
@@ -1790,12 +2014,12 @@ struct Index {
 
       Row() {
         Text('控制模式')
-          .fontSize(17)
+          .fontSize(19)
           .fontWeight(FontWeight.Medium)
           .fontColor(COLOR_INK)
         Blank()
         Text(this.modeCmdMsg)
-          .fontSize(13)
+          .fontSize(15)
           .fontColor(this.modeCmdState === 'FAILED' || this.modeCmdState === 'UNKNOWN' ? COLOR_DANGER : '#8a94a6')
           .margin({ right: 10 })
         this.ModeSegment()
@@ -1825,7 +2049,7 @@ struct Index {
   @Builder
   ModeButton(m: string) {
     Text(m)
-      .fontSize(14)
+      .fontSize(16)
       .fontWeight(this.controlMode === m ? FontWeight.Bold : FontWeight.Normal)
       .fontColor(this.controlMode === m ? Color.White : '#5b6b84')
       .padding({ left: 20, right: 20, top: 8, bottom: 8 })
@@ -1837,40 +2061,29 @@ struct Index {
       .onClick(() => { this.requestModeSwitch(m) })
   }
 
+  // ---------- 底部输入栏（类聊天界面输入框 + 发送）----------
   @Builder
   TextInputCard() {
-    Column({ space: 10 }) {
-      Row() {
-        Text('对话 / 指令')
-          .fontSize(17)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(COLOR_INK)
-        Blank()
-        Text(this.textCmdMsg)
-          .fontSize(13)
-          .fontColor(this.textCmdState === 'FAILED' || this.textCmdState === 'UNKNOWN' ? COLOR_DANGER : '#8a94a6')
-      }
-      .width('100%')
-
+    Column({ space: 8 }) {
       Row({ space: 8 }) {
-        TextInput({ text: $$this.draftText, placeholder: '输入自然语言，如：开灯 / 屋里有点暗 / 灯开了吗' })
+        TextInput({ text: $$this.draftText, placeholder: '输入消息，如：开灯 / 屋里有点暗 / 灯开了吗' })
           .layoutWeight(1)
-          .height(42)
-          .fontSize(15)
+          .height(46)
+          .fontSize(18)
           .fontColor('#263042')
           .backgroundColor('#f4f6fa')
-          .borderRadius(10)
+          .borderRadius(12)
           .onChange((value: string) => { this.draftText = value })
           .enabled(this.textCmdState !== 'SENDING' && this.textCmdState !== 'UNKNOWN' &&
             this.lightCmdState !== 'SENDING' && this.lightCmdState !== 'UNKNOWN' &&
             this.modeCmdState !== 'SENDING' && this.modeCmdState !== 'UNKNOWN')
         Button('发送')
-          .fontSize(15)
-          .height(40)
-          .padding({ left: 22, right: 22 })
+          .fontSize(17)
+          .height(44)
+          .padding({ left: 26, right: 26 })
           .backgroundColor(COLOR_PRIMARY)
           .fontColor(Color.White)
-          .borderRadius(10)
+          .borderRadius(12)
           .shadow({ radius: 8, color: 'rgba(47,107,255,0.25)', offsetX: 0, offsetY: 2 })
           .stateEffect(true)
           .enabled(this.draftText.trim().length > 0 && this.textCmdState !== 'SENDING')
@@ -1878,13 +2091,13 @@ struct Index {
       }
       .width('100%')
 
-      Text('指令以自然语言提交 Product Agent：涉及实体动作会先弹授权确认；无法精确解析时如实返回 NEEDS_INPUT（如否定句、歧义表达）。')
-        .fontSize(11)
+      Text('自然语言提交 Product Agent：涉及实体动作会先请求授权；无法解析时如实返回 NEEDS_INPUT。')
+        .fontSize(13)
         .fontColor('#aaaaaa')
         .width('100%')
     }
     .width('100%')
-    .padding(16)
+    .padding(14)
     .backgroundColor(Color.White)
     .borderRadius(CARD_RADIUS)
     .shadow({ radius: 12, color: 'rgba(15,23,42,0.05)', offsetX: 0, offsetY: 3 })
@@ -1894,7 +2107,7 @@ struct Index {
   LogCard() {
     Column() {
       Text('事件日志（最近 ' + MAX_LOG_ITEMS.toString() + ' 条）')
-        .fontSize(17)
+        .fontSize(19)
         .fontWeight(FontWeight.Medium)
         .fontColor(COLOR_INK)
         .margin({ bottom: 8 })
