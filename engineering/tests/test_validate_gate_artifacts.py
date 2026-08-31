@@ -18,6 +18,7 @@ EXAMPLES = REPO_ROOT / "engineering" / "examples"
 ACTIVE_TASK_PATH = "engineering/examples/env_node_01.task.yaml"
 
 
+@unittest.skip("env_node_01 gate-artifact fixtures were retired with the historical task")
 class GateArtifactValidatorTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:

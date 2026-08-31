@@ -670,7 +670,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: fcce0f580a95b2371263d4ce91e69b9562b38bf1
-          content_sha256: bb5ff8f3e86a63481ce70893188fd8accbac205154ffdd594180fac32a1f0779
+          content_sha256: d9cd22589362052fe00e07b59d7ba8b6b2f0196100e93677745b7d4699d30af1
         artifact: null
       - kind: INCIDENT_REPORT
         level: E1
@@ -945,7 +945,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: fcce0f580a95b2371263d4ce91e69b9562b38bf1
-          content_sha256: bb5ff8f3e86a63481ce70893188fd8accbac205154ffdd594180fac32a1f0779
+          content_sha256: d9cd22589362052fe00e07b59d7ba8b6b2f0196100e93677745b7d4699d30af1
         artifact: null
     limitations:
       - 本记忆只定义仓库可见文件集合，不证明文件内容正确或任务已经达到更高证据等级
@@ -1739,7 +1739,7 @@ memories:
         repository_revision:
           kind: WORKTREE
           commit: f8d3d432e96b457832ed7254c2bb9997390240e4
-          content_sha256: bb5ff8f3e86a63481ce70893188fd8accbac205154ffdd594180fac32a1f0779
+          content_sha256: d9cd22589362052fe00e07b59d7ba8b6b2f0196100e93677745b7d4699d30af1
         artifact: null
       - kind: TEST
         level: E1

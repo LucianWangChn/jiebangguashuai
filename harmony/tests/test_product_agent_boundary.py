@@ -153,6 +153,15 @@ class ProductAgentBoundaryTests(unittest.TestCase):
         self.assertNotIn("JBG_GATEWAY_BASE_URL", self.entry_ability)
         self.assertNotIn("127.0.0.1", self.entry_ability)
 
+    def test_deployment_values_persist_without_storing_the_token_in_preferences(self) -> None:
+        self.assertIn("preferences.getPreferences", self.entry_ability)
+        self.assertIn("jbg_product_agent_deployment", self.entry_ability)
+        self.assertIn("asset.Tag.SECRET", self.entry_ability)
+        self.assertIn("asset.Tag.IS_PERSISTENT", self.entry_ability)
+        self.assertIn("asset.Accessibility.DEVICE_FIRST_UNLOCKED", self.entry_ability)
+        self.assertIn("deploymentReady", self.entry_ability)
+        self.assertNotIn("store.put('jbg.productAgent.apiToken'", self.entry_ability)
+
     def test_environment_profile_matches_draft_contract(self) -> None:
         self.assertIn("profile: 'environment'", self.source)
         self.assertIn("schema_version: '0.2-env-draft1'", self.source)

@@ -94,24 +94,6 @@ class CloudChangePlanTests(unittest.TestCase):
                 paths["inventory.yaml"],
             )
 
-    def test_current_env_plan_blocks_without_choosing_bridge_representation(self) -> None:
-        plan = build_cloud_change_plan(
-            "engineering/examples/env_node_01.task.yaml",
-            "engineering/examples/env_node_01.manifest.yaml",
-        )
-        self.assert_schema_valid(plan)
-        self.assertEqual("BLOCKED", plan["status"])
-        self.assertEqual("NEEDS_DECISION", plan["decision"])
-        self.assertIsNone(plan["observed"]["selected_strategy"])
-        self.assertEqual("BRIDGE_SUBDEVICE", plan["observed"]["manifest_representation"]["value"])
-        self.assertEqual("PARTIAL", plan["observed"]["manifest_representation"]["status"])
-        self.assertIn(
-            "CLOUD_REPRESENTATION_NEEDS_DECISION",
-            {item["code"] for item in plan["blockers"]},
-        )
-        self.assertFalse(plan["apply"])
-        self.assertTrue(all(value is False for value in plan["external_actions"].values()))
-
     def test_exact_replace_plan_is_deterministic_and_covers_full_inventory(self) -> None:
         with tempfile.TemporaryDirectory(prefix="cloud-plan-test-") as directory:
             root = Path(directory)

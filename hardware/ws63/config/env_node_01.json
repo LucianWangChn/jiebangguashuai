@@ -1,0 +1,50 @@
+{
+  "schema_version": "1.0",
+  "profile_status": "A02_ENV_NODE_PENDING_PHYSICAL_ACCEPTANCE",
+  "device_id": "A02",
+  "asset_id": "A02",
+  "logical_device_id": "env_node_01",
+  "board_vendor": "润和",
+  "board_model": "星闪开发套件（实体贴纸待补充）",
+  "chip": "ws63",
+  "serial": {
+    "port": "COM15",
+    "baud_rate": 115200,
+    "expected_pnp_id_regex": "^USB\\\\VID_1A86&PID_7522\\\\",
+    "ready_marker": "ENV_NODE_BOOT",
+    "ready_timeout_seconds": 90
+  },
+  "flash": {
+    "baud_rate": 115200,
+    "reset_mode": "manual",
+    "automatic_reset_status": "UNSUPPORTED_ONBOARD_DTR_RTS_NOT_CONNECTED",
+    "reset_net": "POWER_ON_C",
+    "burn_tool_env": "WS63_BURN_TOOL"
+  },
+  "firmware": {
+    "relative_to_sdk": "output\\ws63\\fwpkg\\ws63-liteos-app\\ws63-liteos-app_all.fwpkg",
+    "source_status": "ENV_NODE_BUILD_E1_CURRENT_RUN",
+    "version": "v0.2.1-aht20",
+    "last_verified_sha256": null
+  },
+  "build_profiles": {
+    "ENV_NODE": {
+      "map_relative_to_sdk": "output\\ws63\\acore\\ws63-liteos-app\\ws63-liteos-app.map",
+      "required_patterns": [
+        "env_node\\.c\\.obj",
+        "env_wire_codec\\.c\\.obj",
+        "aht20_sensor\\.c\\.obj",
+        "sle_env_client\\.c\\.obj"
+      ],
+      "forbidden_patterns": [
+        "smart_room\\.c\\.obj",
+        "device_runtime\\.c\\.obj",
+        "sle_gateway_server\\.c\\.obj",
+        "iotda_mqtt\\.c\\.obj",
+        "MQTTClient\\.c\\.obj",
+        "room_bridge\\.c\\.obj",
+        "sle_bridge\\.c\\.obj"
+      ]
+    }
+  }
+}

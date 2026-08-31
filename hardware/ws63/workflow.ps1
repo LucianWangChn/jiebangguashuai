@@ -35,8 +35,44 @@ $monitor = Join-Path $internal "monitor-serial.ps1"
 $runtimeImporter = Join-Path $internal "import-runtime-config.ps1"
 $cloudVerifier = Join-Path $internal "verify-iotda.ps1"
 
-if ($Profile -eq "ENV_NODE" -and $Action -in @("Preflight", "Flash", "BuildFlash", "Monitor", "VerifyCloud")) {
-    throw "ENV_NODE is still UNBOUND. Hardware, serial and cloud actions require a profile-specific Device Manifest and fresh R3/R4 authorization."
+function Read-DeviceManifest {
+    param([string]$LogicalDeviceId)
+    $manifestPath = Join-Path $repoRoot "engineering\registry\devices\$LogicalDeviceId.yaml"
+    if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
+        return [pscustomobject]@{
+            Path = $manifestPath
+            Present = $false
+            BindingStatus = "UNKNOWN"
+        }
+    }
+    $text = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8
+    $binding = [regex]::Match($text, '(?m)^\s*binding_status:\s*(\S+)\s*$')
+    [pscustomobject]@{
+        Path = $manifestPath
+        Present = $true
+        BindingStatus = if ($binding.Success) { $binding.Groups[1].Value.Trim() } else { "UNKNOWN" }
+    }
+}
+
+function Assert-EnvNodeHardwareAllowed {
+    param([string]$RequestedAction)
+    $manifest = Read-DeviceManifest "env_node_01"
+    if (-not $manifest.Present) {
+        throw "ENV_NODE hardware action $RequestedAction is blocked: Manifest not found at $($manifest.Path)."
+    }
+    if ($manifest.BindingStatus -ne "BOUND") {
+        throw "ENV_NODE hardware action $RequestedAction is blocked: Manifest binding_status=$($manifest.BindingStatus). Fresh A02 PnP/port evidence and R4 authorization are required before Flash/Monitor."
+    }
+    if ([string]::IsNullOrWhiteSpace($Port)) {
+        throw "ENV_NODE hardware action $RequestedAction is blocked: pass -Port after identifying the current A02 serial port."
+    }
+}
+
+if ($Profile -eq "ENV_NODE" -and $Action -in @("Preflight", "Flash", "BuildFlash", "Monitor")) {
+    Assert-EnvNodeHardwareAllowed $Action
+}
+if ($Profile -eq "ENV_NODE" -and $Action -eq "VerifyCloud") {
+    throw "ENV_NODE VerifyCloud is not supported: env_node_01 is a SLE bridge subdevice and does not connect to IoTDA directly."
 }
 
 if ($Action -eq "Init") {
@@ -62,6 +98,10 @@ if ($Action -eq "Monitor") {
     exit $LASTEXITCODE
 }
 if ($Action -eq "Configure") {
+    if ($Profile -eq "ENV_NODE") {
+        Write-Host "[configure] ENV_NODE uses AHT20 + SLE only; Wi-Fi and IoTDA credentials are not required."
+        exit 0
+    }
     if ([string]::IsNullOrWhiteSpace($WifiProfile)) {
         throw "Configure requires -WifiProfile. The password is read from the Windows Wi-Fi profile without echoing it."
     }

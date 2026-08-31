@@ -835,6 +835,15 @@ struct Index {
   // ---------- 生命周期 ----------
   aboutToAppear(): void {
     this.pageActive = true
+    this.bootstrapAfterDeployment()
+  }
+
+  private bootstrapAfterDeployment(): void {
+    const ready: boolean | undefined = AppStorage.get<boolean>('jbg.productAgent.deploymentReady')
+    if (ready !== true) {
+      setTimeout(() => { this.bootstrapAfterDeployment() }, 50)
+      return
+    }
     this.configureClient(this.demoMode)
     this.refresh()
     this.pollTimer = setInterval(() => { this.refresh() }, POLL_INTERVAL_MS)

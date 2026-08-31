@@ -96,4 +96,4 @@ if (-not [string]::IsNullOrWhiteSpace($outputDirectory)) {
 }
 [IO.File]::WriteAllText($OutputPath, $header, [Text.UTF8Encoding]::new($false))
 Write-Host "[runtime config] generated: $OutputPath"
-Write-Host "[runtime config] endpoint: tcp://$($uri.Host):1883; secrets: <redacted>"
+Write-Host "[runtime config] transport and credentials: <redacted>"

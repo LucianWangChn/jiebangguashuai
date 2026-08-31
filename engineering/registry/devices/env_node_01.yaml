@@ -1,0 +1,204 @@
+schema_version: "1.1"
+kind: device_manifest
+
+identity:
+  logical_device_id:
+    value: env_node_01
+    status: VERIFIED
+    source: user task 2026-08-31 + book/contracts/env-sensing-contract.md
+    note: 仓库分配的 A02 逻辑设备标识；不表示实体已烧录验收
+  asset_id:
+    value: A02
+    status: VERIFIED
+    source: user confirmed 2026-08-31 + current COM15 CH340K PnP identity
+    note: 当前绑定为 COM15；烧录后仍需通过 ENV_NODE_BOOT 串口证据确认运行固件
+  binding_status: BOUND
+  device_type: environment_sensor_node
+  board_family:
+    value: WS63
+    status: VERIFIED
+    source: user task 2026-08-31 + hardware/ws63/firmware
+  board_model:
+    value: 星闪开发套件
+    status: PARTIAL
+    source: user task 2026-08-31 + WS63 SDK SLE env sample
+  hardware_revision:
+    value: null
+    status: UNKNOWN
+    source: 尚无实体贴纸证据
+
+hardware:
+  sensors:
+    - id: aht20
+      kind: temperature_humidity_sensor
+      interface: I2C1@0x38
+      semantics: temperature_milli_c + humidity_milli_pct
+      status: PARTIAL
+      source: user task 2026-08-31 + fbb_ws63 SDK application/samples/bt/sle/sle_env_client
+  actuators: []
+  displays: []
+  buses:
+    - id: aht20_i2c_bus
+      value: I2C1
+      status: PARTIAL
+      source: user task 2026-08-31 + fbb_ws63 SDK SLE env sample
+    - id: aht20_i2c_address
+      value: "0x38"
+      status: PARTIAL
+      source: user task 2026-08-31 + fbb_ws63 SDK SLE env sample
+  pins:
+    - id: aht20_scl
+      value: GPIO15
+      status: PARTIAL
+      source: user task 2026-08-31
+    - id: aht20_sda
+      value: GPIO16
+      status: PARTIAL
+      source: user task 2026-08-31
+  physical_assumptions:
+    - description: AHT20 已按 3.3V/GND/I2C1 GPIO15/GPIO16 连接到 A02
+      status: UNKNOWN
+      source: 需要 R4 实体接线与串口日志验证
+
+firmware:
+  source_root:
+    value: hardware/ws63/firmware
+    status: VERIFIED
+    source: hardware/ws63/workflow.ps1
+  entry:
+    value: hardware/ws63/firmware/app/env_node.c
+    status: VERIFIED
+    source: hardware/ws63/firmware/CMakeLists.txt
+  build_profile:
+    value: ENV_NODE
+    status: VERIFIED
+    source: hardware/ws63/firmware/Kconfig
+  public_workflow:
+    value: hardware/ws63/workflow.ps1 -Profile ENV_NODE
+    status: VERIFIED
+    source: hardware/ws63/workflow.ps1
+  expected_boot_marker:
+    value: ENV_NODE_BOOT
+    status: VERIFIED
+    source: hardware/ws63/firmware/app/env_node.c
+  version:
+    value: v0.2.1-aht20
+    status: VERIFIED
+    source: hardware/ws63/firmware/app/env_node.c
+  last_verified_artifact:
+    sha256: 413b5b5e9d9bb5849e52fe7d7872cb47911f30dae53984e86da5f4efd3ac8632
+    size_bytes: null
+    build_id: ENV_NODE-20260831-224209-4cb9d641
+    boot_id: null
+    evidence_scope: BUILD_E1
+
+protocol:
+  contract_version:
+    value: 0.2-env-draft1
+    status: VERIFIED
+    source: book/contracts/env-sensing-contract.md
+  state_fields:
+    - sensors.temperature
+    - sensors.humidity
+  events:
+    - env_sample_periodic
+  commands: []
+
+topology:
+  mode:
+    value: SLE_BRIDGE
+    status: VERIFIED
+    source: hardware/ws63/firmware/connectivity/sle_env_client.c
+  role:
+    value: SLE_T_NODE
+    status: VERIFIED
+    source: hardware/ws63/firmware/connectivity/sle_env_client.c
+  links:
+    - peer_logical_device_id: room_node_01
+      relation: SLE_UPLINK_TO
+      transport: SLE
+      status: PARTIAL
+      source: hardware/ws63/firmware/connectivity/sle_env_client.c
+
+cloud:
+  representation:
+    value: BRIDGE_SUBDEVICE
+    status: PARTIAL
+    source: engineering/registry/interfaces.yaml#sle_bridge_transport
+  bridge_logical_device_id:
+    value: room_node_01
+    status: VERIFIED
+    source: hardware/ws63/firmware/connectivity/sle_env_client.c
+  provider:
+    value: null
+    status: NOT_APPLICABLE
+    source: env_node_01 does not connect to IoTDA directly
+  product_ref:
+    value: null
+    status: NOT_APPLICABLE
+    source: env_node_01 shares room_node_01 cloud envelope
+  cloud_device_id:
+    value: null
+    status: NOT_APPLICABLE
+    source: env_node_01 is not a second direct cloud device
+  services: []
+  exact_model:
+    policy:
+      value: BRIDGE_AGGREGATED
+      status: PARTIAL
+      source: user task 2026-08-31 + gateway route model
+    apply_mode:
+      value: null
+      status: NOT_APPLICABLE
+      source: no R3 cloud model mutation in this manifest
+    manifest_path:
+      value: engineering/registry/devices/env_node_01.yaml
+      status: VERIFIED
+      source: this file
+    affected_devices:
+      - env_node_01
+      - room_node_01
+    compatibility_status: PARTIAL
+    evidence:
+      - gateway/tests/test_gateway_routing.py covers shared cloud envelope routing
+  logical_mapping:
+    bridge_via_logical_device_id: room_node_01
+    command_enabled: false
+    schema_version: 0.2-env-draft1
+    contract_channel: SLE_BRIDGE
+  credential_source: NOT_REQUIRED
+
+agent:
+  exposed_capabilities:
+    - sensor.temperature.read
+    - sensor.humidity.read
+  tools_required:
+    - get_env_state
+  adapter: RealGatewayAdapter
+
+verification:
+  stimuli:
+    - ENV_NODE 构建应包含 env_node.c、aht20_sensor.c、env_wire_codec.c、sle_env_client.c
+    - R4 验证时 A02 串口应出现 ENV_NODE_SENSOR_READY,type=AHT20
+    - R4 验证时 A02 串口应出现 ENV_NODE_SAMPLE，seq 单调递增
+  observable_results:
+    - ENV_NODE 不要求 Wi-Fi Profile
+    - ENV_NODE 不要求 IoTDA Device Secret
+    - ENV_NODE 通过 SLE client 向 room_node_01 写 env_wire v1 帧
+  evidence:
+    - level: E1
+      status: VERIFIED
+      source: ENV_NODE-20260831-224209-4cb9d641 map validation + hardware/ws63/tests/test_env_node_logic.py
+      note: 当前轮真实 SDK build 已包含 env_node.c、aht20_sensor.c、env_wire_codec.c 与 sle_env_client.c；不代表实体启动
+    - level: E1
+      status: PARTIAL
+      source: hardware/ws63/firmware/drivers/aht20_sensor.c
+      note: AHT20 I2C 采样代码已落库，尚未实体读取
+    - level: E2
+      status: UNKNOWN
+      source: ENV_NODE build/preflight 尚需当前轮验证
+    - level: E4
+      status: UNKNOWN
+      source: A02 实体烧录、接线、温湿度刺激和 SLE 链路尚未验证
+
+status: PARTIAL

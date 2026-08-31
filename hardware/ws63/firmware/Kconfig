@@ -73,6 +73,29 @@ config ENV_NODE_SLE_LOCAL_ADDR_5
     range 0 255
     default 81
 
+config ENV_NODE_AHT20_SCL_PIN
+    int "AHT20 I2C SCL pin"
+    default 15
+
+config ENV_NODE_AHT20_SDA_PIN
+    int "AHT20 I2C SDA pin"
+    default 16
+
+config ENV_NODE_AHT20_PIN_MODE
+    int "AHT20 I2C pin mode"
+    range 0 8
+    default 2
+
+config ENV_NODE_AHT20_I2C_ADDR
+    int "AHT20 I2C address"
+    range 8 119
+    default 56
+
+config ENV_NODE_AHT20_I2C_BAUDRATE
+    int "AHT20 I2C baud rate"
+    range 100000 400000
+    default 400000
+
 config SMART_ROOM_PIR_PIN
     int "PIR sensor GPIO pin"
     default 12

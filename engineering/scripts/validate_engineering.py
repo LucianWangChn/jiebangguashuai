@@ -1853,9 +1853,12 @@ def _custom_checks() -> tuple[list[str], list[str]]:
             errors.append(
                 f"engineering/registry/devices/{stem}.yaml: active logical_device_id must be VERIFIED"
             )
-        if identity.get("binding_status") != "BOUND":
+        # PARTIAL manifests document planned devices but must remain unbound
+        # until physical PnP/identity evidence exists. Only VERIFIED manifests
+        # are active physical baselines and therefore require BOUND.
+        if document.get("status") == "VERIFIED" and identity.get("binding_status") != "BOUND":
             errors.append(
-                f"engineering/registry/devices/{stem}.yaml: active Manifest must have binding_status BOUND"
+                f"engineering/registry/devices/{stem}.yaml: VERIFIED Manifest must have binding_status BOUND"
             )
         if stem != logical_id:
             errors.append(

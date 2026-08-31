@@ -39,6 +39,18 @@ try {
         $rejected = $true
     }
     if (-not $rejected) { throw "Generator accepted an unsupported IoTDA endpoint." }
+
+    $workflow = Join-Path $moduleRoot "workflow.ps1"
+    $envNodeConfigure = @(& pwsh -NoProfile -File $workflow -Action Configure -Profile ENV_NODE) -join "`n"
+    if ($LASTEXITCODE -ne 0 -or $envNodeConfigure -notmatch "Wi-Fi and IoTDA credentials are not required") {
+        throw "ENV_NODE Configure should not require Wi-Fi or IoTDA credentials."
+    }
+
+    $blockedOutput = @(& pwsh -NoProfile -File $workflow -Action Preflight -Profile ENV_NODE -Port COM_TEST 2>&1) -join "`n"
+    $blockedExitCode = $LASTEXITCODE
+    if ($blockedExitCode -eq 0 -or $blockedOutput -notmatch "Serial port is not currently present: COM_TEST") {
+        throw "ENV_NODE hardware actions must fail closed when the explicitly requested port is absent."
+    }
     Write-Host "RUNTIME_CONFIG_TEST PASS"
 } finally {
     $resolved = Resolve-Path -LiteralPath $tempRoot -ErrorAction SilentlyContinue
