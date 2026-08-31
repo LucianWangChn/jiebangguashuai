@@ -81,7 +81,11 @@ $previousJavaHome = $env:JAVA_HOME
 $previousNodeHome = $env:NODE_HOME
 $previousPath = $env:PATH
 $env:DEVECO_SDK_HOME = $sdkHome
-# runtimeOS=OpenHarmony 时 hvigor 通过 OHOS_BASE_SDK_HOME 定位 SDK（HarmonyOS 用 DEVECO_SDK_HOME）
+# runtimeOS=OpenHarmony uses OHOS_BASE_SDK_HOME (HarmonyOS uses DEVECO_SDK_HOME).
+# Callers may preset OHOS_BASE_SDK_HOME to a pure OpenHarmony SDK; otherwise fall back to the DevEco SDK.
+if (-not [string]::IsNullOrWhiteSpace($env:OHOS_BASE_SDK_HOME)) {
+    $sdkHome = $env:OHOS_BASE_SDK_HOME
+}
 $env:OHOS_BASE_SDK_HOME = $sdkHome
 $env:JAVA_HOME = $javaHome
 $env:NODE_HOME = $nodeHome
