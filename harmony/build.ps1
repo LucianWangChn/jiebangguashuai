@@ -76,10 +76,13 @@ if (-not (Test-Path -LiteralPath (Join-Path $javaHome 'bin\java.exe'))) {
 }
 
 $previousSdkHome = $env:DEVECO_SDK_HOME
+$previousOhosSdkHome = $env:OHOS_BASE_SDK_HOME
 $previousJavaHome = $env:JAVA_HOME
 $previousNodeHome = $env:NODE_HOME
 $previousPath = $env:PATH
 $env:DEVECO_SDK_HOME = $sdkHome
+# runtimeOS=OpenHarmony 时 hvigor 通过 OHOS_BASE_SDK_HOME 定位 SDK（HarmonyOS 用 DEVECO_SDK_HOME）
+$env:OHOS_BASE_SDK_HOME = $sdkHome
 $env:JAVA_HOME = $javaHome
 $env:NODE_HOME = $nodeHome
 $env:PATH = "$nodeHome;$javaHome\bin;$(Split-Path -Parent $ohpm);$(Split-Path -Parent $hvigor);$previousPath"
@@ -116,6 +119,7 @@ try {
 finally {
     Pop-Location
     $env:DEVECO_SDK_HOME = $previousSdkHome
+    $env:OHOS_BASE_SDK_HOME = $previousOhosSdkHome
     $env:JAVA_HOME = $previousJavaHome
     $env:NODE_HOME = $previousNodeHome
     $env:PATH = $previousPath

@@ -7,7 +7,7 @@
         "targetSdkVersion": "6.1.1(24)",
         "compileSdkVersion": "6.1.1(24)",
         "compatibleSdkVersion": "6.1.0(23)",
-        "runtimeOS": "OpenHarmony",
+        "runtimeOS": "HarmonyOS",
         "buildOption": {
           "strictMode": {
             "caseSensitiveCheck": true,
