@@ -9,7 +9,7 @@ try {
     $config = [ordered]@{
         schema_version = "1.0"
         device = [ordered]@{ logical_id = "room_node_test" }
-        wifi = [ordered]@{ ssid = 'test"ssid'; password = "unit-test-wifi-password" }
+        wifi = [ordered]@{ ssid = 'test"ssid'; password = "unit-test-wifi-password"; eap_method = "AUTO" }
         iotda = [ordered]@{
             address = "tcp://unit-test.iotda.invalid:1883"
             device_id = "unit-test-device"
@@ -26,9 +26,30 @@ try {
     $header = Get-Content -LiteralPath $headerPath -Raw -Encoding UTF8
     if ($header -notmatch '#define JBG_BUILD_UTC_EPOCH 1787270400ULL' -or
         $header -notmatch '#define JBG_IOTDA_ADDRESS "tcp://unit-test\.iotda\.invalid:1883"' -or
-        $header -notmatch 'JBG_WIFI_SSID "test\\"ssid"') {
+        $header -notmatch 'JBG_WIFI_SSID "test\\"ssid"' -or
+        $header -notmatch '#define JBG_WIFI_EAP_METHOD_PEAP 0') {
         throw "Generated header is missing validated or escaped values."
     }
+
+    $config.wifi.eap_method = "PEAP"
+    $config.wifi.identity = "unit-test-identity"
+    $config | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $configPath -Encoding utf8
+    & $generator -ConfigPath $configPath -OutputPath $headerPath -BuildUtcEpoch 1787270400 | Out-Null
+    $header = Get-Content -LiteralPath $headerPath -Raw -Encoding UTF8
+    if ($header -notmatch '#define JBG_WIFI_EAP_METHOD_PEAP 1' -or
+        $header -notmatch '#define JBG_WIFI_IDENTITY "unit-test-identity"') {
+        throw "PEAP runtime configuration was not generated."
+    }
+
+    $config.wifi.eap_method = "TTLS"
+    $config | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $configPath -Encoding utf8
+    $rejectedEapMethod = $false
+    try {
+        & $generator -ConfigPath $configPath -OutputPath $headerPath | Out-Null
+    } catch {
+        $rejectedEapMethod = $true
+    }
+    if (-not $rejectedEapMethod) { throw "Generator accepted an unsupported EAP method." }
 
     $config.iotda.address = "ssl://unit-test.iotda.invalid:8883"
     $config | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $configPath -Encoding utf8

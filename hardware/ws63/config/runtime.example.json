@@ -5,7 +5,8 @@
   },
   "wifi": {
     "ssid": "replace-me",
-    "password": "replace-me"
+    "password": "replace-me",
+    "eap_method": "AUTO"
   },
   "iotda": {
     "address": "tcp://replace-me.invalid:1883",

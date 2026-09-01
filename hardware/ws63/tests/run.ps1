@@ -4,6 +4,7 @@ $tests = @(
     "pnp.ps1",
     "link-map.ps1",
     "runtime-config.ps1",
+    "peap-overlay.ps1",
     "security.ps1",
     "portability.ps1",
     "profile-variable-collision.ps1",

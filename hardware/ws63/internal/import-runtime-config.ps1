@@ -65,7 +65,7 @@ if ([string]$device.mqtt_hostname -notmatch '^[A-Za-z0-9.-]+$') {
 $runtime = [ordered]@{
     schema_version = "1.0"
     device = [ordered]@{ logical_id = $LogicalDeviceId }
-    wifi = [ordered]@{ ssid = $WifiProfile; password = $wifiPassword }
+    wifi = [ordered]@{ ssid = $WifiProfile; password = $wifiPassword; eap_method = "AUTO" }
     iotda = [ordered]@{
         address = "tcp://$($device.mqtt_hostname):1883"
         device_id = [string]$device.device_id

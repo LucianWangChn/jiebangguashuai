@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "lwip/netifapi.h"
+#include "generated_runtime_config.h"
 #include "soc_osal.h"
 #include "wifi_device.h"
 
@@ -107,6 +108,18 @@ static bool wait_for_ip(uint32_t timeout_ms)
     return false;
 }
 
+static int configure_enterprise_auth(void)
+{
+#if JBG_WIFI_EAP_METHOD_PEAP
+    if (JBG_WIFI_IDENTITY[0] == '\0' ||
+        uapi_wifi_sta_ent_set_eap_method(EXT_WIFI_EAP_METHOD_PEAP) != ERRCODE_SUCC ||
+        uapi_wifi_sta_ent_set_identity(JBG_WIFI_IDENTITY, strlen(JBG_WIFI_IDENTITY)) != ERRCODE_SUCC) {
+        return -1;
+    }
+#endif
+    return 0;
+}
+
 bool wifi_station_is_online(void)
 {
     wifi_linked_info_stru link = {0};
@@ -151,6 +164,10 @@ int wifi_station_connect(const char *ssid, const char *password, uint32_t timeou
 
     wifi_sta_config_stru config = {0};
     if (find_network(ssid, password, &config) != 0) {
+        g_step = WIFI_STEP_IDLE;
+        return -1;
+    }
+    if (configure_enterprise_auth() != 0) {
         g_step = WIFI_STEP_IDLE;
         return -1;
     }

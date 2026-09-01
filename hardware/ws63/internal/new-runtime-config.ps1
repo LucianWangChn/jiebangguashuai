@@ -25,6 +25,14 @@ function Get-RequiredString([object]$Object, [string]$Name, [string]$Path) {
     [string]$value
 }
 
+function Get-OptionalString([object]$Object, [string]$Name, [string]$Default) {
+    if ($null -eq $Object) { return $Default }
+    $property = $Object.PSObject.Properties[$Name]
+    if ($null -eq $property -or $null -eq $property.Value) { return $Default }
+    if ($property.Value -isnot [string]) { throw "$Name must be a string when present." }
+    [string]$property.Value
+}
+
 function ConvertTo-CString([string]$Value) {
     foreach ($character in $Value.ToCharArray()) {
         if ([char]::IsControl($character) -and $character -notin @("`r", "`n", "`t")) {
@@ -48,6 +56,15 @@ $iotda = Get-RequiredProperty $config "iotda" "runtime"
 $logicalId = Get-RequiredString $device "logical_id" "runtime.device"
 $ssid = Get-RequiredString $wifi "ssid" "runtime.wifi"
 $wifiPassword = Get-RequiredString $wifi "password" "runtime.wifi"
+$wifiEapMethod = (Get-OptionalString $wifi "eap_method" "AUTO").Trim().ToUpperInvariant()
+if ($wifiEapMethod -notin @("AUTO", "PEAP")) {
+    throw "runtime.wifi.eap_method must be AUTO or PEAP."
+}
+$wifiIdentity = if ($wifiEapMethod -eq "PEAP") {
+    Get-RequiredString $wifi "identity" "runtime.wifi"
+} else {
+    ""
+}
 $address = Get-RequiredString $iotda "address" "runtime.iotda"
 $iotdaDeviceId = Get-RequiredString $iotda "device_id" "runtime.iotda"
 $iotdaSecret = Get-RequiredString $iotda "device_secret" "runtime.iotda"
@@ -81,6 +98,8 @@ $header = @"
 #define JBG_DEVICE_LOGICAL_ID "$(ConvertTo-CString $logicalId)"
 #define JBG_WIFI_SSID "$(ConvertTo-CString $ssid)"
 #define JBG_WIFI_PASSWORD "$(ConvertTo-CString $wifiPassword)"
+#define JBG_WIFI_IDENTITY "$(ConvertTo-CString $wifiIdentity)"
+#define JBG_WIFI_EAP_METHOD_PEAP $(if ($wifiEapMethod -eq "PEAP") { "1" } else { "0" })
 #define JBG_IOTDA_ADDRESS "$(ConvertTo-CString $address)"
 #define JBG_IOTDA_DEVICE_ID "$(ConvertTo-CString $iotdaDeviceId)"
 #define JBG_IOTDA_DEVICE_SECRET "$(ConvertTo-CString $iotdaSecret)"

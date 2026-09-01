@@ -61,8 +61,26 @@ $profilePath = Resolve-RequiredPath `
     "WS63 profile" "Leaf"
 $generator = Resolve-RequiredPath (Join-Path $PSScriptRoot "new-runtime-config.ps1") `
     "Runtime config generator" "Leaf"
+$peapOverlay = Resolve-RequiredPath (Join-Path $PSScriptRoot "apply-peap-overlay.ps1") `
+    "PEAP SDK overlay" "Leaf"
 if ([string]::IsNullOrWhiteSpace($RuntimeConfig)) {
     $RuntimeConfig = Join-Path $repoRoot ".local\ws63\runtime.json"
+}
+
+if ($Profile -eq "ROOM_NODE") {
+    $runtimePath = Resolve-RequiredPath $RuntimeConfig "Runtime config" "Leaf"
+    $runtime = Get-Content -LiteralPath $runtimePath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $eapMethod = if ($runtime.wifi -and $runtime.wifi.PSObject.Properties["eap_method"]) {
+        ([string]$runtime.wifi.eap_method).Trim().ToUpperInvariant()
+    } else {
+        "AUTO"
+    }
+    if ($eapMethod -eq "PEAP") {
+        & $peapOverlay -SdkRoot $sdkPath
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    } elseif ($eapMethod -ne "AUTO") {
+        throw "runtime.wifi.eap_method must be AUTO or PEAP."
+    }
 }
 
 $runId = "{0}-{1}" -f ([DateTimeOffset]::Now.ToString("yyyyMMdd-HHmmss")), `

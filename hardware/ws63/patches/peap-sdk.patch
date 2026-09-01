@@ -1,0 +1,237 @@
+diff --git a/src/build/cmake/open_source/wpa_supplicant.cmake b/src/build/cmake/open_source/wpa_supplicant.cmake
+index 9e3c23d3..1800d565 100755
+--- a/src/build/cmake/open_source/wpa_supplicant.cmake
++++ b/src/build/cmake/open_source/wpa_supplicant.cmake
+@@ -137,6 +137,11 @@ set(SOURCES
+ 	${ROOT_DIR}/open_source/wpa_supplicant/src/eap_peer/eap_tls_common.c
+ 	${ROOT_DIR}/open_source/wpa_supplicant/src/eap_peer/eap_methods.c
+ 	${ROOT_DIR}/open_source/wpa_supplicant/liteos_wpa_src/tls_mbedtls.c
++	# add PEAP / MSCHAPv2 (restored from wpa_supplicant 2.10)
++	${ROOT_DIR}/open_source/wpa_supplicant/src/eap_peer/eap_peap.c
++	${ROOT_DIR}/open_source/wpa_supplicant/src/eap_peer/eap_mschapv2.c
++	${ROOT_DIR}/open_source/wpa_supplicant/src/eap_common/eap_peap_common.c
++	${ROOT_DIR}/open_source/wpa_supplicant/src/crypto/ms_funcs.c
+ 
+ 	# add 11r
+ 	${ROOT_DIR}/open_source/wpa_supplicant/src/rsn_supp/wpa_ft.c
+@@ -242,7 +247,6 @@ set(PRIVATE_DEFINES
+ 	EXT_WPA_KEY_MGMT_CROP
+ 	LOS_CONFIG_HOSTAPD_TKIP_MIC
+ 	LOS_CONFIG_HOSTAPD_RRM
+-	EXT_EAP_TRIM
+ 	CONFIG_NO_HOSTAPD_LOGGER
+ 	LOS_CONFIG_80211_IES_CROP
+ 	CONFIG_PRINT_NOUSE
+@@ -275,6 +279,8 @@ set(PRIVATE_DEFINES
+ 	LOS_CONFIG_WPA_ENTERPRISE
+ 	LOS_CONFIG_EAP_TLS
+ 	EAP_TLS
++	EAP_PEAP
++	EAP_MSCHAPV2
+ 	CONFIG_IEEE80211R
+ 	CONFIG_NO_WPA_MSG
+ 	CONFIG_WAPI
+@@ -293,10 +299,6 @@ if(${SMALLER})
+ 		EAP_SERVER
+ 		EAP_SERVER_WSC
+ 		_PRE_WLAN_FEATURE_SDP
+-		# 企业级
+-		LOS_CONFIG_WPA_ENTERPRISE
+-		LOS_CONFIG_EAP_TLS
+-		EAP_TLS
+ 		# WAPI
+ 		CONFIG_WAPI
+ 		# 11r
+@@ -320,10 +322,6 @@ if(${SMALLER})
+ 		${ROOT_DIR}/open_source/wpa_supplicant/src/eap_common/eap_wsc_common.c
+ 		${ROOT_DIR}/open_source/wpa_supplicant/src/eap_peer/eap_wsc.c
+ 		${ROOT_DIR}/open_source/wpa_supplicant/src/eap_server/eap_server_wsc.c
+-		# 企业级
+-		${ROOT_DIR}/open_source/wpa_supplicant/src/eap_peer/eap_tls.c
+-		${ROOT_DIR}/open_source/wpa_supplicant/src/eap_peer/eap_tls_common.c
+-		${ROOT_DIR}/open_source/wpa_supplicant/liteos_wpa_src/tls_mbedtls.c
+ 		# WAPI
+ 		${ROOT_DIR}/middleware/services/wifi_service/wpa/wapi/wapi.c
+ 		${ROOT_DIR}/middleware/services/wifi_service/wpa/wapi/wai_sm.c
+@@ -443,4 +441,4 @@ if("UPDATE_WIFI_STATIC_LIB" IN_LIST DEFINES)
+     set(LIB_OUT_PATH ${BIN_DIR}/${CHIP}/libs/wifi/${TARGET_COMMAND})
+ endif()
+ 
+-build_component()
+\ No newline at end of file
++build_component()
+diff --git a/src/middleware/services/wifi_service/wpa/liteos_wpa_api/wifi_api.c b/src/middleware/services/wifi_service/wpa/liteos_wpa_api/wifi_api.c
+index 7d8249b7..007d27d6 100755
+--- a/src/middleware/services/wifi_service/wpa/liteos_wpa_api/wifi_api.c
++++ b/src/middleware/services/wifi_service/wpa/liteos_wpa_api/wifi_api.c
+@@ -121,7 +121,8 @@ ext_wifi_scan_no_save_cb g_raw_scan_cb = NULL;
+ static char g_eap_identity[EXT_WIFI_IDENTITY_LEN + WPA_IDENTITY_EXTRA_LEN] = WPA_DEFAULT_IDENTITY;
+ static ext_wifi_eap_method g_eap_method = EXT_WIFI_EAP_METHOD_TLS;
+ static const char* g_eap_method_name[(int)EXT_WIFI_EAP_METHOD_BUTT] = {
+-    [(int)EXT_WIFI_EAP_METHOD_TLS] = "TLS"
++    [(int)EXT_WIFI_EAP_METHOD_TLS] = "TLS",
++    [(int)EXT_WIFI_EAP_METHOD_PEAP] = "PEAP"
+ };
+ static unsigned char *g_wfa_ca_cert = NULL;
+ static unsigned char *g_wfa_cli_cert = NULL;
+@@ -600,10 +601,13 @@ static int wifi_sta_set_key_mgmt_ent(struct wpa_supplicant *wpa_s, const char *i
+                                      const struct wpa_assoc_request *assoc)
+ {
+     int ret = EXT_WIFI_OK;
+-    if ((wpa_cli_set_network(wpa_s, id, WPA_NETWORK_ID_TXT_LEN, "eap", g_eap_method_name[g_eap_method],
+-        strlen(g_eap_method_name[g_eap_method])) != EXT_WIFI_OK) ||
+-        (wpa_cli_set_network(wpa_s, id, WPA_NETWORK_ID_TXT_LEN, "private_key", WPA_DEFAULT_PRIV_KEY,
+-            strlen(WPA_DEFAULT_PRIV_KEY)) != EXT_WIFI_OK))
++    if (wpa_cli_set_network(wpa_s, id, WPA_NETWORK_ID_TXT_LEN, "eap", g_eap_method_name[g_eap_method],
++        strlen(g_eap_method_name[g_eap_method])) != EXT_WIFI_OK)
++        return EXT_WIFI_FAIL;
++    /* private_key is only meaningful for certificate-based EAP (TLS/TTLS); skip it for PEAP. */
++    if (g_eap_method != EXT_WIFI_EAP_METHOD_PEAP &&
++        wpa_cli_set_network(wpa_s, id, WPA_NETWORK_ID_TXT_LEN, "private_key", WPA_DEFAULT_PRIV_KEY,
++            strlen(WPA_DEFAULT_PRIV_KEY)) != EXT_WIFI_OK)
+         return EXT_WIFI_FAIL;
+ 
+     if (assoc->auth == EXT_WIFI_SECURITY_WPA3_WPA2_MIX) {
+@@ -931,27 +935,50 @@ static int wifi_sta_set_network_ent(struct wpa_supplicant *wpa_s, const char *id
+ {
+     ext_wifi_ent_import_callback ent_cb;
+ 
+-    uapi_wifi_sta_ent_set_eap_method(EXT_WIFI_EAP_METHOD_TLS);
+-    if (g_wfa_ent_identity != NULL) {
+-        if (uapi_wifi_sta_ent_set_identity(g_wfa_ent_identity, strlen(g_wfa_ent_identity))) {
++    /* Identity: prefer the application-set identity (uapi_wifi_sta_ent_set_identity),
++       fall back to the certificate-based identity externs used by TLS. */
++    if (g_eap_identity[0] == '\0' ||
++        strncmp(g_eap_identity, WPA_DEFAULT_IDENTITY, sizeof(WPA_DEFAULT_IDENTITY) - 1) == 0) {
++        if (g_wfa_ent_identity != NULL) {
++            if (uapi_wifi_sta_ent_set_identity(g_wfa_ent_identity, strlen(g_wfa_ent_identity))) {
++                wpa_error_log0(MSG_ERROR, "wifi_sta_set_network_ent:set identity error.");
++                return EXT_WIFI_FAIL;
++            }
++        } else if (uapi_wifi_sta_ent_set_identity(g_ent_identity, strlen(g_ent_identity))) {
+             wpa_error_log0(MSG_ERROR, "wifi_sta_set_network_ent:set identity error.");
+             return EXT_WIFI_FAIL;
+         }
+-    } else if (uapi_wifi_sta_ent_set_identity(g_ent_identity, strlen(g_ent_identity))) {
+-        wpa_error_log0(MSG_ERROR, "wifi_sta_set_network_ent:set identity error.");
+-        return EXT_WIFI_FAIL;
+     }
+ 
+-    ent_cb.ca_cert_import = uapi_wifi_ca_cert_import_cb;
+-    ent_cb.cli_cert_import = uapi_wifi_cli_cert_import_cb;
+-    ent_cb.cli_key_import = uapi_wifi_cli_key_import_cb;
+-    uapi_wifi_sta_ent_set_import_callback(&ent_cb);
++    /* TLS (certificate-based) registers certificate import callbacks.
++       PEAP/MSCHAPV2 is password-based and does not require client certificates. */
++    if (g_eap_method != EXT_WIFI_EAP_METHOD_PEAP) {
++        ent_cb.ca_cert_import = uapi_wifi_ca_cert_import_cb;
++        ent_cb.cli_cert_import = uapi_wifi_cli_cert_import_cb;
++        ent_cb.cli_key_import = uapi_wifi_cli_key_import_cb;
++        uapi_wifi_sta_ent_set_import_callback(&ent_cb);
++    }
++
++    if (wifi_sta_set_key_mgmt(wpa_s, id, assoc) != EXT_WIFI_OK)
++        return EXT_WIFI_FAIL;
+ 
+-    if ((wifi_sta_set_key_mgmt(wpa_s, id, assoc) != EXT_WIFI_OK) ||
+-        (wpa_cli_set_network(wpa_s, id, WPA_NETWORK_ID_TXT_LEN, "identity",
+-                             g_eap_identity, strlen(g_eap_identity)) != EXT_WIFI_OK))
++    if (wpa_cli_set_network(wpa_s, id, WPA_NETWORK_ID_TXT_LEN, "identity",
++                            g_eap_identity, strlen(g_eap_identity)) != EXT_WIFI_OK)
+         return EXT_WIFI_FAIL;
+ 
++    /* For PEAP/MSCHAPV2 (password-based), provision the inner password and phase2. */
++    if (g_eap_method == EXT_WIFI_EAP_METHOD_PEAP) {
++        char pw_param[WPA_MAX_SSID_KEY_INPUT_LEN + 4 + 1] = { 0 };
++        if (snprintf_s(pw_param, sizeof(pw_param), sizeof(pw_param) - 1, "\"%s\"", assoc->key) < 0) {
++            return EXT_WIFI_FAIL;
++        }
++        if ((wpa_cli_set_network(wpa_s, id, WPA_NETWORK_ID_TXT_LEN, "password",
++                                 pw_param, strlen(pw_param)) != EXT_WIFI_OK) ||
++            (wpa_cli_set_network(wpa_s, id, WPA_NETWORK_ID_TXT_LEN, "phase2",
++                                 "auth=MSCHAPV2", strlen("auth=MSCHAPV2")) != EXT_WIFI_OK))
++            return EXT_WIFI_FAIL;
++    }
++
+     return wifi_sta_set_pairwise_ent(wpa_s, id, assoc);
+ }
+ #endif /* LOS_CONFIG_WPA_ENTERPRISE */
+diff --git a/src/open_source/wpa_supplicant/liteos_wpa_src/tls_mbedtls.c b/src/open_source/wpa_supplicant/liteos_wpa_src/tls_mbedtls.c
+index b6fdee77..2dd10d48 100755
+--- a/src/open_source/wpa_supplicant/liteos_wpa_src/tls_mbedtls.c
++++ b/src/open_source/wpa_supplicant/liteos_wpa_src/tls_mbedtls.c
+@@ -27,6 +27,17 @@ typedef struct eap_tls_keys {
+ 	mbedtls_tls_prf_types tls_prf_type;
+ } eap_tls_keys;
+ 
++void *tls_init(const struct tls_config *conf)
++{
++    (void)conf;
++    return (void *)1;
++}
++
++void tls_deinit(void *tls_ctx)
++{
++    (void)tls_ctx;
++}
++
+ struct tls_connection {
+ 	mbedtls_ssl_context      *ssl;
+ 	mbedtls_ssl_config       *conf;
+diff --git a/src/open_source/wpa_supplicant/wpa_supplicant/config.c b/src/open_source/wpa_supplicant/wpa_supplicant/config.c
+index c7e8172d..c58d17d4 100755
+--- a/src/open_source/wpa_supplicant/wpa_supplicant/config.c
++++ b/src/open_source/wpa_supplicant/wpa_supplicant/config.c
+@@ -1671,7 +1671,8 @@ static char * wpa_config_write_eap(const struct parse_data *data,
+ #endif /* NO_CONFIG_WRITE */
+ 
+ 
+-#ifndef EXT_CODE_CROP
++/* EXT_CODE_CROP guard removed: password parsing is required for
++ * PEAP/MSCHAPv2 (WPA2-Enterprise) support on WS63. */
+ static int wpa_config_parse_password(const struct parse_data *data,
+ 				     struct wpa_ssid *ssid, int line,
+ 				     const char *value)
+@@ -1759,7 +1760,6 @@ static int wpa_config_parse_password(const struct parse_data *data,
+ 
+ 	return 0;
+ }
+-#endif /* EXT_CODE_CROP */
+ 
+ static int wpa_config_parse_machine_password(const struct parse_data *data,
+ 					     struct wpa_ssid *ssid, int line,
+@@ -2485,12 +2485,13 @@ static const struct parse_data ssid_fields[] = {
+ #if defined(CONFIG_WPS) || defined(LOS_CONFIG_WPA_ENTERPRISE)
+ 	{ FUNC(eap) },
+ 	{ STR_LENe(identity, identity) },
++	{ FUNC_KEY(password) },
++	{ STRe(phase2, phase2) },
+ #endif /* CONFIG_WPS */
+ #ifndef EXT_CODE_CROP
+ 	{ STR_LENe(anonymous_identity, anonymous_identity) },
+ 	{ STR_LENe(imsi_identity, imsi_identity) },
+ 	{ STR_LENe(machine_identity, machine_identity) },
+-	{ FUNC_KEY(password) },
+ 	{ FUNC_KEY(machine_password) },
+ 	{ STRe(ca_cert, cert.ca_cert) },
+ 	{ STRe(ca_path, cert.ca_path) },
+@@ -2523,7 +2524,6 @@ static const struct parse_data ssid_fields[] = {
+ 	{ STRe(phase1, phase1) },
+ #endif /* CONFIG_WPS */
+ #ifndef EXT_CODE_CROP
+-	{ STRe(phase2, phase2) },
+ 	{ STRe(machine_phase2, machine_phase2) },
+ 	{ STRe(pcsc, pcsc) },
+ 	{ STR_KEYe(pin, cert.pin) },
+diff --git a/src/protocol/wifi/source/host/inc/liteOS/soc_wifi_api.h b/src/protocol/wifi/source/host/inc/liteOS/soc_wifi_api.h
+index e1c00ef1..b4463060 100755
+--- a/src/protocol/wifi/source/host/inc/liteOS/soc_wifi_api.h
++++ b/src/protocol/wifi/source/host/inc/liteOS/soc_wifi_api.h
+@@ -645,6 +645,7 @@ typedef enum {
+  */
+ typedef enum {
+     EXT_WIFI_EAP_METHOD_TLS,      /**< EAP-TLS. CNcomment: EAP-TLS方法.CNend */
++    EXT_WIFI_EAP_METHOD_PEAP,     /**< EAP-PEAP. CNcomment: EAP-PEAP方法(MSCHAPv2内层).CNend */
+     EXT_WIFI_EAP_METHOD_BUTT
+ } ext_wifi_eap_method;
+ 

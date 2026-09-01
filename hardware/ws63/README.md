@@ -23,6 +23,8 @@ hardware/ws63/
 
 仓库不分发厂商 SDK、工具链、BurnTool 或串口驱动。默认目录布局为：仓库、`fbb_ws63/` 和 `tools/` 位于同一工作区根目录。
 
+PEAP 覆盖固定对应厂商 SDK commit `afe1b317c9299d48bcfde7cd2ca719e65aa5edfb`。新环境必须检出该版本；`Prepare` 会拒绝未知 SDK 基线，避免在不兼容版本上静默套补丁。
+
 ```powershell
 # 1. 生成 .local/ws63/environment.json
 pwsh -File .\hardware\ws63\workflow.ps1 -Action Init
@@ -47,6 +49,8 @@ pwsh -File .\hardware\ws63\workflow.ps1 -Action Flash
 ```
 
 `Configure` 不回显 Wi-Fi 密码和设备 secret。真实配置、生成证据和日志只进入 `.local/ws63/`；SDK overlay 中会产生含凭据的本地头文件，也不得提交或分享。
+
+`runtime.json` 默认使用 `wifi.eap_method: "AUTO"`。学校 `BIT-Mobile` 需显式改为 `"PEAP"` 并在同一对象中提供 `identity`；`Prepare` 会校验并安装固定来源的 PEAP/MSCHAPv2 SDK 覆盖。该覆盖不包含身份或密码，认证是否通过仍须以实板日志验收。
 
 其他动作：
 
