@@ -1,4 +1,4 @@
-$ErrorActionPreference = "Stop"
+﻿$ErrorActionPreference = "Stop"
 $moduleRoot = Split-Path $PSScriptRoot -Parent
 $operationalRoots = @($moduleRoot)
 $files = Get-ChildItem $operationalRoots -Recurse -File | Where-Object {

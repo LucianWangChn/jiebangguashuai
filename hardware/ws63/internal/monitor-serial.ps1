@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$DeviceConfig = (Join-Path (Split-Path $PSScriptRoot -Parent) "config\device.json"),
     [string]$Port,
     [int]$DurationSeconds = 120,

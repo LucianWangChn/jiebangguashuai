@@ -1,4 +1,4 @@
-param(
+﻿param(
     [Parameter(Mandatory = $true)][string]$CredentialDir,
     [string]$RuntimeConfig = (Join-Path (Split-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) -Parent) ".local\ws63\runtime.json"),
     [string]$IamEndpoint = $env:IAM_ENDPOINT,
