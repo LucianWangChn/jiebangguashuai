@@ -42,6 +42,9 @@ const COLOR_WARNING: string = '#f59e0b'
 const COLOR_INK: string = '#0f172a'
 const COLOR_INK_SOFT: string = '#64748b'
 const COLOR_LINE: string = '#e8ecf3'
+const COLOR_DARK_BLUE: string = '#1e3a8a'   // 昏暗=深蓝（环境页明暗状态）
+const COLOR_SKY: string = '#0ea5e9'         // 湿度/趋势蓝
+const COLOR_BG: string = '#f5f5f5'          // 页面背景灰
 const CARD_RADIUS: number = 16
 const TASK_PENDING_AUTHORIZATION: string = 'PENDING_AUTHORIZATION'
 const TASK_RUNNING: string = 'RUNNING'
@@ -50,6 +53,10 @@ const TASK_FAILED: string = 'FAILED'
 const TASK_UNKNOWN: string = 'UNKNOWN'
 const TASK_NEEDS_INPUT: string = 'NEEDS_INPUT'
 const TASK_DENIED: string = 'DENIED'
+
+// 环境页 24h 演示趋势数据（仅 UI 演示；真实模式由回读快照驱动）
+const DEMO_TEMP_24H: number[] = [22.1, 22.3, 22.0, 21.8, 21.9, 22.2, 22.6, 23.1, 23.8, 24.2, 24.5, 24.8, 25.0, 24.9, 24.7, 24.4, 24.2, 24.0, 23.7, 23.5, 23.2, 23.0, 22.8, 24.6]
+const DEMO_HUMI_24H: number[] = [58, 57, 57, 56, 56, 55, 55, 54, 54, 55, 56, 56, 57, 58, 58, 59, 59, 60, 60, 59, 58, 57, 56, 55]
 
 interface LightReported {
   power: string
@@ -160,6 +167,8 @@ interface EnvMetric {
   value: string
   color: string
   flash: boolean
+  icon: string      // 传感器图标：👤 PIR / ☀️🌙 明暗 / 🌡️ 温度 / 💧 湿度
+  syncing: boolean  // 数据为 "--" 时展示"正在同步…"
 }
 
 class AuthRequest {
@@ -845,6 +854,12 @@ struct Index {
   @State currentView: string = 'home'
   private msgScroller: Scroller = new Scroller()
 
+  // 环境页 24h 迷你趋势图 Canvas 上下文（演示曲线）
+  private sparkCtxTemp: CanvasRenderingContext2D = new CanvasRenderingContext2D(new RenderingContextSettings(true))
+  private sparkCtxHumi: CanvasRenderingContext2D = new CanvasRenderingContext2D(new RenderingContextSettings(true))
+  private trendCtxTemp: CanvasRenderingContext2D = new CanvasRenderingContext2D(new RenderingContextSettings(true))
+  private trendCtxHumi: CanvasRenderingContext2D = new CanvasRenderingContext2D(new RenderingContextSettings(true))
+
   // ---------- 非响应式内部状态 ----------
   private pollTimer: number = -1
   private taskTimer: number = -1
@@ -1038,25 +1053,16 @@ struct Index {
   private rebuildEnvMetrics(): void {
     this.envMetrics = [
       { key: 'pir', label: 'PIR 人体', value: this.motionDetected ? '有人' : '无人',
-        color: this.motionDetected ? COLOR_DANGER : '#8a94a6', flash: this.flashMotion },
+        color: this.motionDetected ? COLOR_SUCCESS : '#9ca3af', flash: this.flashMotion,
+        icon: '👤', syncing: false },
       { key: 'bright', label: '环境明暗', value: this.isBright ? '明亮' : '昏暗',
-        color: this.isBright ? COLOR_SUCCESS : '#5a5a5a', flash: this.flashBright },
+        color: this.isBright ? COLOR_WARNING : COLOR_DARK_BLUE, flash: this.flashBright,
+        icon: this.isBright ? '☀️' : '🌙', syncing: false },
       { key: 'temperature', label: '温度', value: this.temperatureText,
-        color: COLOR_PRIMARY, flash: false },
+        color: COLOR_INK, flash: false, icon: '🌡️', syncing: this.temperatureText === '--' },
       { key: 'humidity', label: '相对湿度', value: this.humidityText,
-        color: COLOR_SUCCESS, flash: false }
+        color: COLOR_SKY, flash: false, icon: '💧', syncing: this.humidityText === '--' }
     ]
-  }
-
-  // 两行网格的列数：ceil(指标数 / 2)，指标增加时列数自动扩展
-  private envGridColumns(): string {
-    const n: number = this.envMetrics.length
-    const cols: number = Math.max(1, Math.ceil(n / 2))
-    let template: string = '1fr'
-    for (let i = 1; i < cols; i++) {
-      template = template + ' 1fr'
-    }
-    return template
   }
 
   // ---------- Task 恢复、授权与轮询 ----------
@@ -1573,16 +1579,14 @@ struct Index {
   }
 
   // -------------------------------------------------------------------------
-  // 环境状态界面：节点状态卡 + 两行自适应指标网格（新增指标自动扩展列数）
+  // 环境状态界面：传感器图标卡（👤☀️🌡️💧）+ 24h 迷你趋势
   // -------------------------------------------------------------------------
   @Builder
   EnvView() {
-    Column({ space: 12 }) {
+    Column({ space: 10 }) {
       this.NavBar('环境状态')
 
-      this.EnvironmentCard()
-
-      // 指标网格：固定两行，列数 = ceil(指标数 / 2)，指标增减自动适配
+      // 2x2 传感器卡片网格（占满剩余高度）
       Grid() {
         ForEach(this.envMetrics, (m: EnvMetric) => {
           GridItem() {
@@ -1592,13 +1596,16 @@ struct Index {
           }
         }, (m: EnvMetric) => m.key)
       }
-      .columnsTemplate(this.envGridColumns())
+      .columnsTemplate('1fr 1fr')
       .rowsTemplate('1fr 1fr')
       .columnsGap(12)
       .rowsGap(12)
       .layoutWeight(1)
       .width('100%')
       .padding(2)
+
+      // 24h 趋势总览（Canvas 迷你折线图，演示数据）
+      this.TrendCard()
 
       Text('状态来自 Product Agent 回读；请求受理 ≠ 实体闭环验证')
         .fontSize(13)
@@ -1609,6 +1616,72 @@ struct Index {
     .width('100%')
     .height('100%')
     .padding({ left: 14, right: 14, top: 14, bottom: 14 })
+  }
+
+  // ---------- 24h 趋势总览（Canvas 迷你折线图，演示数据）----------
+  @Builder
+  TrendCard() {
+    Column() {
+      Row() {
+        Text('24 小时趋势')
+          .fontSize(17)
+          .fontWeight(FontWeight.Medium)
+          .fontColor('#4b5563')
+        Blank()
+        Text('演示曲线 · 缓存区间')
+          .fontSize(13)
+          .fontColor('#9ca3af')
+      }
+      .width('100%')
+
+      Row({ space: 14 }) {
+        Column({ space: 4 }) {
+          Row() {
+            Text('🌡️ 温度')
+              .fontSize(14)
+              .fontColor('#6b7280')
+            Blank()
+            Text('22.1 → 24.6 °C')
+              .fontSize(14)
+              .fontWeight(FontWeight.Medium)
+              .fontColor('#374151')
+          }
+          .width('100%')
+          Canvas(this.trendCtxTemp)
+            .width('100%')
+            .height(44)
+            .onReady(() => { this.drawSpark(this.trendCtxTemp, DEMO_TEMP_24H, '#f59e0b') })
+        }
+        .layoutWeight(1)
+        .alignItems(HorizontalAlign.Start)
+
+        Column({ space: 4 }) {
+          Row() {
+            Text('💧 湿度')
+              .fontSize(14)
+              .fontColor('#6b7280')
+            Blank()
+            Text('54 → 55 %')
+              .fontSize(14)
+              .fontWeight(FontWeight.Medium)
+              .fontColor('#374151')
+          }
+          .width('100%')
+          Canvas(this.trendCtxHumi)
+            .width('100%')
+            .height(44)
+            .onReady(() => { this.drawSpark(this.trendCtxHumi, DEMO_HUMI_24H, '#38bdf8') })
+        }
+        .layoutWeight(1)
+        .alignItems(HorizontalAlign.Start)
+      }
+      .width('100%')
+    }
+    .width('100%')
+    .padding(14)
+    .backgroundColor(Color.White)
+    .borderRadius(CARD_RADIUS)
+    .shadow({ radius: 12, color: 'rgba(15,23,42,0.05)', offsetX: 0, offsetY: 3 })
   }
 
   // ---------- 子界面顶部导航栏（返回首页；showLogToggle 时右侧显示“日志”开关）----------
@@ -1732,30 +1805,112 @@ struct Index {
     .shadow({ radius: 6, color: 'rgba(15,23,42,0.06)', offsetX: 0, offsetY: 2 })
   }
 
-  // ---------- 环境指标卡片（两行网格中的单元格，铺满所在格子）----------
+  // ---------- 环境指标卡片（图标 + 大号数值；"--" 时展示"正在同步…"）----------
   @Builder
   EnvMetricCard(m: EnvMetric) {
     Column({ space: 8 }) {
-      Text(m.label)
-        .fontSize(15)
-        .fontColor('#8a94a6')
-      Text(m.value)
-        .fontSize(30)
-        .fontWeight(FontWeight.Bold)
-        .fontColor(m.color)
-        .margin({ top: 6 })
-        .maxLines(2)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
+      Row() {
+        Text(m.label)
+          .fontSize(14)
+          .fontColor('#9ca3af')
+        Blank()
+        Text(m.icon)
+          .fontSize(22)
+      }
+      .width('100%')
+
+      if (m.syncing) {
+        // 数据为 "--"：展示"正在同步…"
+        Row({ space: 6 }) {
+          LoadingProgress()
+            .width(14)
+            .height(14)
+            .color(COLOR_SKY)
+          Text('正在同步…')
+            .fontSize(17)
+            .fontColor('#9ca3af')
+        }
+        .width('100%')
+      } else {
+        Text(m.value)
+          .fontSize(m.key === 'temperature' || m.key === 'humidity' ? 36 : 30)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(m.color)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+      }
+
+      // 温度/湿度：24h 迷你趋势
+      if (m.key === 'temperature') {
+        Canvas(this.sparkCtxTemp)
+          .width('100%')
+          .height(32)
+          .onReady(() => { this.drawSpark(this.sparkCtxTemp, DEMO_TEMP_24H, '#f59e0b') })
+      } else if (m.key === 'humidity') {
+        Canvas(this.sparkCtxHumi)
+          .width('100%')
+          .height(32)
+          .onReady(() => { this.drawSpark(this.sparkCtxHumi, DEMO_HUMI_24H, '#38bdf8') })
+      }
     }
     .width('100%')
     .height('100%')
     .alignItems(HorizontalAlign.Start)
     .justifyContent(FlexAlign.Center)
-    .padding(18)
+    .padding(16)
     .backgroundColor(m.flash ? '#fef6e7' : Color.White)
     .borderRadius(CARD_RADIUS)
     .shadow({ radius: 12, color: 'rgba(15,23,42,0.05)', offsetX: 0, offsetY: 3 })
     .animation({ duration: 200, curve: Curve.EaseOut })
+  }
+
+  // ---------- Canvas 迷你折线图绘制（渐变面积 + 折线）----------
+  private drawSpark(ctx: CanvasRenderingContext2D, data: number[], strokeColor: string): void {
+    const w: number = ctx.width
+    const h: number = ctx.height
+    ctx.clearRect(0, 0, w, h)
+    if (data.length < 2) {
+      return
+    }
+    let min: number = data[0]
+    let max: number = data[0]
+    for (const v of data) {
+      if (v < min) { min = v }
+      if (v > max) { max = v }
+    }
+    const range: number = (max - min) > 0 ? (max - min) : 1
+    const padX: number = 4
+    const padY: number = 4
+    const stepX: number = (w - padX * 2) / (data.length - 1)
+    // 面积填充
+    const grad: CanvasGradient = ctx.createLinearGradient(0, 0, 0, h)
+    grad.addColorStop(0, strokeColor + '55')
+    grad.addColorStop(1, strokeColor + '00')
+    ctx.beginPath()
+    ctx.moveTo(padX, h - padY)
+    for (let i = 0; i < data.length; i++) {
+      const x: number = padX + i * stepX
+      const y: number = h - padY - ((data[i] - min) / range) * (h - padY * 2)
+      ctx.lineTo(x, y)
+    }
+    ctx.lineTo(w - padX, h - padY)
+    ctx.closePath()
+    ctx.fillStyle = grad
+    ctx.fill()
+    // 折线
+    ctx.beginPath()
+    for (let i = 0; i < data.length; i++) {
+      const x: number = padX + i * stepX
+      const y: number = h - padY - ((data[i] - min) / range) * (h - padY * 2)
+      if (i === 0) {
+        ctx.moveTo(x, y)
+      } else {
+        ctx.lineTo(x, y)
+      }
+    }
+    ctx.strokeStyle = strokeColor
+    ctx.lineWidth = 1.8
+    ctx.stroke()
   }
 
   // ---------- 执行中指示 ----------
@@ -1945,47 +2100,7 @@ struct Index {
     .justifyContent(fillHeight ? FlexAlign.SpaceBetween : FlexAlign.Start)
   }
 
-  // ---------- 环境节点状态卡（0.2-env-draft1 只读；指标本体在两行网格中）----------
-  @Builder
-  EnvironmentCard(fillHeight: boolean = false) {
-    Column({ space: 8 }) {
-      Row() {
-        Text(this.environmentDeviceName + ' · 环境节点')
-          .fontSize(18)
-          .fontWeight(FontWeight.Medium)
-          .fontColor('#334155')
-        Blank()
-        Circle()
-          .width(8)
-          .height(8)
-          .fill(this.availabilityColor(this.environmentAvailability))
-        Text(this.environmentError ? '待接入/不可用' : this.availabilityText(this.environmentAvailability))
-          .fontSize(16)
-          .fontColor(this.availabilityColor(this.environmentAvailability))
-          .margin({ left: 5 })
-      }
-      .width('100%')
-
-      Row() {
-        Text('schema 0.2-env-draft1')
-          .fontSize(13)
-          .fontColor('#aaaaaa')
-        Blank()
-        Text('最后更新 ' + this.environmentUpdateText)
-          .fontSize(13)
-          .fontColor('#aaaaaa')
-      }
-      .width('100%')
-    }
-    .width('100%')
-    .padding(16)
-    .backgroundColor(Color.White)
-    .borderRadius(CARD_RADIUS)
-    .shadow({ radius: 12, color: 'rgba(15,23,42,0.05)', offsetX: 0, offsetY: 3 })
-    .flexGrow(fillHeight ? 1 : 0)
-    .justifyContent(fillHeight ? FlexAlign.SpaceBetween : FlexAlign.Start)
-  }
-
+  // ---------- 灯控卡（首页）----------
   @Builder
   ControlCard(fillHeight: boolean = false) {
     Column() {
