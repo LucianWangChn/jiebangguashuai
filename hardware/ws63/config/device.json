@@ -25,7 +25,7 @@
     "relative_to_sdk": "output\\ws63\\fwpkg\\ws63-liteos-app\\ws63-liteos-app_all.fwpkg",
     "source_status": "SMART_ROOM_RUNTIME_V0_2_2_VERIFIED_ON_DEVICE",
     "version": "v0.2.2",
-    "last_verified_sha256": "4a2bf8b7c0124bccad49642ad3f1e7d5e6d326aaca21252b1e7b6d49c4e8101b"
+    "last_verified_sha256": "fc1849dc05f50d549677412f78dcebd5f9c0b275e900bcce4826301debdcf75f"
   },
   "build_validation": {
     "map_relative_to_sdk": "output\\ws63\\acore\\ws63-liteos-app\\ws63-liteos-app.map",

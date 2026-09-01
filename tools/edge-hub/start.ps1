@@ -30,8 +30,14 @@ try {
     $env:JBG_AGENT_BIND_HOST = '127.0.0.1'
     $env:JBG_AGENT_PORT = '8790'
 
-    & (Join-Path $script:GatewayRoot 'run.ps1') -Action Serve -ControlOwner agent -Background
-    if ($LASTEXITCODE -ne 0) { throw "Gateway start failed with exit code $LASTEXITCODE." }
+    $gatewayRunner = Join-Path $script:GatewayRoot 'run.ps1'
+    $gatewayStatus = (& $gatewayRunner -Action Status | Out-String | ConvertFrom-Json)
+    if (-not $gatewayStatus.process_running) {
+        & $gatewayRunner -Action Serve -ControlOwner agent -Background
+        if ($LASTEXITCODE -ne 0) { throw "Gateway start failed with exit code $LASTEXITCODE." }
+    } else {
+        Write-Host 'Gateway is already running; keeping its existing process under current control.'
+    }
 
     $agentProcess = Get-TrackedProcess $script:AgentPidPath
     if ($null -eq $agentProcess) {
