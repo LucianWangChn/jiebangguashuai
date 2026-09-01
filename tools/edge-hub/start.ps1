@@ -35,8 +35,11 @@ try {
 
     $agentProcess = Get-TrackedProcess $script:AgentPidPath
     if ($null -eq $agentProcess) {
+        $host_ = (Get-Command pwsh -ErrorAction SilentlyContinue).Source
+        if (-not $host_) { $host_ = (Get-Command powershell -ErrorAction SilentlyContinue).Source }
+        if (-not $host_) { throw 'No PowerShell host (pwsh or powershell) is available to launch the Product Agent.' }
         Remove-Item -LiteralPath $script:AgentStdoutPath, $script:AgentStderrPath -Force -ErrorAction SilentlyContinue
-        $agentProcess = Start-Process -FilePath 'pwsh' -ArgumentList @('-NoProfile', '-File', (Join-Path $script:AgentRoot 'run.ps1'), '--serve') `
+        $agentProcess = Start-Process -FilePath $host_ -ArgumentList @('-NoProfile', '-File', (Join-Path $script:AgentRoot 'run.ps1'), '--serve') `
             -WorkingDirectory $script:AgentRoot -WindowStyle Hidden -RedirectStandardOutput $script:AgentStdoutPath `
             -RedirectStandardError $script:AgentStderrPath -PassThru
         Write-TrackedPid $script:AgentPidPath $agentProcess.Id
@@ -51,14 +54,19 @@ try {
     }
 
     if (-not $NoTunnel -and (Test-Path -LiteralPath $script:TunnelConfigPath -PathType Leaf)) {
-        $cloudflared = Get-CloudflaredExecutable
-        if ($null -eq $cloudflared) { throw 'cloudflared is required when a tunnel configuration is present.' }
-        if ($null -eq (Get-TrackedProcess $script:TunnelPidPath)) {
-            Remove-Item -LiteralPath $script:TunnelStdoutPath, $script:TunnelStderrPath -Force -ErrorAction SilentlyContinue
-            $tunnelProcess = Start-Process -FilePath $cloudflared -ArgumentList @('tunnel', '--config', $script:TunnelConfigPath, 'run', 'jbg-agent-windows') `
-                -WorkingDirectory $script:EdgeHubRoot -WindowStyle Hidden -RedirectStandardOutput $script:TunnelStdoutPath `
-                -RedirectStandardError $script:TunnelStderrPath -PassThru
-            Write-TrackedPid $script:TunnelPidPath $tunnelProcess.Id
+        $cloudflaredService = Get-Service cloudflared -ErrorAction SilentlyContinue
+        if ($cloudflaredService -and $cloudflaredService.Status -eq 'Running') {
+            Write-Host 'cloudflared Windows service is already running; managed tunnel stays under service control.'
+        } else {
+            $cloudflared = Get-CloudflaredExecutable
+            if ($null -eq $cloudflared) { throw 'cloudflared is required when a tunnel configuration is present.' }
+            if ($null -eq (Get-TrackedProcess $script:TunnelPidPath)) {
+                Remove-Item -LiteralPath $script:TunnelStdoutPath, $script:TunnelStderrPath -Force -ErrorAction SilentlyContinue
+                $tunnelProcess = Start-Process -FilePath $cloudflared -ArgumentList @('tunnel', '--config', $script:TunnelConfigPath, 'run', 'jbg-agent-windows') `
+                    -WorkingDirectory $script:EdgeHubRoot -WindowStyle Hidden -RedirectStandardOutput $script:TunnelStdoutPath `
+                    -RedirectStandardError $script:TunnelStderrPath -PassThru
+                Write-TrackedPid $script:TunnelPidPath $tunnelProcess.Id
+            }
         }
     }
 } finally {
