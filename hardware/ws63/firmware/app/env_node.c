@@ -11,7 +11,7 @@
 #include "trng.h"
 #include "watchdog.h"
 
-#define ENV_NODE_VERSION "0.2.1-aht20"
+#define ENV_NODE_VERSION "0.2.2-aht20"
 #define ENV_TASK_STACK_SIZE 0x2800
 #define ENV_TASK_PRIORITY 24
 #define ENV_POLL_INTERVAL_MS 100U

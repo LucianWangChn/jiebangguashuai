@@ -85,7 +85,9 @@ aht20_status_t aht20_sensor_init(void)
         return AHT20_ERROR_I2C_INIT;
     }
     ret = uapi_i2c_master_init(I2C_BUS_1, CONFIG_ENV_NODE_AHT20_I2C_BAUDRATE, 0U);
-    if (ret != ERRCODE_SUCC) {
+    /* A sensor probe can fail after the controller is initialized. Retrying
+       must reuse I2C1 instead of treating the SDK's ALREADY_INIT as fatal. */
+    if (ret != ERRCODE_SUCC && ret != ERRCODE_I2C_ALREADY_INIT) {
         osal_printk("AHT20_I2C_ERROR,stage=master_init,code=0x%x\\r\\n", (unsigned int)ret);
         return AHT20_ERROR_I2C_INIT;
     }

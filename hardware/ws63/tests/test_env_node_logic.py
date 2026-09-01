@@ -228,6 +228,12 @@ class TestAht20SdkIntegration(unittest.TestCase):
         self.assertIn("AHT20_POWER_ON_DELAY_MS 40U", source)
         self.assertIn("AHT20_RESET_CMD", source)
 
+    def test_retry_reuses_an_initialized_i2c_controller(self):
+        source = (REPO_ROOT / "hardware" / "ws63" / "firmware" / "drivers" / "aht20_sensor.c").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("ret != ERRCODE_SUCC && ret != ERRCODE_I2C_ALREADY_INIT", source)
+
     def test_aht20_baudrate_matches_sdk_peripheral_sample(self):
         kconfig = (REPO_ROOT / "hardware" / "ws63" / "firmware" / "Kconfig").read_text(encoding="utf-8")
         overlay = (REPO_ROOT / "hardware" / "ws63" / "internal" / "install-overlay.ps1").read_text(
