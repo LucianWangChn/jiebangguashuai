@@ -41,7 +41,8 @@
     "forbidden_patterns": [
       "yocc_sensor_demo\\.c\\.obj",
       "smart_light_smoke\\.c\\.obj",
-      "smart_home\\.c\\.obj"
+      "smart_home\\.c\\.obj",
+      "blinky_demo\\.c\\.obj"
     ]
   },
   "build_profiles": {
@@ -63,7 +64,8 @@
         "room_bridge\\.c\\.obj",
         "sle_bridge\\.c\\.obj",
         "yocc_sensor_demo\\.c\\.obj",
-        "smart_home\\.c\\.obj"
+        "smart_home\\.c\\.obj",
+        "blinky_demo\\.c\\.obj"
       ]
     },
     "ENV_NODE": {
@@ -81,7 +83,8 @@
         "iotda_mqtt\\.c\\.obj",
         "MQTTClient\\.c\\.obj",
         "room_bridge\\.c\\.obj",
-        "sle_bridge\\.c\\.obj"
+        "sle_bridge\\.c\\.obj",
+        "blinky_demo\\.c\\.obj"
       ]
     }
   },

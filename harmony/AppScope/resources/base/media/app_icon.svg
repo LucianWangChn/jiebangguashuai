@@ -1,5 +1,35 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
-  <rect width="256" height="256" rx="56" fill="#0F766E"/>
-  <path d="M56 136h48l18-54 27 94 18-40h33" fill="none" stroke="#ECFEFF" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="200" cy="136" r="10" fill="#67E8F9"/>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#00C9A7"/>
+      <stop offset="0.55" stop-color="#0FB5E6"/>
+      <stop offset="1" stop-color="#2E7CF6"/>
+    </linearGradient>
+    <linearGradient id="roof" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#DCF5FF"/>
+    </linearGradient>
+  </defs>
+  <!-- 背景圆角方块：青 → 蓝 渐变（星居 · 智慧生活） -->
+  <rect width="256" height="256" rx="60" fill="url(#bg)"/>
+  <!-- 顶部柔光 -->
+  <ellipse cx="128" cy="82" rx="120" ry="82" fill="#FFFFFF" opacity="0.14"/>
+  <!-- AI 星光四角星（左上） -->
+  <path d="M64 34 L69 49 L84 54 L69 59 L64 74 L59 59 L44 54 L59 49 Z" fill="#FFE08A"/>
+  <!-- 房子主体（白色，圆润现代） -->
+  <path d="M72 126 L128 68 L184 126 L184 192 Q184 200 176 200 L80 200 Q72 200 72 192 Z" fill="url(#roof)"/>
+  <!-- 屋顶线条光 -->
+  <path d="M128 68 L184 126" stroke="#2E7CF6" stroke-width="3" stroke-linecap="round" opacity="0.25"/>
+  <!-- 左窗 -->
+  <rect x="90" y="142" width="24" height="24" rx="6" fill="#2E7CF6" opacity="0.85"/>
+  <line x1="102" y1="142" x2="102" y2="166" stroke="#FFFFFF" stroke-width="2"/>
+  <!-- 房门 -->
+  <path d="M116 200 L116 158 Q116 150 124 150 L136 150 Q144 150 144 158 L144 200 Z" fill="#2E7CF6"/>
+  <!-- 门内 AI 光点 -->
+  <circle cx="130" cy="172" r="5" fill="#FFFFFF"/>
+  <!-- 右窗 -->
+  <rect x="158" y="142" width="22" height="22" rx="6" fill="#2E7CF6" opacity="0.55"/>
+  <!-- 家居 + AI 连接星点（底部点缀） -->
+  <circle cx="84" cy="176" r="5" fill="#FFE08A"/>
+  <circle cx="176" cy="176" r="4" fill="#FFFFFF" opacity="0.9"/>
 </svg>

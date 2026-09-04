@@ -93,6 +93,8 @@ $cmakeBlock = @'
 if(DEFINED CONFIG_SAMPLE_SUPPORT_SMART_ROOM)
     add_subdirectory_if_exist(smart_room)
     set(PUBLIC_HEADER "${PUBLIC_HEADER}" PARENT_SCOPE)
+    set(SOURCES "${SOURCES}" PARENT_SCOPE)
+    set(PRIVATE_DEFINES "${PRIVATE_DEFINES}" PARENT_SCOPE)
 endif()
 # JBG_SMART_ROOM_END
 '@
@@ -135,6 +137,7 @@ if ($SelectProfile) {
         "ENV_NODE_AHT20_PIN_MODE", "ENV_NODE_AHT20_I2C_ADDR", "ENV_NODE_AHT20_I2C_BAUDRATE",
         "SAMPLE_SUPPORT_AHT20", "SAMPLE_SUPPORT_SLE_ENV_CLIENT_SAMPLE",
         "SAMPLE_SUPPORT_SLE_ENV_SERVER_SAMPLE", "SAMPLE_SUPPORT_SMART_LIGHT_SMOKE",
+        "SAMPLE_SUPPORT_BLINKY",
         "SMART_LIGHT_SMOKE_PIR_PIN", "SMART_LIGHT_SMOKE_SENSOR_PIN", "SMART_LIGHT_SMOKE_RED_PIN",
         "SMART_LIGHT_SMOKE_GREEN_PIN", "SMART_LIGHT_SMOKE_BLUE_PIN",
         "SMART_LIGHT_SMOKE_LIGHT_HIGH_IS_BRIGHT", "SMART_LIGHT_SMOKE_DEBOUNCE_SAMPLES"
@@ -188,7 +191,8 @@ if ($SelectProfile) {
         "CONFIG_ENV_NODE_AHT20_I2C_BAUDRATE=400000",
         "# CONFIG_SAMPLE_SUPPORT_AHT20 is not set",
         "# CONFIG_SAMPLE_SUPPORT_SLE_ENV_CLIENT_SAMPLE is not set",
-        "# CONFIG_SAMPLE_SUPPORT_SLE_ENV_SERVER_SAMPLE is not set"
+        "# CONFIG_SAMPLE_SUPPORT_SLE_ENV_SERVER_SAMPLE is not set",
+        "# CONFIG_SAMPLE_SUPPORT_BLINKY is not set"
     )
     $updatedProfile = ($lines -join $newline).TrimEnd() + $newline + ($profileBlock -join $newline) + $newline
     if ($updatedProfile -cne $profileText) {

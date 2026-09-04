@@ -169,6 +169,56 @@ static void handle_command(device_runtime_t *runtime, const iotda_incoming_comma
     }
 }
 
+/* JBG-20260903: env SLE ingest isolated into its own task so a SLE-side fault can never stall
+ * the room lighting/state main task. smart_room_task no longer touches SLE APIs. */
+#define ENV_BRIDGE_TASK_STACK_SIZE 0x4000U
+#define ENV_BRIDGE_TASK_PRIORITY 24U
+
+static int env_bridge_task(const char *argument)
+{
+    (void)argument;
+    if (sle_gateway_server_start() != 0) {
+        osal_printk("SMART_ROOM_WARNING,stage=sle_gateway_start\r\n");
+        return -1;
+    }
+    bool previous_env_link = false;
+    uint64_t last_beat_ms = uapi_tcxo_get_ms();
+    while (1) {
+        env_wire_sample_t env_sample;
+        while (sle_gateway_server_poll_nb(&env_sample)) {
+            osal_printk("ROOM_ENV_FRAME,seq=%llu\r\n", (unsigned long long)env_sample.seq);
+            queue_env_state(&env_sample);
+        }
+        bool env_link = sle_gateway_server_is_linked();
+        if (env_link != previous_env_link) {
+            osal_printk("ROOM_ENV_LINK,device_id=%s,state=%s,dropped=%u\r\n",
+                CONFIG_ROOM_NODE_ENV_LOGICAL_ID, env_link ? "ONLINE" : "OFFLINE",
+                sle_gateway_server_dropped_frames());
+            previous_env_link = env_link;
+        }
+        if (uapi_tcxo_get_ms() - last_beat_ms >= 1000ULL) {
+            osal_printk("ENV_BRIDGE_HEARTBEAT,env_link=%d,queued=%u\r\n", env_link ? 1 : 0,
+                sle_gateway_server_queued());
+            last_beat_ms = uapi_tcxo_get_ms();
+        }
+        osal_msleep(POLL_INTERVAL_MS);
+    }
+    return 0;
+}
+
+static void start_env_bridge(void)
+{
+    osal_task *task = NULL;
+    osal_kthread_lock();
+    task = osal_kthread_create((osal_kthread_handler)env_bridge_task, 0, "EnvBridge",
+        ENV_BRIDGE_TASK_STACK_SIZE);
+    if (task != NULL) {
+        osal_kthread_set_priority(task, ENV_BRIDGE_TASK_PRIORITY);
+        osal_kfree(task);
+    }
+    osal_kthread_unlock();
+}
+
 static int smart_room_task(const char *argument)
 {
     (void)argument;
@@ -202,18 +252,16 @@ static int smart_room_task(const char *argument)
     if (iotda_mqtt_start() != 0) {
         osal_printk("SMART_ROOM_WARNING,stage=network_task_start\r\n");
     }
-    if (sle_gateway_server_start() != 0) {
-        osal_printk("SMART_ROOM_WARNING,stage=sle_gateway_start\r\n");
-    }
+    start_env_bridge();
 
     debounced_bool_t pir_input = {motion, motion, CONFIG_SMART_ROOM_DEBOUNCE_SAMPLES};
     debounced_bool_t light_input = {bright, bright, CONFIG_SMART_ROOM_DEBOUNCE_SAMPLES};
     uint64_t now_ms = uapi_tcxo_get_ms();
     uint64_t last_state_ms = now_ms;
     uint64_t last_oled_ms = 0;
+    uint64_t last_beat_ms = now_ms;
     bool previous_wifi = false;
     bool previous_mqtt = false;
-    bool previous_env_link = false;
     queue_state(&runtime, now_ms);
 
     while (1) {
@@ -237,18 +285,6 @@ static int smart_room_task(const char *argument)
             last_state_ms = now_ms;
         }
 
-        env_wire_sample_t env_sample;
-        while (sle_gateway_server_poll(&env_sample)) {
-            queue_env_state(&env_sample);
-        }
-        bool env_link = sle_gateway_server_is_linked();
-        if (env_link != previous_env_link) {
-            osal_printk("ROOM_ENV_LINK,device_id=%s,state=%s,dropped=%u\r\n",
-                CONFIG_ROOM_NODE_ENV_LOGICAL_ID, env_link ? "ONLINE" : "OFFLINE",
-                sle_gateway_server_dropped_frames());
-            previous_env_link = env_link;
-        }
-
         bool wifi_online = iotda_wifi_is_online();
         bool mqtt_online = iotda_mqtt_is_online();
         if (mqtt_online && !previous_mqtt) {
@@ -258,6 +294,10 @@ static int smart_room_task(const char *argument)
         if (now_ms - last_state_ms >= STATE_REPORT_INTERVAL_MS) {
             queue_state(&runtime, now_ms);
             last_state_ms = now_ms;
+        }
+        if (now_ms - last_beat_ms >= 1000ULL) {
+            osal_printk("APP_HEARTBEAT,uptime=%llu\r\n", (unsigned long long)now_ms);
+            last_beat_ms = now_ms;
         }
         if (now_ms - last_oled_ms >= OLED_REFRESH_INTERVAL_MS || wifi_online != previous_wifi ||
             mqtt_online != previous_mqtt) {

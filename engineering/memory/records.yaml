@@ -838,11 +838,11 @@ memories:
         locator: '$deviceConfigValue = Get-Content -LiteralPath $deviceConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json'
         assertion: 当前构建包装器对设备配置和 map 结果均显式使用 UTF-8，不再依赖 Windows PowerShell 5.1 的本地代码页
         result: PASS
-        verified_at: "2026-08-24T04:39:19+08:00"
+        verified_at: "2026-09-02T22:50:00+08:00"
         repository_revision:
           kind: WORKTREE
-          commit: fcce0f580a95b2371263d4ce91e69b9562b38bf1
-          content_sha256: d5f60786e920cd893815b89195217a4dd37db82a4ddd86b65ea89b6ef2b8988d
+          commit: 8859d851c3fb454f2d197de51a62a8dde3f985ef
+          content_sha256: 5f6c96d7b93c0ff74d3759499a98e13a279f1f31172fc3b76459122878d6d173
         artifact: null
       - kind: SOURCE_REVIEW
         level: E1
@@ -850,11 +850,11 @@ memories:
         locator: '$nativeBuildExitCode = $LASTEXITCODE'
         assertion: 当前构建包装器只在原生进程作用域内放宽 stderr 的终止语义，随后恢复 ErrorActionPreference，并以保存的原生退出码和后置校验判定结果
         result: PASS
-        verified_at: "2026-08-24T04:39:19+08:00"
+        verified_at: "2026-09-02T22:50:00+08:00"
         repository_revision:
           kind: WORKTREE
-          commit: fcce0f580a95b2371263d4ce91e69b9562b38bf1
-          content_sha256: d5f60786e920cd893815b89195217a4dd37db82a4ddd86b65ea89b6ef2b8988d
+          commit: 8859d851c3fb454f2d197de51a62a8dde3f985ef
+          content_sha256: 5f6c96d7b93c0ff74d3759499a98e13a279f1f31172fc3b76459122878d6d173
         artifact: null
     limitations:
       - 当前复验范围是 Windows PowerShell 5.1、PowerShell 7.6.4 与当前 WS63 SDK 构建包装器；其他主机或工具版本仍需重新验证
@@ -864,7 +864,7 @@ memories:
     supersedes: []
     superseded_by: null
     created_at: "2026-08-24T04:39:19+08:00"
-    updated_at: "2026-08-24T04:39:19+08:00"
+    updated_at: "2026-09-02T22:50:00+08:00"
 
   - memory_id: engineering.result-files-changed-requires-expanded-git-inventory
     title: EngineeringResult 的变更文件必须来自展开后的 Git 可见清单

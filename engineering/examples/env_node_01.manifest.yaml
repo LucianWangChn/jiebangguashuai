@@ -32,14 +32,14 @@ hardware:
       kind: temperature_scalar
       interface: I2C1@0x38
       semantics: AHT20 温度，固点换算 (raw/2^20)*200-50；参考未实测
-      status: UNKNOWN
-      source: 外部参考:1-3-时空气候窗实验手册.docx
+      status: VERIFIED
+      source: 2026-09-02 COM10 候选板串口实测 ENV_NODE_SAMPLE T≈29°C（.local/ws63/evidence/serial/20260902-214704-055c9bdf）；读数来自未绑定候选板，env_node_01 资产绑定仍 UNBOUND
     - id: humidity
       kind: humidity_scalar
       interface: I2C1@0x38
       semantics: AHT20 相对湿度，固点换算 (raw/2^20)*100；参考未实测
-      status: UNKNOWN
-      source: 外部参考:1-3-时空气候窗实验手册.docx
+      status: VERIFIED
+      source: 2026-09-02 COM10 候选板串口实测 ENV_NODE_SAMPLE RH≈45%（.local/ws63/evidence/serial/20260902-214704-055c9bdf）；读数来自未绑定候选板，env_node_01 资产绑定仍 UNBOUND
   actuators: []
   displays: []
   buses:
@@ -48,24 +48,24 @@ hardware:
         bus: I2C1
         baud_rate: 400000
         address: "0x38"
-      status: UNKNOWN
-      source: 外部参考:1-3-时空气候窗实验手册.docx
+      status: VERIFIED
+      source: 2026-09-02 串口实测 ENV_NODE_SENSOR_READY,type=AHT20,bus=I2C1,addr=0x38,scl=15,sda=16（观察自 COM10 未绑定候选板）
   pins:
     - id: aht20_scl
       value: GPIO15
-      status: UNKNOWN
-      source: 外部参考:1-3-时空气候窗实验手册.docx
+      status: VERIFIED
+      source: 2026-09-02 串口实测 scl=15
     - id: aht20_sda
       value: GPIO16
-      status: UNKNOWN
-      source: 外部参考:1-3-时空气候窗实验手册.docx
+      status: VERIFIED
+      source: 2026-09-02 串口实测 sda=16
   physical_assumptions:
     - description: T 节点无直连云凭据，经 SLE 上行至 room_node_01 G 桥接
       status: PARTIAL
-      source: 当前任务目标拓扑；双 profile 已构建，物理链路仍未验证
-    - description: 串口未绑定；COM3 已被 room_node_01 占用，第二串口当前不可用
-      status: UNKNOWN
-      source: 硬件发现仅暴露 COM3
+      source: 当前任务目标拓扑；双 profile 已构建；2026-09-02 SLE 连接实测 CONNECTED/ONLINE，数据面解码待 room 主循环停摆修复后验证
+    - description: 2026-09-02 在 COM10（PnP USB\VID_1A86&PID_7522\6&274593AF&0&2）只读观察到一块运行 ENV_NODE 的候选板（banner v0.2.2-aht20，AHT20 读数正常，SLE 客户端连上 room G）；资产未绑定、贴片/型号未核验
+      status: PARTIAL
+      source: .local/ws63/evidence/serial/20260902-214704-055c9bdf 与 20260902-220939-c0c622e0（只读观察；不做绑定结论）
 
 firmware:
   source_root:
@@ -88,19 +88,20 @@ firmware:
     source: hardware/ws63/README.md
   expected_boot_marker:
     value: ENV_NODE_BOOT
-    status: PARTIAL
-    source: hardware/ws63/firmware/app/env_node.c
-    note: 标志已进入构建源码但尚未从实体串口观察
+    status: VERIFIED
+    source: 2026-09-02 COM10 候选板串口实测（.local/ws63/evidence/serial/20260902-220939-c0c622e0）
+    note: 观察自未绑定候选板；资产绑定仍 UNBOUND
   version:
     value: 0.1.0-draft
     status: PARTIAL
     source: hardware/ws63/firmware/app/env_node.c
-    note: 构建候选版本，不是已部署固件版本
+    note: 仓库 ENV_NODE 版本宏 0.1.0-draft；COM10 候选板实际运行镜像 banner 为 v0.2.2-aht20（来源更早/他处构建，仓库证据不足），二者互操作正常
   last_verified_artifact:
     sha256: 0a13e934848fabd6e45d6006f6b3d23f80bc247cf81eba136458ac207a2a06a2
     build_id: ENV_NODE-20260824-043119-f2ab33a3
     evidence_scope: BUILD_E1
     flashed: false
+    note: 候选板当前运行镜像非该 artifact（banner v0.2.2-aht20）；未从仓库 ENV_NODE 源码重建烧录
 
 protocol:
   contract_version:
@@ -119,17 +120,17 @@ topology:
   mode:
     value: SLE_BRIDGE
     status: PARTIAL
-    source: 当前任务目标，实体拓扑未绑定
+    source: 当前任务目标，实体拓扑未绑定；2026-09-02 T/G SLE 连接实测 CONNECTED
   role:
     value: SLE_T_NODE
     status: PARTIAL
-    source: sle_env_client.c 已进入 ENV_NODE SDK clean build；实体链待验证
+    source: sle_env_client.c 已进入 ENV_NODE SDK clean build；2026-09-02 COM10 候选板串口实测 SLE 客户端连上 room G（ENV_SLE_LINK,state=1）
   links:
     - peer_logical_device_id: room_node_01
       relation: SLE_UPLINK_TO
       transport: SLE
       status: PARTIAL
-      source: 任务拓扑决策; T/G 物理绑定 PARTIAL 直到真板验证
+      source: 2026-09-02 双侧串口实测 CONNECTED/ONLINE + 断链自动重连；env 帧在 G 侧的数据面解码（ENV_DEVICE_JSON）因 room 主循环疑似停摆未观察到
 
 cloud:
   representation:
@@ -194,5 +195,9 @@ verification:
       status: PARTIAL
       source: ENV_NODE-20260824-043119-f2ab33a3 clean build、map 隔离与固件 SHA-256
       note: 构建成功不等于 AHT20、SLE、启动或实体能力成立
+    - level: E4
+      status: PARTIAL
+      source: 2026-09-02 COM10 候选板串口实测（.local/ws63/evidence/serial/）
+      note: 观察自未绑定候选板：ENV_NODE_BOOT v0.2.2-aht20、AHT20 连续读数、SLE 客户端连上 room G 并发送帧；SLE 数据面解码与资产绑定仍未完成，不提升 binding_status
 
 status: UNKNOWN

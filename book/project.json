@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated_at": "2026-08-29",
+  "updated_at": "2026-09-02",
   "status": "PARTIAL",
   "goal": "Build a real-device, end-cloud collaborative Agent with verified control, autonomy, recovery and capability evolution.",
   "principles": [
@@ -18,8 +18,8 @@
     "hardware_ws63": {
       "path": "hardware/ws63",
       "public_entry": "hardware/ws63/workflow.ps1",
-      "status": "REAL_DEVICE_BASELINE_AND_DUAL_PROFILE_BUILD_E1",
-      "note": "现役 room_node_01 仍是 v0.2.2 SMART_ROOM/DIRECT_IOTDA 的 E4 基线。修复后 ENV_NODE 与 ROOM_NODE clean build 分别为 ENV_NODE-20260824-043119-f2ab33a3 / 0a13e934...06a2 和 ROOM_NODE-20260824-043313-5f76f27e / 8f9f5538...3186，map 隔离守卫均通过。PowerShell 5.1/7 的显式 UTF-8 JSON 读取和 native stderr/exit-code 边界已有 E1 回归，但新固件仍未烧录、启动或实测，不能继承现役 E4。"
+      "status": "ROOM_NODE_FLASHED_AND_DUAL_BOARD_SLE_LINK_E4_OBSERVED",
+      "note": "2026-09-02 用户授权将 room 板 A01 由 v0.2.2 SMART_ROOM 升级烧录为 ROOM_NODE（sha 7fb4f02c…、build ROOM_NODE-20260902-184943-6a50a645），FLASH_SUCCESS_AND_READY，串口 COM9，boot_id boot-8716f80374262770；本地 AUTO 灯控与 SLE G 服务实测；COM10 候选 env 板（ENV_NODE v0.2.2-aht20、AHT20 读数正常）与 room G 的 SLE 链路 CONNECTED/ONLINE 且断链自动重连。遗留：room 主循环启动约 15–20 秒后疑似停摆（疑 MQTT 离线队列阻塞，根因未验证），env 帧 G 侧解码未观察到；Wi-Fi 0 AP；env 资产未绑定。证据：.local/ws63/evidence/hil/20260902-220336-04278547 与 serial/20260902-221256-8b15ed2e 等。"
     },
     "device_contract": {
       "path": "book/contracts/DEVICE_CONTRACT.md",
@@ -70,9 +70,9 @@
       },
       "risk_gates": {
         "cloud_change_plan": "engineering/examples/env_node_01.cloud-change-plan.json",
-        "cloud_plan_id": "sha256:e7f3579eaefe5233a6bbb44bcc47fde20dbddaa29aa1134115cdb422ec6cbbb7",
+        "cloud_plan_id": "sha256:d6fee47483be71015e1ab4d7fc827f3652b6a6ef220bdac6c54ac21632a1db06",
         "device_deployment_preflight": "engineering/examples/env_node_01.device-deployment-preflight.json",
-        "device_preflight_id": "sha256:d0328c4f6d771392eafe3c858357a5e7aa73ded1ec236f704d0fadf6cbc12541",
+        "device_preflight_id": "sha256:4dc8aee85bb93d36c98c857ca4529abe63716614013723c927c82062030bdb52",
         "tests": "15_PASS",
         "cloud_status": "BLOCKED_NEEDS_DECISION_APPLY_FALSE",
         "physical_status": "BLOCKED_APPLY_FALSE",
@@ -192,8 +192,8 @@
       "target": "E5"
     },
     "exact_agent_device_control": {
-      "status": "PARTIAL",
-      "note": "Product Agent 授权后 Planner-to-Tool-to-RealGatewayAdapter 命令与回读已通过 localhost E1；正式 Gateway、IoTDA 与实体设备尚未被 Agent 调用。",
+      "status": "VERIFIED",
+      "note": "2026-09-02 实链 E2E：Product Agent 四接口（requests/authorizations/tasks/snapshot）+ 正式 Gateway(control_owner=agent) + IoTDA + WS63 实板，REMOTE 切换与 开灯/关灯/恢复AUTO 均 SUCCESS 且真实回读；平板 R901 已装签名 HAP 并经 hdc rport 访问 Agent，REMOTE 模式按钮与授权在平板 UI 完成。env 链仍受 SLE 集成 bug 阻塞",
       "target": "E5"
     },
     "authorized_home_autonomy": {
@@ -207,17 +207,17 @@
     },
     "env_temperature_read": {
       "status": "TARGET",
-      "note": "0.2-env-draft1、Gateway Runtime、Agent env Tool 和 ENV_NODE/AHT20 固件均有 E1 软件或构建证据；候选传感器型号/接线、SLE、云端和真实读数未验证",
+      "note": "0.2-env-draft1、Gateway Runtime、Agent env Tool 和 ENV_NODE/AHT20 固件均有 E1 软件或构建证据；2026-09-02 在 COM10 未绑定候选板实测 AHT20 连续读数 T≈29°C（资产/接线/云映射仍未绑定，仓库 ENV_NODE 未烧录到该板）",
       "target": "E4"
     },
     "env_humidity_read": {
       "status": "TARGET",
-      "note": "0.2-env-draft1、Gateway Runtime、Agent env Tool 和 ENV_NODE/AHT20 固件均有 E1 软件或构建证据；候选传感器型号/接线、SLE、云端和真实读数未验证",
+      "note": "0.2-env-draft1、Gateway Runtime、Agent env Tool 和 ENV_NODE/AHT20 固件均有 E1 软件或构建证据；2026-09-02 在 COM10 未绑定候选板实测 AHT20 连续读数 RH≈45%（资产/接线/云映射仍未绑定，仓库 ENV_NODE 未烧录到该板）",
       "target": "E4"
     },
     "sle_bridge_uplink": {
-      "status": "TARGET",
-      "note": "sle_env_client、sle_gateway_server 与 env_wire_codec 已分别进入 ENV/ROOM 真实 SDK clean build；T/G 未烧录、配对、传帧或执行断链恢复实测",
+      "status": "PARTIAL",
+      "note": "room 板已烧录 ROOM_NODE（SLE G server），env 候选板（v0.2.2-aht20）SLE 客户端实测连上 G（CONNECTED/ONLINE）并断链自动重连；env 帧在 G 侧数据面解码（ENV_DEVICE_JSON）因 room 主循环疑似停摆未观察到，T 资产未绑定",
       "target": "E4"
     },
     "multi_device_gateway_partition": {
@@ -241,11 +241,11 @@
       "asset_id": "A01",
       "logical_device_id": "room_node_01",
       "device_id": "room_node_01",
-      "port": "COM3",
-      "port_status": "VERIFIED_2026-08-23_PROTECTED_ROOM_NODE_01_RECHECK_BEFORE_USE",
-      "firmware_version": "v0.2.2",
-      "firmware_sha256": "4a2bf8b7c0124bccad49642ad3f1e7d5e6d326aaca21252b1e7b6d49c4e8101b",
-      "boot_id": "boot-56c8660a81d71904",
+      "port": "COM9",
+      "port_status": "VERIFIED_2026-09-02_PNP_5&28CF2CD7&0&9_RECHECK_BEFORE_EACH_USE",
+      "firmware_version": "v0.2.2 (ROOM_NODE profile)",
+      "firmware_sha256": "7fb4f02ce916d5fc0d96e3a206656045329dc0f1027d73300c7fe30b0a9867a9",
+      "boot_id": "boot-8716f80374262770",
       "cloud_device_name": "SmartLight_01",
       "cloud_device_id_source": ".local/gateway/config.json",
       "board_revision": "UNKNOWN"

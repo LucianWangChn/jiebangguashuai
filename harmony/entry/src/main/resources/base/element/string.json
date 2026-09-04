@@ -2,7 +2,7 @@
   "string": [
     {
       "name": "module_desc",
-      "value": "星闪派 Product Agent 客户端"
+      "value": "星居AI 智能家居客户端"
     },
     {
       "name": "entry_ability_desc",
@@ -10,7 +10,7 @@
     },
     {
       "name": "entry_ability_label",
-      "value": "星闪派 Agent"
+      "value": "星居AI"
     }
   ]
 }

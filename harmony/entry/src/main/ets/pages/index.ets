@@ -1043,8 +1043,8 @@ struct Index {
     const snap: EnvironmentSnapshot = envelope.snapshot as EnvironmentSnapshot
     this.environmentDeviceName = snap.device.device_id
     this.environmentAvailability = snap.gateway.availability
-    this.temperatureText = snap.device.sensors.temperature.toFixed(1) + ' °C'
-    this.humidityText = snap.device.sensors.humidity.toFixed(1) + ' %RH'
+    this.temperatureText = snap.device.sensors.temperature.toFixed(2) + ' °C'
+    this.humidityText = snap.device.sensors.humidity.toFixed(2) + ' %RH'
     this.environmentUpdateText = this.formatNow()
     this.rebuildEnvMetrics()
   }
@@ -1205,6 +1205,13 @@ struct Index {
       this.markPendingAction('UNKNOWN', '结果未知，回读确认中…')
       this.addLog('TASK', task.request_id + ' → UNKNOWN；保留同一 request_id')
       this.pushMessage('agent', '已受理，结果暂不确定，正在回读确认…')
+      // 文本/模式/灯命令的 UNKNOWN 都不能臆断成败：继续以同一 request_id
+      // 轮询 Agent，直到返回终态（SUCCESS/FAILED/NEEDS_INPUT）。refresh()
+      // 只对灯/模式用快照回读收口；文本动作没有可比对的目标字段，
+      // 只能靠任务状态轮询确认，禁止把 UNKNOWN 当成功或失败。
+      if (this.pendingRequestId.length > 0 && this.pendingDeviceId.length > 0) {
+        this.scheduleTaskRecovery(this.pendingRequestId, this.pendingDeviceId)
+      }
       this.refresh()
       return
     }
@@ -1586,15 +1593,48 @@ struct Index {
     Column({ space: 10 }) {
       this.NavBar('环境状态')
 
-      // 2x2 传感器卡片网格（占满剩余高度）
+      // 环境页刷新状态行：每 3 秒轮询回读 env_node_01 快照后更新时间戳。
+      Row({ space: 8 }) {
+        Circle()
+          .width(8)
+          .height(8)
+          .fill(this.availabilityColor(this.environmentAvailability))
+        Text(this.availabilityText(this.environmentAvailability) + ' · ' +
+          this.environmentDeviceName + ' · 每 3 秒自动刷新')
+          .fontSize(14)
+          .fontColor('#8a94a6')
+        Blank()
+        Text('最后更新 ' + this.environmentUpdateText)
+          .fontSize(14)
+          .fontWeight(FontWeight.Medium)
+          .fontColor('#263042')
+      }
+      .width('100%')
+      .padding({ left: 4, right: 4, bottom: 2 })
+
+      // 2x2 传感器卡片网格（占满剩余高度）。静态渲染 + @State 派生，
+      // 绕开 ForEach 固定 key 的数组缓存，保证每 3 秒轮询刷新可见。
       Grid() {
-        ForEach(this.envMetrics, (m: EnvMetric) => {
-          GridItem() {
-            Column() { this.EnvMetricCard(m) }
-              .width('100%')
-              .height('100%')
-          }
-        }, (m: EnvMetric) => m.key)
+        GridItem() {
+          Column() { this.EnvMetricCard('pir') }
+            .width('100%')
+            .height('100%')
+        }
+        GridItem() {
+          Column() { this.EnvMetricCard('bright') }
+            .width('100%')
+            .height('100%')
+        }
+        GridItem() {
+          Column() { this.EnvMetricCard('temperature') }
+            .width('100%')
+            .height('100%')
+        }
+        GridItem() {
+          Column() { this.EnvMetricCard('humidity') }
+            .width('100%')
+            .height('100%')
+        }
       }
       .columnsTemplate('1fr 1fr')
       .rowsTemplate('1fr 1fr')
@@ -1806,20 +1846,22 @@ struct Index {
   }
 
   // ---------- 环境指标卡片（图标 + 大号数值；"--" 时展示"正在同步…"）----------
+  // 全部内容（label/icon/value/color/flash）直接读组件 @State 派生，
+  // 不经 ForEach 数组缓存，保证每 3 秒轮询刷新可见。
   @Builder
-  EnvMetricCard(m: EnvMetric) {
+  EnvMetricCard(key: string) {
     Column({ space: 8 }) {
       Row() {
-        Text(m.label)
+        Text(this.envMetricLabel(key))
           .fontSize(14)
           .fontColor('#9ca3af')
         Blank()
-        Text(m.icon)
+        Text(this.envMetricIcon(key))
           .fontSize(22)
       }
       .width('100%')
 
-      if (m.syncing) {
+      if (this.envMetricSyncing(key)) {
         // 数据为 "--"：展示"正在同步…"
         Row({ space: 6 }) {
           LoadingProgress()
@@ -1832,21 +1874,21 @@ struct Index {
         }
         .width('100%')
       } else {
-        Text(m.value)
-          .fontSize(m.key === 'temperature' || m.key === 'humidity' ? 36 : 30)
+        Text(this.envMetricValue(key))
+          .fontSize(key === 'temperature' || key === 'humidity' ? 36 : 30)
           .fontWeight(FontWeight.Bold)
-          .fontColor(m.color)
+          .fontColor(this.envMetricColor(key))
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
       }
 
       // 温度/湿度：24h 迷你趋势
-      if (m.key === 'temperature') {
+      if (key === 'temperature') {
         Canvas(this.sparkCtxTemp)
           .width('100%')
           .height(32)
           .onReady(() => { this.drawSpark(this.sparkCtxTemp, DEMO_TEMP_24H, '#f59e0b') })
-      } else if (m.key === 'humidity') {
+      } else if (key === 'humidity') {
         Canvas(this.sparkCtxHumi)
           .width('100%')
           .height(32)
@@ -1858,10 +1900,100 @@ struct Index {
     .alignItems(HorizontalAlign.Start)
     .justifyContent(FlexAlign.Center)
     .padding(16)
-    .backgroundColor(m.flash ? '#fef6e7' : Color.White)
+    .backgroundColor(this.envMetricFlash(key) ? '#fef6e7' : Color.White)
     .borderRadius(CARD_RADIUS)
     .shadow({ radius: 12, color: 'rgba(15,23,42,0.05)', offsetX: 0, offsetY: 3 })
     .animation({ duration: 200, curve: Curve.EaseOut })
+  }
+
+  // 环境指标当前值：直接读 @State（轮询更新即触发 Text 重绘）。
+  private envMetricValue(key: string): string {
+    if (key === 'pir') {
+      return this.motionDetected ? '有人' : '无人'
+    }
+    if (key === 'bright') {
+      return this.isBright ? '明亮' : '昏暗'
+    }
+    if (key === 'temperature') {
+      return this.temperatureText
+    }
+    if (key === 'humidity') {
+      return this.humidityText
+    }
+    return ''
+  }
+
+  // 环境指标标签（静态展示文案）。
+  private envMetricLabel(key: string): string {
+    if (key === 'pir') {
+      return 'PIR 人体'
+    }
+    if (key === 'bright') {
+      return '环境明暗'
+    }
+    if (key === 'temperature') {
+      return '温度'
+    }
+    if (key === 'humidity') {
+      return '相对湿度'
+    }
+    return ''
+  }
+
+  // 环境指标图标（随状态变化的：明暗 ☀️/🌙）。
+  private envMetricIcon(key: string): string {
+    if (key === 'pir') {
+      return '👤'
+    }
+    if (key === 'bright') {
+      return this.isBright ? '☀️' : '🌙'
+    }
+    if (key === 'temperature') {
+      return '🌡️'
+    }
+    if (key === 'humidity') {
+      return '💧'
+    }
+    return ''
+  }
+
+  // 环境指标强调色（随状态变化：PIR 有人/无人、明暗）。
+  private envMetricColor(key: string): string {
+    if (key === 'pir') {
+      return this.motionDetected ? COLOR_SUCCESS : '#9ca3af'
+    }
+    if (key === 'bright') {
+      return this.isBright ? COLOR_WARNING : COLOR_DARK_BLUE
+    }
+    if (key === 'temperature') {
+      return COLOR_INK
+    }
+    if (key === 'humidity') {
+      return COLOR_SKY
+    }
+    return COLOR_INK
+  }
+
+  // 环境指标闪烁（事件到达时卡片高亮）。
+  private envMetricFlash(key: string): boolean {
+    if (key === 'pir') {
+      return this.flashMotion
+    }
+    if (key === 'bright') {
+      return this.flashBright
+    }
+    return false
+  }
+
+  // 环境指标同步中状态：温度/湿度未就绪（"--"）时展示 Loading。
+  private envMetricSyncing(key: string): boolean {
+    if (key === 'temperature') {
+      return this.temperatureText === '--'
+    }
+    if (key === 'humidity') {
+      return this.humidityText === '--'
+    }
+    return false
   }
 
   // ---------- Canvas 迷你折线图绘制（渐变面积 + 折线）----------

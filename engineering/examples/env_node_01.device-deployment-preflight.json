@@ -13,7 +13,7 @@
     },
     "manifest": {
       "path": "engineering/examples/env_node_01.manifest.yaml",
-      "sha256": "3cd02aca6ae1260289a60748a3863bf2d0839328581ea3a7a982da97535f89e5",
+      "sha256": "e022601725b7a6ea1142f456c548523f8af2a49e91076e49e211652fd4ce945d",
       "status": "PRESENT"
     },
     "build_result": {
@@ -28,7 +28,7 @@
     },
     "peer_manifest": {
       "path": "engineering/registry/devices/room_node_01.yaml",
-      "sha256": "cb141c5e1ff567304530d6bc326395ad24114d409627c273791e25f857c91ea0",
+      "sha256": "7593fb947fd895f11339aa62aebed31a2f49d9f98510b8ed2abdc6b03603a8b9",
       "status": "PRESENT"
     }
   },
@@ -74,9 +74,9 @@
     "map_valid": null,
     "expected_boot_marker": {
       "value": "ENV_NODE_BOOT",
-      "status": "PARTIAL",
-      "source": "hardware/ws63/firmware/app/env_node.c",
-      "note": "标志已进入构建源码但尚未从实体串口观察"
+      "status": "VERIFIED",
+      "source": "2026-09-02 COM10 候选板串口实测（.local/ws63/evidence/serial/20260902-220939-c0c622e0）",
+      "note": "观察自未绑定候选板；资产绑定仍 UNBOUND"
     },
     "flashed": false
   },
@@ -91,13 +91,7 @@
       "status": "UNKNOWN",
       "source": "No target-matched device config was supplied"
     },
-    "unresolved_components": [
-      "bus:aht20_i2c",
-      "pin:aht20_scl",
-      "pin:aht20_sda",
-      "sensor:humidity",
-      "sensor:temperature"
-    ]
+    "unresolved_components": []
   },
   "peer_binding": {
     "required": true,
@@ -147,10 +141,6 @@
       "detail": "The target Manifest is not physically BOUND."
     },
     {
-      "code": "HARDWARE_BINDING_UNVERIFIED",
-      "detail": "Sensor, actuator, display, bus or pin facts remain unverified: bus:aht20_i2c, pin:aht20_scl, pin:aht20_sda, sensor:humidity, sensor:temperature"
-    },
-    {
       "code": "HARDWARE_REVISION_UNVERIFIED",
       "detail": "The target hardware revision is not VERIFIED."
     },
@@ -167,5 +157,5 @@
       "detail": "A BOUND peer identity does not prove the target SLE bridge role, firmware and protocol are deployed."
     }
   ],
-  "preflight_id": "sha256:d0328c4f6d771392eafe3c858357a5e7aa73ded1ec236f704d0fadf6cbc12541"
+  "preflight_id": "sha256:4dc8aee85bb93d36c98c857ca4529abe63716614013723c927c82062030bdb52"
 }

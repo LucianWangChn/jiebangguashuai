@@ -50,9 +50,9 @@ static uint16_t g_connection_id;
 static bool g_started;
 static osal_mutex g_queue_mutex;
 static env_wire_sample_t g_queue[SLE_GATEWAY_QUEUE_SIZE];
-static size_t g_queue_head;
-static size_t g_queue_count;
-static uint32_t g_dropped_frames;
+static volatile size_t g_queue_head;
+static volatile size_t g_queue_count;
+static volatile uint32_t g_dropped_frames;
 static bool g_sequence_seen;
 static uint32_t g_active_boot_nonce;
 static uint64_t g_last_sequence;
@@ -117,10 +117,11 @@ static bool sequence_is_acceptable(const env_wire_sample_t *sample)
 
 static bool enqueue_sample(const env_wire_sample_t *sample)
 {
-    if (osal_mutex_trylock(&g_queue_mutex) != OSAL_SUCCESS) {
-        g_dropped_frames++;
-        return false;
-    }
+    /* Producer side runs in the SLE stack/ISR context where osal mutex APIs must not be
+     * used (unlock in interrupt context is illegal on this SDK). SLE delivers writes for a
+     * single connection serially, so a plain bounded ring with volatile counters is safe:
+     * only this producer increments g_queue_count/g_dropped_frames; the consumer task only
+     * reads and decrements under g_queue_mutex. */
     bool accepted = false;
     if (g_queue_count < SLE_GATEWAY_QUEUE_SIZE) {
         size_t index = (g_queue_head + g_queue_count) % SLE_GATEWAY_QUEUE_SIZE;
@@ -130,7 +131,6 @@ static bool enqueue_sample(const env_wire_sample_t *sample)
     } else {
         g_dropped_frames++;
     }
-    osal_mutex_unlock(&g_queue_mutex);
     return accepted;
 }
 
@@ -139,11 +139,23 @@ static void write_request_cb(uint8_t server_id, uint16_t connection_id, ssaps_re
 {
     uint8_t response_status = (uint8_t)ERRCODE_SSAP_INCORRECT_DATA_VALUE;
     env_wire_sample_t sample = {0};
+    osal_printk("ROOM_SLE_WRITE_IN,status=0x%x,conn=%u,link=%d,handle=0x%x,len=%u\r\n",
+        (unsigned int)status, connection_id, g_linked ? 1 : 0,
+        request != NULL ? (unsigned int)request->handle : 0U,
+        request != NULL ? (unsigned int)request->length : 0U);
     if (status == ERRCODE_SLE_SUCCESS && request != NULL && g_linked &&
         connection_id == g_connection_id && request->handle == g_property_handle &&
         env_wire_decode(request->value, request->length, &sample) == ENV_WIRE_OK &&
         sequence_is_acceptable(&sample) && enqueue_sample(&sample)) {
         response_status = ERRCODE_SLE_SUCCESS;
+        osal_printk("ROOM_SLE_WRITE_ACCEPTED,seq=%llu,q=%u\r\n",
+            (unsigned long long)sample.seq, (unsigned int)g_queue_count);
+    } else {
+        osal_printk("ROOM_SLE_WRITE_REJECTED,status=0x%x,link=%d,conn=%u,handle=0x%x,len=%u,decode=%d\r\n",
+            (unsigned int)status, g_linked ? 1 : 0, connection_id,
+            request != NULL ? (unsigned int)request->handle : 0U,
+            request != NULL ? (unsigned int)request->length : 0U,
+            (request != NULL && env_wire_decode(request->value, request->length, &sample) == ENV_WIRE_OK) ? 1 : 0);
     }
     if (request != NULL && request->need_rsp) {
         ssaps_send_rsp_t response = {0};
@@ -325,6 +337,32 @@ bool sle_gateway_server_poll(env_wire_sample_t *sample)
     }
     osal_mutex_unlock(&g_queue_mutex);
     return available;
+}
+
+bool sle_gateway_server_poll_nb(env_wire_sample_t *sample)
+{
+    if (sample == NULL || osal_mutex_trylock(&g_queue_mutex) == 0) {
+        return false;
+    }
+    bool available = false;
+    if (g_queue_count > 0U) {
+        *sample = g_queue[g_queue_head];
+        g_queue_head = (g_queue_head + 1U) % SLE_GATEWAY_QUEUE_SIZE;
+        g_queue_count--;
+        available = true;
+    }
+    osal_mutex_unlock(&g_queue_mutex);
+    return available;
+}
+
+uint32_t sle_gateway_server_queued(void)
+{
+    uint32_t count = 0xFFFFFFFFu;
+    if (osal_mutex_lock(&g_queue_mutex) == OSAL_SUCCESS) {
+        count = (uint32_t)g_queue_count;
+        osal_mutex_unlock(&g_queue_mutex);
+    }
+    return count;
 }
 
 uint32_t sle_gateway_server_dropped_frames(void)

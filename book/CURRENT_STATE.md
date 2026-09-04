@@ -1,8 +1,14 @@
 # 当前状态
 
-> 更新日期：2026-08-29（重验基线 2026-08-24）。状态只描述当前证据支持的范围。
+> 更新日期：2026-09-02（重验基线 2026-08-24/08-31）。状态只描述当前证据支持的范围。
 
 ## 已完成
+
+- 2026-09-03 凌晨固件修复（约束：room 任务不回归）：将 env SLE 摄取整体移入独立 `EnvBridge` 任务（隔离版 sha `a87c3409…`，build `ROOM_NODE-20260903-001228-479de0f7`）。实测 150 秒：env 接入后 **room 主任务心跳/周期状态/云上报全程正常**（boot-837a250f42be0367，seq 1→68，PUBLISH rc:0）；EnvBridge 任务仍被 SLE 栈问题停掉（`ENV_DEVICE_JSON` 未出），但已完全隔离不影响 room。另验证完整 ROOM_NODE 在 WiFi 已连下仍停摆，排除"WiFi 扫描共存"假设。当前板上固件=隔离版。
+
+- 2026-09-02 深夜实链 E2E（灯控链，含云端与平板授权）：REDMI K80 热点同网后，room 板（SLE-G-禁用稳定版）Wi-Fi 连上并 `IOTDA_MQTT_CONNECTED`；Gateway 以 `control_owner=agent` Serve（PID 记录于 `.local/gateway/`），Product Agent `0.0.0.0:8790`；平板 R901（UDID `98210043…`，10.231.6.14）经 hdc 装签名 HAP `com.xingshan.jiebangguashuai`（API 23），用 hdc `rport tcp:8790` 反代经 USB 访问 Agent；平板首页 REMOTE 按钮 → 授权 → Agent → Gateway → IoTDA → 板子 `set_control_mode REMOTE` 回读成功（seq 576）；随后经同款四接口执行 `开灯→power=ON`、`关灯→OFF`、`恢复 AUTO`（seq 594 等）全部 SUCCESS 且真实回读。灯控实体命令链 E5 证据成立（凭据仅存 `.local/cred` 与 `.local/chain-tokens.json`，不回显）。env 温湿度因 SLE 集成 bug 仍未上链。
+
+- 2026-09-02 深夜固件排查（R2/R4 授权烧录 6 次）：ROOM_NODE 主循环在 env T 的 SLE 链路建立后约 1–2 秒停止（5 次启动可复现），已逐项排除 blinky 抢占 GPIO7、OLED I2C、MQTT 离线队列；**禁用 SLE G server 后 app 60 秒以上稳定** ⇒ 停摆由 SLE G server/链路活动触发（机制未定位，需 SDK/驱动级调试）。已保留两处真实修复：overlay 显式关闭 `SAMPLE_SUPPORT_BLINKY`、`device.json` map 加 `blinky_demo` 禁止护栏；`smart_room.c` 已还原（无探针）。板上当前为 SLE-G-禁用稳定版（sha `f4a8ad84…`），仓库源码最终 ROOM_NODE artifact 重建于 `.local/ws63/evidence/build/`。详见 `hardware/ws63/NOTES.md`。
 
 - 2026-08-29 当前 HEAD（已并入上游 `0e128d5` 的 agent/harmony 更新）重验：`agent/build.ps1 -Tests` 整体退出码 0——Product Agent `--serve` 四接口 localhost HTTP 黑盒 PASS（错误 Agent Token、未授权/拒绝不触达 Gateway、主体不匹配、冲突/重复 request_id、UNKNOWN、异构快照边界）；`agent_tests.exe` 三场景 + RealGatewayAdapter 51/51 + ProductAgentService 18/18 全 PASS；Planner→HTTP fixture 闭环、control-owner 守卫、回读不确定性守卫与代理绕过 OK；诊断 relay 准入（默认禁用、显式回环 opt-in、非回环拒绝）PASS。Harmony 边界测试 12/12 PASS；当前 HEAD 新页面在 ASCII 副本 `C:\Users\Kealy\Desktop\jbg-harmony-build` 重建 HAP 成功（`entry-default-unsigned.hap`，sha256 `6c19ff8e…`，未签名），产物同步到 `.local/harmony-build/`。以上均为 E1 软件证据；实体链状态不变：WS63 离线、正式 Gateway Serve 未启动、Product Agent 未连接正式 Gateway。
 - 2026-08-31 真机调试推进：鸿睿创智志鸿1号平板（R901，OpenHarmony 6.1.0.31，API 23，UDID `048e20d4…`）已通过 hdc 连接识别；`compatibleSdkVersion` 由 `6.1.1(24)` 调整为 `6.1.0(23)` 匹配设备并构建通过（HAP sha `e87deff6…`）。真机拒绝未签名 HAP（`no signature file`）；本地已用 SDK hap-sign-tool 生成密钥库/CA/应用证书/profile 证书并签出合法 profile p7b（关键字段 `development-certificate`、`debug-info.device-ids`），但 sign-app 对标准 PEM 存在 URL-safe base64 解码限制（`Illegal base64 character 20`），hvigor OpenHarmony 签名需 DevEco 自动签名生成的加密材料——待 DevEco 自动签名后即可安装真机。平板当前未连 Wi-Fi（`Network unreachable`），真机访问 Agent 需与电脑同网并绑 `0.0.0.0`。
@@ -61,16 +67,16 @@
 - `env_node_01` 的 asset、确切板型/硬件版本、串口/PnP、逐资产结构化 BUILD_SUCCESS/map 结果，重算 preflight 后的精确绑定授权，以及 ENV_NODE/ROOM_NODE 烧录、启动身份、AHT20 真实读数、SLE 配对/传输/断链恢复与 Gateway 真实环境快照；
 - 实板故障降级与恢复注入；
 - `env_node_01` 的物理 asset、确切板卡/传感器型号、接线、串口、已烧录固件哈希、云表示与真实链路尚未绑定或验证。
-- 设备 `SmartLight_01` 当前 `OFFLINE`（硬件不在手边，未上电联网）；实体数据流（上报/命令/事件）待板上电后验证；
+- 设备 `SmartLight_01`（room_node_01/A01）已升级为 ROOM_NODE 固件并在 COM9 启动，但当前 Wi-Fi 扫描 0 AP（配置热点不在范围/未开），云端状态仍 OFFLINE；实体数据流待热点可达后验证；
 
 ## 当前工程门
 
-1. 保持 `room_node_01 / COM3 / v0.2.2` 黄金基线不变，不复位、不烧录、不下发正式命令。
+1. room 板 A01 当前实况：**板上运行 SLE 摄取隔离版（sha `a87c3409…`）**——room 灯控/状态/云上报在 env 链路存在时已验证无回归；EnvBridge 任务仍待 SLE 栈根因修复（env 数据面未通）。对该板任何烧录/复位/正式命令仍需本轮单独精确授权；串口每次连接先做 PnP 复核。
 2. 当前任务由用户明确提交后才建立，分类为 `env_node_01 = CREATE_DEVICE`、`room_node_01 = 关联 EVOLVE_DEVICE`。草案不得晋升为活动设备事实；后续新任务仍不能从本任务示例推断设备。
 3. Agent 实体链验证必须以 Gateway `control_owner=agent` 启动，并在单独授权后执行；结束时确认 AUTO 恢复。
 4. 后续任何云端写操作需要绑定重算后 Cloud Change Plan ID 的新 R3 授权；每次烧录、复位或实体刺激需要绑定确切资产、固件和 Device Deployment Preflight ID 的一次性 R4 授权。离线 artifact 本身不构成授权。
 5. 正式产品主链路只能是 `OpenHarmony ↔ Product Agent requests/authorizations/tasks/snapshot 四接口 ↔ Gateway ↔ IoTDA/设备`；人工只读诊断可以直接访问 Gateway，但不得作为 E5 或正式界面实现。
-6. 本轮 R1/R2 的 Harmony unsigned HAP、双 profile 固件、Gateway、Agent、Harness 与 E1 兼容审查已完成；R3/R4 离线 artifact 已生成但仍 BLOCKED。下一门是补齐各自输入并重算 artifact，再申请精确绑定的 AuthorizationGrant；在此之前仍不访问 COM3、不启动正式 Gateway、不修改云、不烧录、不复位、不进行实体刺激。fan/relay 演示继续保持 `DEFERRED_PRECONDITION`。
+6. 2026-09-02 已按单次授权完成 room 板 A01 的 ROOM_NODE 烧录与双板 SLE 联调（R4 部分完成）；env 板烧录、云端 R3、Gateway 正式 Serve、平板 HAP 安装仍未授权。下一门：修复 room 主循环疑似停摆（代码级排查 + 重算/重烧授权）、补齐 env_node_01 资产与 R3/R4 输入后再申请精确绑定授权；在此之前不修改云、不烧录 env 板、不启动正式 Gateway、不进行新的实体刺激。fan/relay 演示继续保持 `DEFERRED_PRECONDITION`。
 7. 非默认诊断 relay 只能用于 localhost/受控排障，不得替代 Product Agent requests/authorizations/tasks/snapshot 四接口，不得把命令兼容入口当成授权或正式产品路径。
 8. 华为云凭据仅存于 `.local/cred/` 与 `.local/gateway/config.json` 等 Git 忽略位置，不回显、不提交。
 

@@ -95,9 +95,9 @@ hardware:
       status: VERIFIED
       source: hardware/ws63/README.md
   physical_assumptions:
-    - description: 当前串口配置为 COM3，但每次连接都必须重新执行 PnP 检查
+    - description: 串口每次连接都必须重新执行 PnP 检查；2026-09-02 实测为 COM9（历史记录 COM3 现已是蓝牙口）
       status: PARTIAL
-      source: hardware/ws63/config/device.json
+      source: 2026-09-02 PnP 扫描（.local/ws63/evidence/hil/20260902-220336-04278547/manifest.json）
     - description: 板载 DTR/RTS 未连接复位网，烧录前后均需人工 RESET
       status: VERIFIED
       source: hardware/ws63/README.md
@@ -112,9 +112,10 @@ firmware:
     status: VERIFIED
     source: hardware/ws63/firmware/CMakeLists.txt
   build_profile:
-    value: SMART_ROOM
+    value: ROOM_NODE
     status: VERIFIED
-    source: hardware/ws63/firmware/Kconfig
+    source: 2026-09-02 实板烧录启动；hardware/ws63/config/device.json build_profiles
+    note: 用户授权 EVOLVE 烧录后，实板由 v0.2.2 SMART_ROOM 单 profile 升级为 ROOM_NODE（smart_room + env_wire_codec + sle_gateway_server + iotda_mqtt）；启动 banner 版本宏仍为 v0.2.2
   public_workflow:
     value: hardware/ws63/workflow.ps1
     status: VERIFIED
@@ -122,17 +123,18 @@ firmware:
   expected_boot_marker:
     value: SMART_ROOM_BOOT
     status: VERIFIED
-    source: hardware/ws63/firmware/app/smart_room.c
+    source: 2026-09-02 冷启动串口实测（hardware/ws63/NOTES.md）
   version:
     value: v0.2.2
     status: VERIFIED
-    source: hardware/ws63/NOTES.md
+    source: SMART_ROOM_BOOT banner（版本宏未随 ROOM_NODE 变更）
   last_verified_artifact:
-    sha256: 4a2bf8b7c0124bccad49642ad3f1e7d5e6d326aaca21252b1e7b6d49c4e8101b
-    size_bytes: 1615272
-    build_id: 20260821-182450-0c2eae80
-    boot_id: boot-56c8660a81d71904
+    sha256: 7fb4f02ce916d5fc0d96e3a206656045329dc0f1027d73300c7fe30b0a9867a9
+    size_bytes: 1618472
+    build_id: ROOM_NODE-20260902-184943-6a50a645
+    boot_id: boot-8716f80374262770
     evidence_scope: DEVICE
+    note: 烧录证据 .local/ws63/evidence/hil/20260902-220336-04278547（FLASH_SUCCESS_AND_READY）；冷启动证据 .local/ws63/evidence/serial/20260902-221256-8b15ed2e
 
 protocol:
   contract_version:
@@ -259,9 +261,13 @@ verification:
       status: VERIFIED
       source: hardware/ws63/NOTES.md
       note: 设备、云与 Gateway 已验证；Agent 实链仍待运行
+    - level: E4
+      status: VERIFIED
+      source: hardware/ws63/NOTES.md 2026-09-02 节
+      note: ROOM_NODE（SLE G）实板烧录启动；SMART_ROOM_BOOT/boot-8716f80374262770；本地 AUTO 灯控实测；ROOM_SLE_SERVER_READY；与 env 板 ROOM_SLE_LINK CONNECTED + ROOM_ENV_LINK ONLINE；断链自动重连
     - level: E5
       status: PARTIAL
       source: book/CURRENT_STATE.md
-      note: Agent 和 Harmony 尚未形成完整实体闭环
+      note: Agent 和 Harmony 尚未形成完整实体闭环；env 帧数据面解码（ENV_DEVICE_JSON）因 room 主循环疑似停摆尚未观察到
 
 status: PARTIAL

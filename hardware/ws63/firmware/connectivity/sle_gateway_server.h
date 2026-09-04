@@ -9,6 +9,8 @@
 int sle_gateway_server_start(void);
 bool sle_gateway_server_is_linked(void);
 bool sle_gateway_server_poll(env_wire_sample_t *sample);
+bool sle_gateway_server_poll_nb(env_wire_sample_t *sample);
+uint32_t sle_gateway_server_queued(void);
 uint32_t sle_gateway_server_dropped_frames(void);
 
 #endif
