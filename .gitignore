@@ -45,3 +45,4 @@ pip-*/
 # 编辑器与本地杂项。
 .vscode/
 log.txt
+huaweicloud_sis.log
