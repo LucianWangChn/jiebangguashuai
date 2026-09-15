@@ -67,12 +67,12 @@
 
 - `agent/` 已有 Cangjie Product Agent 的 Planner、Tool、MemoryPipeline、`FailureRouter`、明确/模糊/自主事件分类，以及 STALE/OFFLINE 时保守拒绝自治的逻辑与测试基础。
 - `gateway/` 已有状态、可用性、控制权和 HTTP/SSE 相关实现；可作为后续真实或 Mock 事件源的后端基础。
-- `harmony/` 已是可构建的 ArkTS Stage 工程，且正式边界只调用 Product Agent 四接口；目前是 unsigned HAP，并尚无语音依赖与麦克风能力。
+- `harmony/` 已是可构建的 ArkTS Stage 工程，且正式边界只调用 Product Agent 四接口；目前是 unsigned HAP。已具备不触及麦克风/SIS/Gateway 的 `VoiceController` 状态机与 Mock 输入，但没有 native KWS、麦克风权限或真机语音证据。
 - `engineering/` 已有 CodeArts 工程规则、Skills、Validator 和只读审计入口，可用于固定的工程计划演示。
 - WS63/IoTDA/实体灯链路有既有工程与历史实板基线；现场所需的两板、电池供电、传感器事件、无线稳定性和完整链路仍必须重新实测。
 - `voice/` 已新增无凭据的 SIS 云端 ASR/RTTS 适配与受鉴权的平板 PCM relay；2026-09-15 已使用本机受控主账号凭据完成真实流式文字识别（“小星小星。”、“打开灯。”）和实时 TTS 16 kHz 音频生成/播放。桌面原型默认使用 Git 忽略的新版 sherpa-onnx 3M 级中文/英文 int8 Zipformer KWS 的 `chunk-8` 分块本地检测“小星小星”，命中后才调用 SIS；固定“我在”“请确认”音频会后台预缓存，SIS VAD 尾部已从 350 ms 收紧为 250 ms。音频夹具已通过，真人唤醒率、平板 KWS native bridge、端到端时延和 Product Agent 派发仍待验证。
 
-当前本地**未找到** `demo/` 一键脚本、`semantic_bridge.py`、`codearts_auto_dev.ps1` 或 Harmony `voice/` 模块。桌面端的 sherpa-onnx 运行时与模型已按安全边界放入 Git 忽略的 `.local/`，不等于 Harmony 平板已集成该模型；共享对话中把平板模块描述为可用的部分，仍应视为待迁入或重新实现。
+当前本地已新增 `demo/semantic_bridge.py`、`demo/preference_memory.py` 和 `demo/plan_only.py`：15 句固定文本可安全分类，三项偏好可本地重启恢复，PLAN_ONLY Prompt 可生成但不会自动启动 CodeArts。仍未找到 `demo/start_demo.ps1`、`demo/stop_demo.ps1`、`demo/doctor_demo.ps1` 或受控的 CodeArts 调用器。桌面端的 sherpa-onnx 运行时与模型已按安全边界放入 Git 忽略的 `.local/`，不等于 Harmony 平板已集成该模型。
 
 ## 还缺什么，以及只有一台电脑时现在就做什么
 
@@ -80,13 +80,13 @@
 
 - [ ] 冻结本文件中的架构与数据流，不再临时改变主链。
 - [ ] 新建 `demo/start_demo.ps1`、`demo/stop_demo.ps1`、`demo/doctor_demo.ps1`；允许 Gateway 使用 Mock/测试模式，输出每项健康检查和 `[WAIT]` 的硬件依赖。
-- [ ] 核验并迁入或实现语义桥：将自然语言安全映射为 Agent 输入和 `codearts_dev`；为 15 句固定话术做自动化回归与映射记录。
-- [ ] 固化 `PLAN_ONLY` CodeArts 演示 Prompt，预设“增加空气质量传感器”等任务，要求展示 Skill、设备分类、影响面、计划与验证矩阵，而非执行写入/烧录。
-- [ ] 新建 Harmony `voice/` 分层骨架：`VoiceController`、`VoiceState`、`WakeWordDetector`、`SisSpeechRecognizer`、`VoiceCommandDispatcher`；状态固定为 `IDLE / LISTENING_WAKEWORD / AWAKE / LISTENING_COMMAND / RECOGNIZING / DISPATCHING / ERROR`。
-- [ ] 实现 Mock Voice Backend 与按钮驱动的 UI 状态切换，让“Mock 语音”走完全相同的 `VoiceController → Dispatcher → Agent` 链，先验证语音之后的所有软件路径。
+- [x] 实现语义桥：`demo/semantic_bridge.py` 将语音、键盘和 Mock 的文本安全分类；15 句固定话术回归记录原文、分类与 canonical text。当前仅完成本地分类，尚未作为 Harmony/relay 的网络服务接入。
+- [x] 固化 `PLAN_ONLY` CodeArts 演示 Prompt：`demo/plan_only.py` 只接受工程规划分类，输出 Skill、设备分类、影响面、计划与验证矩阵要求，并明确禁止写入/烧录。受控 CLI 调用器仍待实现。
+- [x] 新建 Harmony `voice/` 分层骨架：`VoiceController`、`VoiceState`、`WakeWordDetector`、`CommandRecognizer`、`VoiceCommandDispatcher`；状态固定为 `IDLE / LISTENING_WAKEWORD / AWAKE / LISTENING_COMMAND / RECOGNIZING / DISPATCHING / ERROR`。
+- [x] 实现 Mock Voice Backend 与按钮驱动的 UI 状态切换，让“Mock 语音”走 `VoiceController → Dispatcher → Agent` 链；这是 unsigned HAP 的软件验证，不代表麦克风或设备真机链路。
 - [ ] 添加麦克风权限和运行时授权框架；准备语音 UI 与 Agent 轨迹区。无平板时先通过编译和 Mock 验收。
 - [ ] 在 Git 忽略的 `.local/models/kws`、`.local/models/vad`、`.local/models/asr` 准备模型；建立 `harmony/docs/VOICE_MODEL_SETUP.md`，记录来源、版本、SHA-256、大小、HAP 打包策略和部署路径。
-- [ ] 实现持久化 `PreferenceMemory`（保存/查询/更新/重启恢复/测试），不要把偏好只放进现有进程内事件记忆。
+- [x] 实现持久化 `PreferenceMemory`（保存/查询/更新/重启恢复/测试）：当前限定为三项偏好并写入 Git 忽略的 `.local/demo/preferences.json`；偏好展示和“按我的习惯来”的 Agent 策略接入仍待实现。
 - [ ] 实现 `AutonomySupervisor` 与 `MockEventSource`/`GatewaySseEventSource`；先以 Mock 贯通事件到验证的演示轨迹。
 - [ ] 用 Mock 覆盖心跳退化、拒绝自治、恢复重同步；编译完整 HAP，提前消灭 ArkTS、资源、权限和签名配置问题。
 
