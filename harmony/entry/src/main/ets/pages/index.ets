@@ -21,6 +21,14 @@
 
 import http from '@ohos.net.http'
 import promptAction from '@ohos.promptAction'
+import {
+  CallbackVoiceStateSink,
+  DelegatingVoiceCommandDispatcher,
+  MockCommandRecognizer,
+  MockWakeWordDetector,
+  VoiceController,
+  VoiceState
+} from '../voice/VoiceController'
 
 const POLL_INTERVAL_MS: number = 3000
 const TASK_POLL_INTERVAL_MS: number = 800
@@ -774,6 +782,9 @@ struct Index {
   @State deploymentReady: boolean = false
   @State deploymentError: string = ''
   @State demoMode: boolean = false
+  @State voiceState: string = VoiceState.IDLE
+  @State voiceDetail: string = '语音尚未启动'
+  @State voiceMockText: string = '开灯'
 
   @State motionDetected: boolean = false
   @State isBright: boolean = true
@@ -816,6 +827,7 @@ struct Index {
   // UNKNOWN 任务的目标值：回读确认时用于判断是否达到目标，不臆断成败。
   private pendingLightTarget: boolean | null = null
   private pendingModeTarget: string | null = null
+  private voiceController: VoiceController | null = null
 
   authDialogCtrl: CustomDialogController = new CustomDialogController({
     builder: AuthDialog({
@@ -845,6 +857,7 @@ struct Index {
       return
     }
     this.configureClient(this.demoMode)
+    this.configureVoiceController()
     this.refresh()
     this.pollTimer = setInterval(() => { this.refresh() }, POLL_INTERVAL_MS)
     this.resumeActiveTask()
@@ -865,6 +878,9 @@ struct Index {
       clearTimeout(t)
     }
     this.flashTimers = []
+    if (this.voiceController !== null) {
+      this.voiceController.stop()
+    }
     try {
       this.authDialogCtrl.close()
     } catch (e) {
@@ -886,6 +902,50 @@ struct Index {
       this.deploymentError = (e as Error).message
       this.addLog('SYSTEM', 'Product Agent 部署配置不可用')
     }
+  }
+
+  private configureVoiceController(): void {
+    if (this.voiceController !== null) {
+      return
+    }
+    const mockWakeWordDetector = new MockWakeWordDetector()
+    const mockCommandRecognizer = new MockCommandRecognizer()
+    const dispatcher = new DelegatingVoiceCommandDispatcher(
+      (text: string): Promise<void> => { return this.submitVoiceText(text) }
+    )
+    const sink = new CallbackVoiceStateSink(
+      (state: VoiceState, detail: string): void => {
+        this.voiceState = state
+        this.voiceDetail = detail
+        this.addLog('VOICE', state + '：' + detail)
+      }
+    )
+    this.voiceController = new VoiceController(mockWakeWordDetector, mockCommandRecognizer, dispatcher, sink)
+    this.voiceController.start()
+  }
+
+  private submitVoiceText(text: string): Promise<void> {
+    if (!this.canOperate()) {
+      return Promise.reject(new Error('Product Agent 当前不可操作'))
+    }
+    this.pendingActionKind = ''
+    this.addLog('VOICE', text + ' → Product Agent')
+    return AgentClient.submitRequest(AgentClient.lightingDeviceId, text)
+      .then((task: TaskRecord) => { this.handleSubmittedTask(task, '语音请求 Product Agent：' + text) })
+  }
+
+  private simulateVoiceWakeWord(): void {
+    if (this.voiceController === null) {
+      return
+    }
+    this.voiceController.simulateWakeWord()
+  }
+
+  private simulateVoiceFinalText(): void {
+    if (this.voiceController === null) {
+      return
+    }
+    this.voiceController.simulateFinalText(this.voiceMockText)
   }
 
   // ---------- 数据流：轮询 Product Agent snapshot → 应用异构快照 ----------
@@ -1394,6 +1454,40 @@ struct Index {
                 })
             }
             .width('100%')
+          }
+
+          // 此处只驱动与将来 native KWS 共用的状态机，按钮不访问麦克风、SIS 或设备底层接口。
+          if (this.demoMode) {
+            Column({ space: 8 }) {
+              Text('语音状态机（Mock 输入，不代表平板麦克风验证）')
+                .fontSize(13)
+                .fontWeight(FontWeight.Medium)
+                .fontColor('#444444')
+              Text(this.voiceState + ' · ' + this.voiceDetail)
+                .fontSize(12)
+                .fontColor('#666666')
+              Row({ space: 8 }) {
+                Button('模拟“小星小星”')
+                  .fontSize(12)
+                  .height(30)
+                  .backgroundColor('#8a63d2')
+                  .onClick(() => { this.simulateVoiceWakeWord() })
+                TextInput({ text: this.voiceMockText, placeholder: '模拟识别文本' })
+                  .layoutWeight(1)
+                  .height(30)
+                  .onChange((value: string) => { this.voiceMockText = value })
+                Button('模拟识别完成')
+                  .fontSize(12)
+                  .height(30)
+                  .backgroundColor('#8a63d2')
+                  .onClick(() => { this.simulateVoiceFinalText() })
+              }
+              .width('100%')
+            }
+            .width('100%')
+            .padding(12)
+            .backgroundColor('#f5efff')
+            .borderRadius(12)
           }
 
           // 2. 传感器卡片：PIR 有人/无人 + 明暗 明亮/昏暗

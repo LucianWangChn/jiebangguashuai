@@ -54,6 +54,12 @@ AUTO/REMOTE 模式按钮提交 Product Agent 已注册的精确自然语言意�
 
 当前没有签名配置，产物为 unsigned HAP。该结果是 E1 软件构建证据，不证明签名、安装、真机网络、Product Agent 互操作或实体闭环。
 
+## 语音迁移骨架
+
+`entry/src/main/ets/voice/VoiceController.ets` 已固定 `IDLE → LISTENING_WAKEWORD → AWAKE → LISTENING_COMMAND → RECOGNIZING → DISPATCHING` 的状态机，并且最终文字只能经现有 Product Agent 自然语言请求边界派发。当前页面中的“模拟语音”仅用于验证状态和请求链，明确不访问麦克风、SIS、Gateway 或设备命令。
+
+迁移真实语音时，使用同一 `WakeWordDetector` / `CommandRecognizer` 接口接入 `ArkTS → N-API → arm64 native KWS` 与唤醒后的 PCM relay；不得在 HAP 放入 SIS AK/SK 或绕过 Product Agent。N-API 构建、OpenHarmony 真机安装、麦克风权限、KWS 唤醒率和 relay 联调均仍为 `NOT_RUN`。
+
 ## 部署配置
 
 `EntryAbility` 只接受受控启动 `Want.parameters` 中的以下键，并在页面加载前注入 `AppStorage`：

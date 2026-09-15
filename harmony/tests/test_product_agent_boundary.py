@@ -11,6 +11,7 @@ README = ROOT / "harmony" / "README.md"
 ENTRY_ABILITY = ROOT / "harmony" / "entry" / "src" / "main" / "ets" / "entryability" / "EntryAbility.ets"
 MODULE_PROFILE = ROOT / "harmony" / "entry" / "src" / "main" / "module.json5"
 BUILD_SCRIPT = ROOT / "harmony" / "build.ps1"
+VOICE_CONTROLLER = ROOT / "harmony" / "entry" / "src" / "main" / "ets" / "voice" / "VoiceController.ets"
 
 
 class ProductAgentBoundaryTests(unittest.TestCase):
@@ -20,6 +21,7 @@ class ProductAgentBoundaryTests(unittest.TestCase):
         cls.readme = README.read_text(encoding="utf-8")
         cls.entry_ability = ENTRY_ABILITY.read_text(encoding="utf-8")
         cls.module_profile = MODULE_PROFILE.read_text(encoding="utf-8")
+        cls.voice_controller = VOICE_CONTROLLER.read_text(encoding="utf-8")
 
     def test_only_frozen_product_agent_routes_are_used(self) -> None:
         required = (
@@ -176,6 +178,16 @@ class ProductAgentBoundaryTests(unittest.TestCase):
         self.assertIn("E1 软件构建证据", self.readme)
         self.assertIn("不证明签名、安装、真机网络", self.readme)
         self.assertIn("仍必须报告 `NOT_RUN`", self.readme)
+
+    def test_voice_controller_keeps_agent_boundary_and_labels_mock_as_mock(self) -> None:
+        self.assertIn("export enum VoiceState", self.voice_controller)
+        for state in ("LISTENING_WAKEWORD", "LISTENING_COMMAND", "DISPATCHING", "ERROR"):
+            self.assertIn(state, self.voice_controller)
+        self.assertIn("VoiceCommandDispatcher", self.voice_controller)
+        self.assertNotIn("@ohos.net.webSocket", self.voice_controller)
+        self.assertNotIn("createWebSocket", self.voice_controller)
+        self.assertIn("Mock 输入", self.source)
+        self.assertIn("submitVoiceText(text)", self.source)
 
 
 if __name__ == "__main__":
