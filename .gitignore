@@ -1,15 +1,15 @@
-# 鏈満璺緞銆佸師濮嬭瘉鎹拰宸ュ叿缂撳瓨涓嶈繘鍏ョ増鏈簱銆�
+# 本机路径、原始证据和工具缓存不进入版本库。
 .local/
 .codegraph/
 .cache/
 .hvigor/
 
-# 鏈満鐜涓� CodeArts 鍑嵁锛涗粎绌哄€兼ā鏉垮彲鎻愪氦銆�
+# 本机环境与 CodeArts 凭据；仅空值模板可提交。
 .env
 .local/secrets/codearts.env
 !.env.example
 
-# CodeArts 鍙彁浜ら」鐩� Rule 涓� Skill锛涚储寮曘€丮CP銆丄gent Team 鍜岃繍琛岀紦瀛樼户缁拷鐣ャ€�
+# CodeArts 只提交项目 Rule 与 Skill；索引、MCP、Agent Team 和运行缓存继续忽略。
 .codeartsdoer/*
 !.codeartsdoer/.gitignore
 !.codeartsdoer/rule/
@@ -19,13 +19,13 @@
 !.codeartsdoer/skills/*/
 !.codeartsdoer/skills/*/**
 
-# 浠撻鏋勫缓浜х墿锛堟祦姘寸嚎閰嶇疆 codearts.yml 闄ゅ锛夈€�
+# 仓颉构建产物（流水线配置 codearts.yml 除外）。
 agent/build/*
 !agent/build/codearts.yml
 agent/target/
 **/target/
 
-# DevEco / Harmony 鏋勫缓浜х墿涓庣紦瀛樸€�
+# DevEco / Harmony 构建产物与缓存。
 harmony/.hvigor/
 harmony/.idea/
 harmony/oh_modules/
@@ -39,23 +39,22 @@ harmony/build/
 __pycache__/
 *.py[cod]
 .venv/
-# pip 鎰忓娈嬬暀鐨勪复鏃舵瀯寤虹洰褰曪紙瀹夎涓柇鏃跺彲鑳藉嚭鐜板湪浠撳簱鏍癸級銆�
+# pip 意外残留的临时构建目录（安装中断时可能出现在仓库根）。
 pip-*/
 
-# 缂栬緫鍣ㄤ笌鏈湴鏉傞」銆�
+# 编辑器与本地杂项。
 .vscode/
 log.txt
-huaweicloud_sis.log
+
+# ����������/ý�岻��⣨���ر�����
+�ύ��Ʒ/
+��Ƭ���/
+��Ƶ�ز�/
+
+.arts/
 
 # 参赛交付物/媒体不入库（本地保留）
 提交作品/
 成片输出/
 视频素材/
-
-.arts/
-
-# 鍙傝禌浜や粯鐗�/濯掍綋涓嶅叆搴擄紙鏈湴淇濈暀锛�
-鎻愪氦浣滃搧/
-鎴愮墖杈撳嚭/
-瑙嗛绱犳潗/
 .arts/
