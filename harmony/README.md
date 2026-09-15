@@ -25,6 +25,53 @@ AUTO/REMOTE 模式按钮提交 Product Agent 已注册的精确自然语言意�
 
 页面采用按钮导航：首页只有状态栏、两个功能入口按钮（「对话」点击进入对话界面；「环境」点击查看环境状态）和灯光控制卡片；对话界面负责自由文本输入与事件日志，环境状态界面负责有人/无人、环境亮暗与温湿度只读展示。窗口宽度 ≥ 600vp（平板/横屏）时环境状态界面的传感器与温湿度卡片双列并排，手机竖屏保持单列；断点由 `@ohos.mediaquery` 动态监听，旋转窗口即时切换。
 
+## 平板语音（小星）
+
+对话界面底部另有「语音（小星）」卡片。链路固定为：
+
+```text
+本地唤醒（当前为显式手动唤醒；native KWS 桥待集成）
+  → 平板采集 16 kHz / 16-bit / 单声道 PCM
+  → 局域网 WebSocket → 现场电脑 voice.relay → 华为 SIS 流式 ASR
+  → 最终文本 → submitVoiceText() → AgentClient.submitRequest()
+  → 既有 Product Agent 请求 / 授权 / 任务 / 回读链路
+```
+
+实现位于 `entry/src/main/ets/voice/`：
+
+| 文件 | 职责 |
+|---|---|
+| `VoiceController.ets` | 状态机（IDLE / LISTENING_WAKEWORD / AWAKE / LISTENING_COMMAND / RECOGNIZING / DISPATCHING / ERROR）与四个可替换接口 |
+| `VoiceDeployment.ets` | relay 地址 / 局域网令牌 / 超时 / 手动唤醒开关，全部来自受控部署注入；环回地址、缺失配置、过短令牌一律 fail closed |
+| `MicrophonePermission.ets` | 运行时申请 `ohos.permission.MICROPHONE`，拒绝即不可用 |
+| `MicrophoneSource.ets` | `AudioCapturer` 采集 40 ms 帧（16 kHz 单声道 S16LE） |
+| `RelayAsrClient.ets` | relay WebSocket 客户端：`{"type":"start"}` → PCM → `{"type":"end"}`，解析 `asr_result{text,final}`；令牌不写日志 |
+| `MicrophoneCommandRecognizer.ets` | 配置 → 权限 → 连接 → 采集上传 → 最终文本的顺序编排，失败即释放资源 |
+| `WakeWordDetectors.ets` | `ManualWakeWordDetector`（显式手动）与 `UnavailableKwsWakeWordDetector`（原生桥缺失时 fail closed） |
+
+部署注入（与 Product Agent 同机制，源码无默认值）：
+
+```text
+jbg.voice.relayUrl              例：ws://192.168.x.x:8795（不得是 127.0.0.1/localhost）
+jbg.voice.relayToken            与 relay 的 VOICE_RELAY_TOKEN 一致，≥24 字符
+jbg.voice.commandTimeoutSeconds 可选，5–30，默认 15
+jbg.voice.manualWakeEnabled     可选，默认 true
+```
+
+**能力边界（不得越界宣称）**：语音卡片、麦克风授权、PCM 采集、relay 客户端、文本入口接线与静态边界测试
+均已实现并通过 ArkTS 类型检查与 unsigned HAP 构建（E1）。**未验证项**：平板真机麦克风采集、唤醒词
+“小星小星”（native KWS 未构建）、平板 → 电脑 Wi-Fi relay、真实 ASR 文本与端到端时延。
+因此当前现场只能使用「手动唤醒」，且必须如实说明这一点。
+
+最近一次构建证据（2026-09-15，`OHOS_BASE_SDK_HOME` 指向 OpenHarmony SDK API 23 的 ASCII 副本构建）：
+`BUILD SUCCESSFUL`，产物 `entry-default-unsigned.hap`（479,812 B），sha256
+`24751d49c4f844985cb0285752c7fbb42c6246b2df853aad2c980b451178a45b`；日志与产物副本在
+`.local/harmony-build/voice-20260915-214152/`（Git 忽略）。静态边界测试：
+`python -B -m unittest discover -s .\harmony\tests` → 25 项通过。
+
+细节见 [`docs/VOICE_MODEL_SETUP.md`](docs/VOICE_MODEL_SETUP.md)（模型放置/打包与验收顺序）与
+[`docs/TABLET_VOICE_RUNBOOK.md`](docs/TABLET_VOICE_RUNBOOK.md)（现场部署与排障手册）。
+
 ## 本机构建
 
 在仓库根目录运行：

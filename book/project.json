@@ -167,7 +167,7 @@
     "harmony": {
       "path": "harmony",
       "status": "HARMONYOS_UNSIGNED_HAP_BUILD_E1_NOT_DEPLOYED",
-      "note": "完整 Stage/HAP 工程的正式产品路径只消费 Product Agent requests/authorizations/tasks/snapshot 四接口，以同 request_id 恢复任务并按 lighting/environment profile 分流；EntryAbility 通过受控 Want parameters 注入配置。12 项静态边界测试、ArkTS 类型检查和 unsigned HAP clean build 通过。非默认诊断兼容路径另覆盖 Agent relay 的 SSE 有界退避自动重连、轮询兜底与 autonomy 501 如实提示，不能替代 Product Agent 或绕过授权。DevEco 6.1.1/Hvigor 6.24.4/HarmonyOS SDK 6.1.1.125 API24 的 ASCII 副本构建通过，仓库非 ASCII 路径曾触发 hvigor 00306003；每轮 HAP raw SHA 只绑定当次 artifact，不声明 reproducible build、任意 OpenHarmony 兼容、签名、安装、网络、真机或实体 E2E。"
+      "note": "完整 Stage/HAP 工程的正式产品路径只消费 Product Agent requests/authorizations/tasks/snapshot 四接口，以同 request_id 恢复任务并按 lighting/environment profile 分流；EntryAbility 通过受控 Want parameters 注入配置。25 项静态边界测试（含新增语音边界断言）、ArkTS 类型检查和 unsigned HAP clean build 通过。2026-09-15 新增平板语音链路（voice/ 目录 6 个实现文件 + 对话界面 VoiceCard）：受控注入 relay 地址/令牌 → 麦克风授权 → 16 kHz 单声道 PCM → ws(s) relay → 最终文本经 submitVoiceText() 进入既有四接口；当前唤醒为显式手动，native KWS 未构建。非默认诊断兼容路径另覆盖 Agent relay 的 SSE 有界退避自动重连、轮询兜底与 autonomy 501 如实提示，不能替代 Product Agent 或绕过授权。DevEco 6.1.1/Hvigor 6.24.4/HarmonyOS SDK 6.1.1.125 API24 的 ASCII 副本构建通过，仓库非 ASCII 路径曾触发 hvigor 00306003；2026-09-15 一轮在 OHOS_BASE_SDK_HOME=OpenHarmony SDK API 23 下亦构建通过（evidence stamp 20260915-214152）。每轮 HAP raw SHA 只绑定当次 artifact，不声明 reproducible build、任意 OpenHarmony 兼容、签名、安装、网络、真机或实体 E2E。"
     }
   },
   "capabilities": {
@@ -233,6 +233,11 @@
     "product_agent_request_lifecycle": {
       "status": "PARTIAL",
       "note": "Token、请求、授权、Task、snapshot、幂等冲突和 UNKNOWN 已通过 localhost E1；TaskStore 仅进程内，未接正式 Gateway/实体链",
+      "target": "E5"
+    },
+    "tablet_voice_capture_relay": {
+      "status": "PARTIAL",
+      "note": "Harmony 端语音链路已接线：VoiceDeployment（受控注入、环回地址/短令牌 fail closed）、MicrophonePermission（运行时申请 ohos.permission.MICROPHONE）、MicrophoneSource（16 kHz/单声道/S16LE，40 ms 帧）、RelayAsrClient（ws(s) + Bearer，令牌不写日志）、MicrophoneCommandRecognizer、WakeWordDetectors 与对话界面 VoiceCard；最终文本经 submitVoiceText() 走既有 AgentClient.submitRequest() 四接口。25 项 Harmony 静态测试、ArkTS 类型检查与 unsigned HAP 构建通过（stamp 20260915-214152，sha256 24751d49c4f844985cb0285752c7fbb42c6246b2df853aad2c980b451178a45b）。当前唤醒为显式手动；native KWS、真机麦克风采集、平板→电脑 Wi-Fi relay/SIS、端到端时延与 HAP 安装均未验证",
       "target": "E5"
     }
   },

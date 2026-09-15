@@ -46,6 +46,12 @@ export default class EntryAbility extends UIAbility {
     this.injectString(parameters, 'jbg.productAgent.principal')
     this.injectString(parameters, 'jbg.productAgent.lightingDeviceId')
     this.injectString(parameters, 'jbg.productAgent.environmentDeviceId')
+    // 语音链路（平板 → 现场电脑 relay → 华为 SIS）：地址与局域网令牌同样只由
+    // 受控启动参数注入。HAP 不含 AK/SK，也不含任何默认主机或默认令牌。
+    this.injectString(parameters, 'jbg.voice.relayUrl')
+    this.injectString(parameters, 'jbg.voice.relayToken')
+    this.injectString(parameters, 'jbg.voice.commandTimeoutSeconds')
+    this.injectString(parameters, 'jbg.voice.manualWakeEnabled')
   }
 
   private injectString(parameters: Record<string, Object>, key: string): void {

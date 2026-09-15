@@ -22,6 +22,11 @@
 import http from '@ohos.net.http'
 import promptAction from '@ohos.promptAction'
 import mediaquery from '@ohos.mediaquery'
+import { common } from '@kit.AbilityKit'
+import { CallbackVoiceStateSink, DelegatingVoiceCommandDispatcher, VoiceController, VoiceState } from '../voice/VoiceController'
+import { ManualWakeWordDetector } from '../voice/WakeWordDetectors'
+import { MicrophoneCommandRecognizer } from '../voice/MicrophoneCommandRecognizer'
+import { VoiceDeployment, VoiceDeploymentConfig } from '../voice/VoiceDeployment'
 
 const POLL_INTERVAL_MS: number = 3000
 const TASK_POLL_INTERVAL_MS: number = 800
@@ -860,6 +865,16 @@ struct Index {
   private trendCtxTemp: CanvasRenderingContext2D = new CanvasRenderingContext2D(new RenderingContextSettings(true))
   private trendCtxHumi: CanvasRenderingContext2D = new CanvasRenderingContext2D(new RenderingContextSettings(true))
 
+  // ---------- 语音（小星：本地唤醒 → 平板采集 → 电脑 relay → 云端 ASR）----------
+  // 最终文本与键盘输入共用同一条 Product Agent 入口；平板不持有 Gateway/IoTDA 凭据。
+  @State voiceState: string = VoiceState.IDLE
+  @State voiceDetail: string = ''
+  @State voiceTranscript: string = ''
+  @State voiceConfigError: string = ''
+  private voiceController: VoiceController | null = null
+  private voiceWake: ManualWakeWordDetector | null = null
+  private voiceRecognizer: MicrophoneCommandRecognizer | null = null
+
   // ---------- 非响应式内部状态 ----------
   private pollTimer: number = -1
   private taskTimer: number = -1
@@ -905,6 +920,7 @@ struct Index {
     this.rebuildEnvMetrics()
     this.pollTimer = setInterval(() => { this.refresh() }, POLL_INTERVAL_MS)
     this.resumeActiveTask()
+    this.configureVoice()
     this.addLog('SYSTEM', '页面已加载，按 Product Agent HTTP MVP 开始轮询（3s）')
     this.pushMessage('agent',
       '您好，我是 Product Agent。可以用自然语言告诉我想做什么，例如「开灯」「把灯调成自动模式」「屋里有点暗」；涉及实体动作会先请求您的授权。')
@@ -912,6 +928,7 @@ struct Index {
 
   aboutToDisappear(): void {
     this.pageActive = false
+    this.stopVoiceListening()
     if (this.wideQuery !== null) {
       this.wideQuery.off('change')
       this.wideQuery = null
@@ -1365,6 +1382,118 @@ struct Index {
       })
   }
 
+  // ---------- 语音链路：部署配置、控制器与文本入口 ----------
+  // relay 地址与局域网令牌只来自受控部署注入；缺配置时语音整体不可用并显示原因，
+  // 不影响既有键盘输入与设备控制链路。
+  private configureVoice(): void {
+    try {
+      const config: VoiceDeploymentConfig = VoiceDeployment.load()
+      if (!config.manualWakeEnabled) {
+        this.voiceConfigError = '部署配置关闭了手动唤醒，且 native KWS 桥尚未集成'
+        this.voiceController = null
+        this.voiceWake = null
+        this.voiceRecognizer = null
+        return
+      }
+      const context: common.Context = getContext(this) as common.Context
+      const wake: ManualWakeWordDetector = new ManualWakeWordDetector()
+      const recognizer: MicrophoneCommandRecognizer = new MicrophoneCommandRecognizer(context)
+      this.voiceWake = wake
+      this.voiceRecognizer = recognizer
+      this.voiceController = new VoiceController(
+        wake,
+        recognizer,
+        new DelegatingVoiceCommandDispatcher((text: string) => this.submitVoiceText(text)),
+        new CallbackVoiceStateSink((state: VoiceState, detail: string) => { this.onVoiceState(state, detail) })
+      )
+      this.voiceConfigError = ''
+    } catch (error) {
+      this.voiceConfigError = (error as Error).message
+      this.voiceController = null
+      this.voiceWake = null
+      this.voiceRecognizer = null
+    }
+  }
+
+  private startVoiceListening(): void {
+    if (this.voiceController === null) {
+      promptAction.showToast({ message: '语音未配置：' + this.voiceConfigError, duration: 2500 })
+      return
+    }
+    this.voiceTranscript = ''
+    this.voiceController.start()
+  }
+
+  private stopVoiceListening(): void {
+    if (this.voiceController === null) {
+      return
+    }
+    this.voiceController.stop()
+  }
+
+  private triggerManualWake(): void {
+    const wake: ManualWakeWordDetector | null = this.voiceWake
+    if (wake === null || !wake.trigger()) {
+      promptAction.showToast({ message: '请先点击「开始聆听」', duration: 2000 })
+    }
+  }
+
+  private onVoiceState(state: VoiceState, detail: string): void {
+    this.voiceState = state
+    this.voiceDetail = detail
+    if (state === VoiceState.RECOGNIZING) {
+      this.voiceTranscript = detail
+    }
+    this.addLog('VOICE', state + ' · ' + detail)
+  }
+
+  private voiceStateLabel(): string {
+    if (this.voiceState === VoiceState.LISTENING_WAKEWORD) { return '等待唤醒' }
+    if (this.voiceState === VoiceState.AWAKE) { return '已唤醒' }
+    if (this.voiceState === VoiceState.LISTENING_COMMAND) { return '聆听中' }
+    if (this.voiceState === VoiceState.RECOGNIZING) { return '识别中' }
+    if (this.voiceState === VoiceState.DISPATCHING) { return '已提交' }
+    if (this.voiceState === VoiceState.ERROR) { return '错误' }
+    return '未开始'
+  }
+
+  private voiceStateColor(): string {
+    if (this.voiceState === VoiceState.ERROR) { return COLOR_DANGER }
+    if (this.voiceState === VoiceState.IDLE) { return '#8a94a6' }
+    return COLOR_SUCCESS
+  }
+
+  // 语音最终文本与键盘输入共用同一条 Product Agent 请求入口，不新增 Voice Agent，
+  // 也不在语音模块里绕过授权、任务与回读验证。
+  private submitVoiceText(text: string): Promise<void> {
+    const normalized: string = text.trim()
+    if (normalized.length === 0) {
+      return Promise.reject(new Error('语音文本为空'))
+    }
+    if (!this.canOperate()) {
+      return Promise.reject(new Error('当前设备状态不允许提交控制请求'))
+    }
+    if (this.textCmdState === 'SENDING' || this.textCmdState === 'UNKNOWN' ||
+      this.lightCmdState === 'SENDING' || this.lightCmdState === 'UNKNOWN' ||
+      this.modeCmdState === 'SENDING' || this.modeCmdState === 'UNKNOWN') {
+      return Promise.reject(new Error('已有请求正在进行中'))
+    }
+    this.pendingActionKind = 'TEXT'
+    this.textCmdState = 'SENDING'
+    this.textCmdMsg = '语音提交…'
+    this.addLog('VOICE', normalized + ' → Product Agent')
+    this.pushMessage('user', normalized)
+    return AgentClient.submitRequest(AgentClient.lightingDeviceId, normalized)
+      .then((task: TaskRecord) => {
+        this.handleSubmittedTask(task, '语音请求 Product Agent：' + normalized)
+      })
+      .catch((error: Error) => {
+        this.failPendingAction('语音请求失败')
+        this.addLog('VOICE', '提交失败：' + error.message)
+        throw error
+      })
+  }
+
   // ---------- 操作前置检查：STALE/OFFLINE 禁止控制（契约 §5）----------
   private canOperate(): boolean {
     if (!this.deploymentReady) {
@@ -1570,6 +1699,9 @@ struct Index {
         Column() { this.LogCard() }
           .width('100%')
       }
+
+      // 语音卡片（小星）：只有本地唤醒后才会打开麦克风
+      this.VoiceCard()
 
       // 底部输入栏
       this.TextInputCard()
@@ -2306,6 +2438,89 @@ struct Index {
         this.modeCmdState !== 'SENDING' && this.modeCmdState !== 'UNKNOWN' &&
         this.textCmdState !== 'SENDING' && this.textCmdState !== 'UNKNOWN')
       .onClick(() => { this.requestModeSwitch(m) })
+  }
+
+  // ---------- 语音卡片（小星）：本地唤醒 → 采集 → relay → 云端 ASR ----------
+  @Builder
+  VoiceCard() {
+    Column({ space: 10 }) {
+      Row() {
+        Text('语音（小星）')
+          .fontSize(18)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(COLOR_INK)
+        Blank()
+        Text(this.voiceStateLabel())
+          .fontSize(13)
+          .fontColor(Color.White)
+          .padding({ left: 10, right: 10, top: 4, bottom: 4 })
+          .backgroundColor(this.voiceStateColor())
+          .borderRadius(999)
+      }
+      .width('100%')
+
+      Text(this.voiceDetail.length > 0 ? this.voiceDetail : '未开始（先点「开始聆听」，再点「手动唤醒」）')
+        .fontSize(14)
+        .fontColor(COLOR_INK_SOFT)
+        .width('100%')
+
+      if (this.voiceTranscript.length > 0) {
+        Text('识别文本：' + this.voiceTranscript)
+          .fontSize(16)
+          .fontColor(COLOR_INK)
+          .width('100%')
+      }
+
+      if (this.voiceConfigError.length > 0) {
+        Text('语音未配置：' + this.voiceConfigError)
+          .fontSize(13)
+          .fontColor(COLOR_DANGER)
+          .width('100%')
+      }
+
+      Row({ space: 10 }) {
+        Button(this.voiceState === VoiceState.LISTENING_WAKEWORD ? '聆听中' : '开始聆听')
+          .fontSize(16)
+          .height(42)
+          .padding({ left: 20, right: 20 })
+          .backgroundColor(COLOR_PRIMARY)
+          .fontColor(Color.White)
+          .borderRadius(12)
+          .enabled(this.voiceController !== null && this.voiceState === VoiceState.IDLE)
+          .onClick(() => { this.startVoiceListening() })
+
+        Button('手动唤醒')
+          .fontSize(16)
+          .height(42)
+          .padding({ left: 20, right: 20 })
+          .backgroundColor('#8a63d2')
+          .fontColor(Color.White)
+          .borderRadius(12)
+          .enabled(this.voiceWake !== null && this.voiceState === VoiceState.LISTENING_WAKEWORD)
+          .onClick(() => { this.triggerManualWake() })
+
+        Button('停止')
+          .fontSize(16)
+          .height(42)
+          .padding({ left: 20, right: 20 })
+          .backgroundColor('#eceff4')
+          .fontColor(COLOR_INK)
+          .borderRadius(12)
+          .enabled(this.voiceState !== VoiceState.IDLE)
+          .onClick(() => { this.stopVoiceListening() })
+      }
+      .width('100%')
+
+      Text('本地唤醒当前为手动触发（native KWS 桥待集成）；仅在唤醒后上传 16 kHz 单声道 PCM 到现场电脑 relay，平板不持有华为云 AK/SK。识别文本与键盘输入走同一条 Product Agent 入口。')
+        .fontSize(13)
+        .fontColor('#a5aebc')
+        .width('100%')
+    }
+    .width('100%')
+    .padding(14)
+    .backgroundColor(Color.White)
+    .borderRadius(CARD_RADIUS)
+    .shadow({ radius: 12, color: 'rgba(15,23,42,0.05)', offsetX: 0, offsetY: 3 })
   }
 
   // ---------- 底部输入栏（类聊天界面输入框 + 发送）----------
