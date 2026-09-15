@@ -34,6 +34,27 @@ class IoTDAClient:
     def get_shadow(self, device_id: str) -> dict[str, Any]:
         return self._request("GET", self._device_path(device_id) + "/shadow")
 
+    def list_devices(self, product_id: str = "") -> list[dict[str, Any]]:
+        query: dict[str, Any] = {"limit": 50}
+        if product_id:
+            query["product_id"] = product_id
+        encoded = urllib.parse.urlencode(query)
+        result = self._request(
+            "GET", f"/v5/iot/{self.config.project_id}/devices?{encoded}"
+        )
+        return [item for item in result.get("devices", []) if isinstance(item, dict)]
+
+    def create_device(self, body: dict[str, Any]) -> dict[str, Any]:
+        return self._request(
+            "POST", f"/v5/iot/{self.config.project_id}/devices", body
+        )
+
+    def update_device(self, device_id: str, body: dict[str, Any]) -> dict[str, Any]:
+        return self._request("PUT", self._device_path(device_id), body)
+
+    def delete_device(self, device_id: str) -> dict[str, Any]:
+        return self._request("DELETE", self._device_path(device_id))
+
     def send_command(
         self,
         device_id: str,
