@@ -28,6 +28,10 @@
 | 8795 | `tools/semantic_bridge.py` | DeepSeek 语义桥，平板 `baseUrl` 指向它 |
 | 8796 | `voice.relay` | 语音流式 ASR relay，平板 `relayUrl` 指向它 |
 
+启动脚本：`.local\tmp\run_relay_8796.ps1`（relay）、`.local\tmp\run_bridge_8795.ps1`（语义桥）。
+
+> 语义桥必须带 `NO_PROXY='*'` 启动。本机 IE 代理指向已失效的 `127.0.0.1:7897`，Python 会从注册表继承它，DeepSeek HTTPS 调用会以 `SSL: UNEXPECTED_EOF_WHILE_READING` 失败，而 `curl` 直连同一域名是通的（401）。
+
 ## 1. 电脑侧准备
 
 ```powershell
@@ -133,9 +137,28 @@ hdc -t <id> shell "bm dump -n com.xingshan.jiebangguashuai" | Select-String vers
 | “语音服务错误：SIS.xxxx” | 云端订阅/鉴权问题 | 属电脑侧凭据与订阅问题，交由王晨旭处理 |
 | 识别文本出现但设备未动 | 大概率是 `STALE/OFFLINE` 或授权被拒 | 看状态栏与授权弹窗；`请求受理 ≠ 实体闭环验证` |
 
-## 7. 未完成（不得对外宣称）
+## 7. 已跑通的真机验收（2026-09-15）
 
-- native KWS 唤醒词桥未构建/未验证，唤醒词只能手点。
-- 真机端到端语音闭环（说一句话 → 真实灯亮）**尚未跑通**，当前只有 E1（静态边界）与
-  E2（构建/签名/安装）证据。
-- ROOM_NODE 曾出现 `last_state_age` 停滞（`seq` 不推进）导致 Agent 返回 409，需要现场按 RESET。
+一次完整的平板语音闭环，全部为设备实测：
+
+| 环节 | 证据 |
+|---|---|
+| 说完整句 | 平板卡片 interim `把灯。` → final `识别文本：把灯打开。`（`SIS_VAD_TAIL_MS=700`） |
+| 提交 Agent | 对话区 `把灯打开。` 23:26:33 → `Product Agent / 已完成：Completed` 23:26:36 |
+| 授权 | 代码路径 `handleSubmittedTask` 收到 `PENDING_AUTHORIZATION` 必定弹「实体动作授权」框等人工点；语义桥 `set_light` 只做 canonical 改写并转发，不代授权 |
+| 任务记录 | `GET /api/v1/tasks?request_id=ui-1789485993549-35837` → `SUCCESS`，`Planner, Tool and readback completed` |
+| 实体与回读 | 灯 `OFF` → `ON`，`control_mode=REMOTE`，`seq=515`，`last_state_age_ms=108` |
+| 任务日志 | 平板事件日志 `23:26:36 TASK ui-1789485993549-35837 → SUCCESS` |
+
+两个曾经真实咬人的坑（都已修，见 `voice/README.md`）：
+
+1. **`vad_tail=250 ms` 会把一句话截断**。自然说出的「帮我把灯打开」在"灯"后换气即被云端收口成「帮我把灯」。默认值已改为 700 ms。
+2. **relay 往 SIS 推音频只有 0.67× 实时**。厂商 `send_audio` 按 4000 字节切片、每片 `sleep(0.06)`，而平板一帧只有 1280 字节，于是 relay 接收循环被拖住、websockets 停止读 socket、平板发送队列塞满后静默丢帧——30 秒只收到 11.24 秒（37%）。现在 `SisAsrSession` 攒到 8000 字节再发，relay 用独立 drain 任务解耦接收，实测 20.00 秒音频 20.01 秒推完、零反压。
+
+## 8. 仍未完成 / 不得对外宣称
+
+- native KWS 唤醒词桥未构建/未验证，唤醒只能手点「手动唤醒」。**因为唤醒是手动的，识别窗口是常开的**：现场环境噪声足以让 SIS 从噪声里出一个 final（实测出现过 `回灯。`、`灯了。` 这类结果），app 会把第一个 final 当指令派发。演示时请保持安静、平板离嘴 20–30 cm；根治办法是 native KWS 门控。
+- 平板采集电平偏低：成功那次录音 rms 502 / peak 2258（约 −36 dBFS），正常语音应在 −20 dBFS 左右。靠近说话可显著提升识别率。
+- ROOM_NODE 曾出现 `last_state_age` 停滞（`seq` 不推进）导致 Agent 返回 409，需要现场按 RESET；复位后 `boot_id` 会变，旧快照立即作废。
+- 平板 USB 掉线时 `hdc list targets` 变 `[Empty]`，`hdc rport` 隧道随之失效，必须重建。
+- `hdc file send` 对 ≥512 KB 的文件会写出 0 字节（设备 `/data/local/tmp` 里那一堆 0 字节 `.hap` 都是这么来的）。安装 HAP 请用分片 base64 中转：本地 base64 → 按 ≤100 KB 切片 `file send` → 设备端 `cat` 拼接 → `base64 -d` → `bm install -p`。
