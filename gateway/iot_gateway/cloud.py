@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from .config import GatewayConfig
-from .iotda import IoTDAClient
+from .iotda import IoTDAError, IoTDAClient
 
 
 RULE_NAME = "jbg_device_contract_v1"
@@ -147,6 +147,119 @@ def ensure_cloud_configuration(
             "active": bool(rule and (rule.get("active") or apply)),
             "action_created": action_created,
             "topic": config.contract_topic,
+        },
+        "apply": apply,
+    }
+
+
+def build_device_registration_payload(
+    config: GatewayConfig, device_name: str
+) -> dict[str, Any]:
+    if not config.device_secret:
+        raise ValueError("missing gateway configuration: device_secret")
+    return {
+        "node_id": device_name,
+        "device_name": device_name,
+        "device_id": config.cloud_device_id,
+        "product_id": config.product_id,
+        "node_type": "NORMAL",
+        "auth_info": {
+            "auth_type": "SECRET",
+            "secure_access": True,
+            "secret": config.device_secret,
+            "timeout": 0,
+        },
+        "description": f"Registered by gateway for {config.logical_device_id}",
+    }
+
+
+def _device_name(device: dict[str, Any] | None) -> str:
+    if device is None:
+        return ""
+    return str(device.get("device_name") or device.get("name") or "")
+
+
+def diff_device_registration(
+    current: dict[str, Any] | None, config: GatewayConfig, device_name: str
+) -> list[str]:
+    changes: list[str] = []
+    if current is None:
+        changes.append(f"create device {config.cloud_device_id} named {device_name}")
+        return changes
+    current_name = _device_name(current)
+    if current_name != device_name:
+        changes.append(
+            f"update device_name from {current_name!r} to {device_name!r}"
+        )
+    if str(current.get("product_id", "")) != config.product_id:
+        changes.append(
+            f"product_id mismatch: current={current.get('product_id')!r}, expected={config.product_id!r}"
+        )
+    return changes
+
+
+def ensure_device_registration(
+    client: IoTDAClient,
+    config: GatewayConfig,
+    device_name: str,
+    apply: bool,
+) -> dict[str, Any]:
+    current: dict[str, Any] | None = None
+    try:
+        current = client.get_device(config.cloud_device_id)
+    except IoTDAError as exc:
+        if exc.status == 404:
+            current = None
+        else:
+            raise
+
+    changes = diff_device_registration(current, config, device_name)
+    created = False
+    updated = False
+    if apply and changes:
+        if current is None:
+            client.create_device(
+                build_device_registration_payload(config, device_name)
+            )
+            created = True
+        else:
+            update_body: dict[str, Any] = {}
+            if str(current.get("product_id", "")) != config.product_id:
+                raise ValueError(
+                    "registered device product_id does not match Gateway config"
+                )
+            if _device_name(current) != device_name:
+                update_body["device_name"] = device_name
+            if update_body:
+                client.update_device(config.cloud_device_id, update_body)
+                updated = True
+
+    readback: dict[str, Any] = {}
+    readback_ok = False
+    if apply:
+        try:
+            readback = client.get_device(config.cloud_device_id)
+            readback_ok = (
+                _device_name(readback) == device_name
+                and str(readback.get("product_id", "")) == config.product_id
+            )
+        except IoTDAError:
+            readback_ok = False
+
+    return {
+        "device_id": config.cloud_device_id,
+        "device_name": device_name,
+        "product_id": config.product_id,
+        "exists_before": current is not None,
+        "changes": changes,
+        "created": created,
+        "updated": updated,
+        "readback": {
+            "ok": readback_ok,
+            "device_id": readback.get("device_id"),
+            "device_name": _device_name(readback) or None,
+            "product_id": readback.get("product_id"),
+            "status": readback.get("status"),
         },
         "apply": apply,
     }
