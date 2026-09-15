@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -152,11 +153,22 @@ def ensure_cloud_configuration(
     }
 
 
+def _device_secret(config: GatewayConfig) -> str:
+    configured = str(getattr(config, "device_secret", "") or "").strip()
+    if configured:
+        return configured
+    return (
+        os.getenv("GATEWAY_DEVICE_SECRET", "").strip()
+        or os.getenv("IOTDA_DEVICE_SECRET", "").strip()
+    )
+
+
 def build_device_registration_payload(
     config: GatewayConfig, device_name: str
 ) -> dict[str, Any]:
-    if not config.device_secret:
-        raise ValueError("missing gateway configuration: device_secret")
+    secret = _device_secret(config)
+    if not secret:
+        raise ValueError("missing gateway configuration: GATEWAY_DEVICE_SECRET/IOTDA_DEVICE_SECRET")
     return {
         "node_id": device_name,
         "device_name": device_name,
@@ -166,7 +178,7 @@ def build_device_registration_payload(
         "auth_info": {
             "auth_type": "SECRET",
             "secure_access": True,
-            "secret": config.device_secret,
+            "secret": secret,
             "timeout": 0,
         },
         "description": f"Registered by gateway for {config.logical_device_id}",
