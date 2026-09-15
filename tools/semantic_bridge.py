@@ -403,12 +403,14 @@ def launch_codearts_demo(body: dict, device_type: str, task_desc: str) -> tuple[
     repo = REPO_ROOT
 
     # 构造开发指令：结合 DeepSeek 提取的设备类型与任务描述
-    prompt = (
-        f"接入并开发新设备：{device_type}。{task_desc}。"
-        f"请分析仓库中现有 room_node_01 的接入方式（工程登记、设备清单、IoTDA 映射、固件/桥接、"
-        f"Gateway 路由、Agent 工具与平板配置），输出该新设备从板端到平板的完整接入开发计划与落点清单。"
-    )
-    prompt_file = LOCAL_ROOT / "codearts-dev-prompt.txt"
+    from demo.plan_only import render_plan_only_prompt
+
+    original_text = str(body.get("text", "")).strip()
+    try:
+        prompt = render_plan_only_prompt(original_text)
+    except ValueError:
+        prompt = render_plan_only_prompt(f"\u6211\u60f3\u589e\u52a0\u4e00\u4e2a{device_type}\u8bbe\u5907")
+    prompt_file = LOCAL_ROOT / "codearts-plan-only-prompt.txt"
     prompt_file.parent.mkdir(parents=True, exist_ok=True)
     prompt_file.write_text(prompt, encoding="utf-8")
 
@@ -444,15 +446,14 @@ def launch_codearts_demo(body: dict, device_type: str, task_desc: str) -> tuple[
         output = f"auto-dev launch error: {exc}"
 
     detail = (
-        f"已收到：接入并开发新设备「{device_type}」。"
-        f"已在电脑上打开码道（CodeArts Agent）并发送开发指令：{task_desc}。"
-        "AI 正在生成接入开发计划，电脑窗口可见；截图已保存到桌面。"
+        f"\u5df2\u51c6\u5907 CodeArts PLAN_ONLY \u6f14\u793a\uff1a{device_type}\u3002"
+        "\u53d7\u63a7 Prompt \u5df2\u586b\u5165 CodeArts \u8f93\u5165\u6846\uff0c\u7b49\u5f85\u4eba\u5de5\u6309 Enter\uff1b"
+        "\u5f53\u524d\u6b65\u9aa4\u4e0d\u4fee\u6539\u4ed3\u5e93\u3001\u4e91\u7aef\u6216\u5b9e\u4f53\u8bbe\u5907\u3002"
     )
     if ran:
-        detail += "（自动开发流程已执行）"
+        detail += "\uff08PLAN_ONLY Prompt \u5df2\u5c31\u7eea\uff09"
     else:
-        detail += "（自动流程输出：" + output[:200] + "）"
-
+        detail += "\uff08\u51c6\u5907\u6d41\u7a0b\u8f93\u51fa\uff1a" + output[:200] + "\uff09"
     task = {
         "request_id": str(body.get("request_id", "")),
         "device_id": str(body.get("device_id", "")),

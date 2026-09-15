@@ -52,18 +52,6 @@ def parse_preference_updates(text: str) -> dict[str, str]:
         elif any(token in normalized for token in ("远程", "手动", "REMOTE", "remote")):
             updates["preferred_light_mode"] = "REMOTE"
 
-    if "窗帘" in normalized:
-        percent = re.search(r"(\d{1,3})\s*%", text)
-        if percent:
-            position = min(100, max(0, int(percent.group(1))))
-            updates["preferred_curtain_position"] = f"{position}%"
-        elif any(token in normalized for token in ("半开", "一半", "半遮")):
-            updates["preferred_curtain_position"] = "50%"
-        elif any(token in normalized for token in ("全开", "打开")):
-            updates["preferred_curtain_position"] = "100%"
-        elif any(token in normalized for token in ("全关", "关上", "关闭")):
-            updates["preferred_curtain_position"] = "0%"
-
     return updates
 
 

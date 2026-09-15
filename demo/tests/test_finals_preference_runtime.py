@@ -25,10 +25,10 @@ class FinalsPreferenceRuntimeTests(unittest.TestCase):
             "23.5 °C",
         )
 
-    def test_curtain_and_remote_mode_are_bounded(self) -> None:
-        updates = parse_preference_updates("记住灯光用远程模式，窗帘半开")
+    def test_first_final_scope_keeps_only_temperature_and_light_mode(self) -> None:
+        updates = parse_preference_updates("\u8bb0\u4f4f\u706f\u5149\u7528\u8fdc\u7a0b\u6a21\u5f0f\uff0c\u7a97\u5e18\u534a\u5f00")
         self.assertEqual(updates["preferred_light_mode"], "REMOTE")
-        self.assertEqual(updates["preferred_curtain_position"], "50%")
+        self.assertNotIn("preferred_curtain_position", updates)
 
     def test_classifies_write_query_and_apply(self) -> None:
         self.assertEqual(classify_preference_text("记住我喜欢自动灯光"), "write")

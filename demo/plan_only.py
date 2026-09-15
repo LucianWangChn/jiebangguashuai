@@ -6,6 +6,8 @@ import argparse
 
 from demo.semantic_bridge import BridgeKind, submit_natural_language
 
+DEFAULT_FINALS_REQUEST = "\u6211\u60f3\u589e\u52a0\u4e00\u4e2a\u7a7a\u6c14\u8d28\u91cf\u4f20\u611f\u5668"
+
 
 def render_plan_only_prompt(user_text: str) -> str:
     """Create a constrained prompt only for a previously classified plan request."""
@@ -41,7 +43,7 @@ def render_plan_only_prompt(user_text: str) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="render a no-side-effect CodeArts PLAN_ONLY prompt")
-    parser.add_argument("text")
+    parser.add_argument("text", nargs="?", default=DEFAULT_FINALS_REQUEST)
     print(render_plan_only_prompt(parser.parse_args().text))
     return 0
 
