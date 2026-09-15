@@ -167,7 +167,7 @@
     "harmony": {
       "path": "harmony",
       "status": "HARMONYOS_UNSIGNED_HAP_BUILD_E1_NOT_DEPLOYED",
-      "note": "完整 Stage/HAP 工程的正式产品路径只消费 Product Agent requests/authorizations/tasks/snapshot 四接口，以同 request_id 恢复任务并按 lighting/environment profile 分流；EntryAbility 通过受控 Want parameters 注入配置。12 项静态边界测试、ArkTS 类型检查和 unsigned HAP clean build 通过。非默认诊断兼容路径另覆盖 Agent relay 的 SSE 有界退避自动重连、轮询兜底与 autonomy 501 如实提示，不能替代 Product Agent 或绕过授权。DevEco 6.1.1/Hvigor 6.24.4/HarmonyOS SDK 6.1.1.125 API24 的 ASCII 副本构建通过，仓库非 ASCII 路径曾触发 hvigor 00306003；每轮 HAP raw SHA 只绑定当次 artifact，不声明 reproducible build、任意 OpenHarmony 兼容、签名、安装、网络、真机或实体 E2E。"
+      "note": "完整 Stage/HAP 工程的正式产品路径只消费 Product Agent requests/authorizations/tasks/snapshot 四接口，以同 request_id 恢复任务并按 lighting/environment profile 分流；EntryAbility 通过受控 Want parameters 注入配置。14 项静态边界测试、ArkTS 类型检查和 unsigned HAP clean build 通过。2026-09-15 新增 VoiceController 状态机与明确标注的 Mock 输入，最终文本仍经 Product Agent 自然语言边界；它不证明 N-API、端侧 KWS、麦克风、SIS relay 或真机语音。非默认诊断兼容路径另覆盖 Agent relay 的 SSE 有界退避自动重连、轮询兜底与 autonomy 501 如实提示，不能替代 Product Agent 或绕过授权。DevEco 6.1.1/Hvigor 6.24.4/HarmonyOS SDK 6.1.1.125 API24 的 ASCII 副本构建通过，仓库非 ASCII 路径曾触发 hvigor 00306003；每轮 HAP raw SHA 只绑定当次 artifact，不声明 reproducible build、任意 OpenHarmony 兼容、签名、安装、网络、真机或实体 E2E。"
     }
   },
   "capabilities": {
