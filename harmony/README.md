@@ -103,7 +103,12 @@ jbg.voice.manualWakeEnabled     可选，默认 true
 
 本机安装的是 DevEco bundled HarmonyOS SDK，因此这份结果证明当前 ArkTS 源码和 HAP 工程可由该工具链编译；它不证明任意 OpenHarmony 发行版或目标设备版本都兼容。目标设备 SDK/API 确认后仍需重新构建和安装验证。
 
-当前没有签名配置，产物为 unsigned HAP。该结果是 E1 软件构建证据，不证明签名、安装、真机网络、Product Agent 互操作或实体闭环。
+当前仓库内不带签名配置，`build.ps1` 的产物是 unsigned HAP。该结果是 E1 软件构建证据，不证明签名、安装、真机网络、Product Agent 互操作或实体闭环。
+
+平板要求 HAP 带签名块，未签名 HAP 会被 `bm install` 以 `9568320 no signature file` 拒绝。仓库外的 `.local/`（Git-ignored）现已有一套可复现的本地签名流程，材料全部来自本机 OpenHarmony SDK 自带工具链：
+`hap-sign-tool.jar` + `OpenHarmony.p12`（SDK 默认测试口令）→ 用 *OpenHarmony Application CA* 私钥签发新的应用证书链 → 用 SDK 的 `UnsgnedReleasedProfileTemplate.json` 生成本 bundle 的 release profile 并签名 → `sign-app` 产出可安装 HAP。驱动脚本为 `.local/tmp/make_oh_signing.ps1`（一次性派生身份）与 `.local/tmp/build_and_sign.ps1`（镜像源码 → 构建 → 签 profile → 签 HAP）。签名身份、profile 与口令只存在于 `.local/`，不进仓库、日志或截图。
+
+该流程把证据从 E1（仅构建）推进到 E2（构建 + 签名 + 产物哈希），但**安装、启动、真机麦克风、relay 链路与实体闭环仍为 `NOT_RUN`**，除非有对应的设备实测证据。部署方式（局域网直连 vs `hdc rport` 反向隧道）与现场排障见 [`docs/TABLET_VOICE_RUNBOOK.md`](docs/TABLET_VOICE_RUNBOOK.md)。
 
 ## 部署配置
 

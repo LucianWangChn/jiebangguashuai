@@ -86,6 +86,17 @@ class TabletVoiceBoundaryTests(unittest.TestCase):
             for literal in re.findall(r"\b\d{1,3}(?:\.\d{1,3}){3}\b", text):
                 self.assertEqual(literal, "127.0.0.1", f"{name} 硬编码了地址 {literal}")
 
+    def test_loopback_relay_requires_explicit_tunnel_opt_in(self):
+        """环回 relay 地址只有在部署层显式打开隧道开关时才被接受，默认必须拒绝。"""
+        deployment = self.voice_texts["VoiceDeployment.ets"]
+        self.assertIn("jbg.voice.tunneledRelay", deployment)
+        self.assertIn("tunneledRelay", deployment)
+        self.assertIn("if (!tunneled &&", deployment)
+        # 开关缺省值是 false：未注入时环回地址依旧 fail closed。
+        tunneled = deployment[deployment.index("private static tunneledRelay"):]
+        self.assertIn("'false'", tunneled[:400])
+        self.assertIn("=== 'true'", tunneled[:400])
+
     def test_pcm_contract_is_16k_mono_s16le(self):
         source = self.voice_texts["MicrophoneSource.ets"]
         self.assertIn("VOICE_SAMPLE_RATE: number = 16000", source)

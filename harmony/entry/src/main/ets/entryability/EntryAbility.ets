@@ -52,6 +52,9 @@ export default class EntryAbility extends UIAbility {
     this.injectString(parameters, 'jbg.voice.relayToken')
     this.injectString(parameters, 'jbg.voice.commandTimeoutSeconds')
     this.injectString(parameters, 'jbg.voice.manualWakeEnabled')
+    // hdc 反向隧道（rport）部署开关：部署层显式注入 'true' 时才允许 relay 地址
+    // 落在平板自身的环回地址上；默认不注入即为关闭。
+    this.injectString(parameters, 'jbg.voice.tunneledRelay')
   }
 
   private injectString(parameters: Record<string, Object>, key: string): void {

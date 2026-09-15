@@ -6,12 +6,18 @@
 //
 // 平板不能把 relay 指向自身环回地址：relay 运行在现场电脑上，环回地址在平板上
 // 必然不可达，属于部署错误而不是可降级情况，因此这里直接 fail closed。
+//
+// 唯一例外是 hdc 反向隧道：`hdc rport tcp:8796 tcp:8796` 会把平板上 127.0.0.1:8796
+// 的入站连接转发到现场电脑的 8796，此时平板侧地址必然是环回地址。这种部署必须由
+// 部署层显式打开 jbg.voice.tunneledRelay=true，默认保持关闭，避免把真实部署错误
+// 静默成“能连上但一直失败”。
 
 export class VoiceDeploymentKeys {
   static readonly RELAY_URL_KEY: string = 'jbg.voice.relayUrl'
   static readonly RELAY_TOKEN_KEY: string = 'jbg.voice.relayToken'
   static readonly TIMEOUT_SECONDS_KEY: string = 'jbg.voice.commandTimeoutSeconds'
   static readonly MANUAL_WAKE_KEY: string = 'jbg.voice.manualWakeEnabled'
+  static readonly TUNNELED_RELAY_KEY: string = 'jbg.voice.tunneledRelay'
 }
 
 export interface VoiceDeploymentConfig {
@@ -40,7 +46,8 @@ export class VoiceDeployment {
     if (host.length === 0) {
       throw new Error('语音 relay 地址缺少主机名')
     }
-    if (host === '127.0.0.1' || host === 'localhost' || host === '::1' || host === '[::1]') {
+    const tunneled: boolean = VoiceDeployment.tunneledRelay()
+    if (!tunneled && (host === '127.0.0.1' || host === 'localhost' || host === '::1' || host === '[::1]')) {
       throw new Error('语音 relay 必须指向现场电脑的局域网地址，不能使用平板自身的环回地址')
     }
 
@@ -56,6 +63,12 @@ export class VoiceDeployment {
       commandTimeoutSeconds: VoiceDeployment.timeoutSeconds(),
       manualWakeEnabled: VoiceDeployment.manualWakeEnabled()
     }
+  }
+
+  // hdc 反向隧道（rport）部署开关：默认为 false，即环回地址一律拒绝。
+  // 只有部署层显式注入 'true' 时，才允许 relay 地址落在平板自身的环回地址上。
+  private static tunneledRelay(): boolean {
+    return VoiceDeployment.optional(VoiceDeploymentKeys.TUNNELED_RELAY_KEY, 'false').toLowerCase() === 'true'
   }
 
   private static hostOf(url: string): string {
