@@ -150,6 +150,10 @@ hdc -t <id> shell "bm dump -n com.xingshan.jiebangguashuai" | Select-String vers
 | 实体与回读 | 灯 `OFF` → `ON`，`control_mode=REMOTE`，`seq=515`，`last_state_age_ms=108` |
 | 任务日志 | 平板事件日志 `23:26:36 TASK ui-1789485993549-35837 → SUCCESS` |
 
+第二次（修复后）复跑，短句同样通过：`识别文本：开灯。` 23:39:57 → `已完成：Completed` 23:40:02，灯 `OFF → ON`（seq 785）。
+
+**怎么判定授权确实走了人工确认**：从「提交 Agent」到「Completed」两次分别是 3 秒和 5 秒。语义桥对 `chat_reply` 是本地即时返回（实测 <1 秒），设备动作路径则必须弹框等人工点；这几秒就是弹框等待，不是自动授权。
+
 两个曾经真实咬人的坑（都已修，见 `voice/README.md`）：
 
 1. **`vad_tail=250 ms` 会把一句话截断**。自然说出的「帮我把灯打开」在"灯"后换气即被云端收口成「帮我把灯」。默认值已改为 700 ms。
