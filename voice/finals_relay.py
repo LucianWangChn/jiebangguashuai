@@ -1,13 +1,13 @@
 """Finals-specific XiaoXing relay.
 
-The production relay remains generic.  This wrapper freezes the contest dialogue:
-- wake word -> tablet hears ``我在`` before command ASR opens;
+The production relay remains generic. This wrapper freezes the contest dialogue:
+- wake word -> tablet hears ``我在。`` before command ASR opens;
 - speaker feedback and the tail of ``小星小星`` are drained locally;
 - later replies still use the same SIS RTTS channel;
 - fixed stage replies are normalized from the last recognized command.
 
-No device command is executed here.  Final text still goes through Harmony ->
-Product Agent -> Gateway.  This module only owns audio/KWS/ASR/TTS transport.
+No device command is executed here. Final text still goes through Harmony ->
+Product Agent -> Gateway. This module only owns audio/KWS/ASR/TTS transport.
 """
 
 from __future__ import annotations
@@ -24,15 +24,20 @@ from voice.wake import WakeWordModel, WakeWordUnavailable, load_model
 
 POST_TTS_DRAIN_FRAMES = 16  # 16 x 40 ms = 640 ms of local echo/tail discarded.
 
+HOME_REPLY = (
+    "欢迎回家。已按你的习惯准备：灯光自动、亮度65%、空调26度、窗帘打开。"
+    "当前已接入的灯光模式已执行。"
+)
+
 
 def _fixed_reply(last_command: str, requested: str) -> str:
     text = last_command.replace(" ", "").replace("，", "").replace("。", "")
     if "空气质量传感器" in text and ("接" in text or "系统" in text):
-        return "正在启动码道"
+        return "正在启动码道。"
     if "回家" in text:
-        return "欢迎回家，已按你的习惯启用灯光自动模式。亮度百分之六十五、空调二十六度、窗帘打开的目标也已载入。"
+        return HOME_REPLY
     if "开灯" in text or "把灯打开" in text:
-        return "已开灯"
+        return "已开灯。"
     return requested.strip()
 
 
@@ -177,8 +182,8 @@ async def _handler(
                         if phase == "ack_drain":
                             if await open_cloud():
                                 phase = "command"
-                                # Only now tell Harmony that wake is complete.  The user has
-                                # already heard "我在", and cloud ASR starts from clean audio.
+                                # Only now tell Harmony that wake is complete. The user has
+                                # already heard "我在。", and cloud ASR starts from clean audio.
                                 await _send_event(websocket, {"type": "wake", "keyword": "小星小星"})
                             else:
                                 await back_to_wake(recovered=True)
@@ -194,10 +199,10 @@ async def _handler(
                     if hit:
                         phase = "ack_drain"
                         drain_frames = POST_TTS_DRAIN_FRAMES
-                        # Keep the cloud closed while the fixed wake acknowledgement is played.
-                        # Incoming mic frames are discarded in ack_drain, so the second half of
-                        # "小星小星" and speaker echo cannot become the command.
-                        await _speak_pcm(websocket, cache, "我在")
+                        # Cloud stays closed while the wake acknowledgement plays.
+                        # Mic frames are discarded in ack_drain so the tail of the wake
+                        # word and the tablet's speaker cannot become the command.
+                        await _speak_pcm(websocket, cache, "我在。")
                     continue
                 continue
 
@@ -223,10 +228,11 @@ async def _handler(
             elif command == "speak":
                 requested = str(message.get("text", "")) if isinstance(message, dict) else ""
                 spoken = _fixed_reply(last_command, requested)
-                print("FINALS_SPEAK_REQUEST command=%r requested=%r final=%r" %
-                      (last_command[:80], requested[:80], spoken[:80]), flush=True)
-                # Normal replies happen after command dispatch, normally in wake phase.  Drain
-                # tablet-speaker echo before enabling KWS again.
+                print(
+                    "FINALS_SPEAK_REQUEST command=%r requested=%r final=%r"
+                    % (last_command[:80], requested[:80], spoken[:80]),
+                    flush=True,
+                )
                 phase = "post_tts_drain"
                 drain_frames = POST_TTS_DRAIN_FRAMES
                 await _speak_pcm(websocket, cache, spoken)
