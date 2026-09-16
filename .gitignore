@@ -58,3 +58,8 @@ log.txt
 成片输出/
 视频素材/
 .arts/
+
+# Local runtime logs and deliverable backups stay local.
+huaweicloud_sis.log
+*.log
+项目计划书/备份.docx
