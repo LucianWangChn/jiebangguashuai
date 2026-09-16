@@ -118,13 +118,33 @@ function Get-AgentSnapshot([string]$DeviceId, [string]$AgentToken) {
     return Invoke-RestMethod -Method Get -Uri "http://127.0.0.1:8790/api/v1/snapshot?device_id=$encoded" -Headers $headers
 }
 
+function Test-FinalsStatusPhrase([string]$AgentToken) {
+    $rid = 'finals-preflight-' + [Guid]::NewGuid().ToString('N')
+    $headers = @{ Authorization = 'Bearer ' + $AgentToken }
+    $body = @{
+        request_id = $rid
+        device_id = 'room_node_01'
+        principal = 'finals-starter'
+        text = '现在屋里什么状态'
+    } | ConvertTo-Json -Compress
+    $task = Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:8795/api/v1/requests' `
+        -Headers $headers -ContentType 'application/json' -Body $body
+    if ($task.status -ne 'SUCCESS' -or [string]::IsNullOrWhiteSpace([string]$task.detail)) {
+        Fail 'Finals live-room status phrase preflight failed.'
+    }
+    Write-Pass 'Live room summary' ([string]$task.detail)
+}
+
 Write-Host ''
 Write-Host '=== Xingju AI / REAL FINALS START ===' -ForegroundColor Cyan
 Write-Host ("repo: " + $root)
 
+if ($PSVersionTable.PSVersion.Major -lt 7) {
+    Fail 'Run start_finals_real.ps1 with PowerShell 7 (pwsh), not Windows PowerShell 5.1.'
+}
 foreach ($port in @(8787, 8790, 8795, 8796)) {
     if (Test-Tcp '127.0.0.1' $port) {
-        Fail "Port $port is already in use. Stop the old finals stack before starting a new one."
+        Fail "Port $port is already in use. Run demo/stop_finals_real.ps1 or stop the old stack first."
     }
 }
 
@@ -166,10 +186,9 @@ if (-not $SkipCodeArtsCheck) {
     Write-Step 'CodeArts CLI preflight'
     & pwsh -NoProfile -File (Join-Path $root 'demo\codearts_plan_cli.ps1') -ValidateOnly -WorkDir $root
     if ($LASTEXITCODE -ne 0) { Fail 'CodeArts CLI preflight failed.' }
-    Write-Pass 'CodeArts CLI' 'PLAN_ONLY launcher ready'
+    Write-Pass 'CodeArts CLI' '26.8.8 / PLAN_ONLY launcher ready'
 }
 
-# Ephemeral service tokens. They are injected into child processes and the tablet launch only.
 $gatewayToken = [Guid]::NewGuid().ToString('N') + [Guid]::NewGuid().ToString('N')
 $agentToken = [Guid]::NewGuid().ToString('N') + [Guid]::NewGuid().ToString('N')
 $relayToken = [Guid]::NewGuid().ToString('N') + [Guid]::NewGuid().ToString('N')
@@ -198,7 +217,6 @@ $bridgeProcess = Start-Process -FilePath $appPython -ArgumentList @(
 ) -WorkingDirectory $root -WindowStyle Minimized -PassThru
 Wait-Tcp 'Finals semantic bridge' 8795 20
 
-# Load SIS AK/SK only long enough to warm TTS and spawn the relay child.
 $record = Import-Csv -LiteralPath $SisCredentialCsv |
     Where-Object { $_.'Access Key Id' -and $_.'Secret Access Key' } |
     Select-Object -First 1
@@ -213,16 +231,21 @@ try {
     $env:VOICE_RELAY_TOKEN = $relayToken
     $env:VOICE_WAKE_MODE = 'required'
 
+    Write-Step 'Huawei SIS' 'opening a real short ASR session'
+    & $kwsPython -m voice.doctor --cloud
+    if ($LASTEXITCODE -ne 0) { Fail 'Huawei SIS live preflight failed.' }
+    Write-Pass 'Huawei SIS' 'ASR cloud session verified'
+
     if (-not $SkipTtsWarmup) {
-        Write-Step 'TTS warmup' '我在 / 已开灯 / 正在启动码道'
+        Write-Step 'TTS warmup' '我在 / 已开灯 / 回家回复 / 正在启动码道'
         & $kwsPython -m voice.prefetch_finals_tts
         if ($LASTEXITCODE -ne 0) { Fail 'Finals TTS prefetch failed.' }
         Write-Pass 'TTS cache' 'fixed replies ready'
     }
 
-    Write-Step 'Voice relay' 'KWS required; SIS opens only after wake'
+    Write-Step 'Voice relay' 'fixed finals flow; KWS required; wake acknowledgement before ASR'
     $relayProcess = Start-Process -FilePath $kwsPython -ArgumentList @(
-        '-m','voice.relay','--host','127.0.0.1','--port','8796'
+        '-m','voice.finals_relay','--host','127.0.0.1','--port','8796'
     ) -WorkingDirectory $root -WindowStyle Minimized -PassThru
     Wait-Tcp 'Voice relay' 8796 20
 }
@@ -244,6 +267,8 @@ if (-not $SkipBaselineReset) {
     Write-Pass 'Demo baseline' 'ROOM_NODE ONLINE / REMOTE / OFF; ENV_NODE ONLINE'
 }
 
+Test-FinalsStatusPhrase $agentToken
+
 Write-Step 'OpenHarmony tablet tunnel'
 $hdc = Resolve-Hdc
 $target = Get-HdcTarget $hdc $HdcTarget
@@ -252,7 +277,7 @@ if ($LASTEXITCODE -ne 0) { Fail 'hdc warmup failed.' }
 foreach ($port in @(8795, 8796)) {
     & $hdc -t $target rport "tcp:$port" "tcp:$port" | Out-Null
     if ($LASTEXITCODE -ne 0) {
-        Write-Host "[WARN] hdc rport tcp:$port returned non-zero; it may already exist. Continuing to app launch." -ForegroundColor Yellow
+        Write-Host "[WARN] hdc rport tcp:$port returned non-zero; it may already exist." -ForegroundColor Yellow
     }
 }
 Write-Pass 'Tablet tunnels' "target=$target 8795/8796"
@@ -271,7 +296,7 @@ $aa = 'aa start -a EntryAbility -b com.xingshan.jiebangguashuai' +
     ' --ps jbg.voice.commandTimeoutSeconds 20'
 & $hdc -t $target shell $aa
 if ($LASTEXITCODE -ne 0) { Fail 'Failed to launch Xingju AI on the tablet.' }
-Write-Pass 'Tablet app' 'deployment parameters injected'
+Write-Pass 'Tablet app' 'deployment parameters injected; voice auto-arms on page load'
 
 $state = [ordered]@{
     started_at = (Get-Date).ToString('o')
@@ -290,16 +315,25 @@ Remove-Item Env:GATEWAY_API_TOKEN,Env:JBG_GATEWAY_BASE_URL,Env:JBG_AGENT_API_TOK
 
 Write-Host ''
 Write-Host '================ FINALS READY ================' -ForegroundColor Green
-Write-Host '1) 小星小星'
-Write-Host '   -> 我在'
-Write-Host '2) 现在屋里什么状态'
-Write-Host '   -> live ROOM_NODE + ENV_NODE summary'
-Write-Host '3) 把灯打开'
-Write-Host '   -> real Agent/Gateway/IoTDA/readback -> 已开灯'
-Write-Host '4) 小星小星 -> 我在 -> 我马上回家'
-Write-Host '   -> persistent preference memory plan'
-Write-Host '5) 小星小星 -> 我在 -> 小星，我有一个新的空气质量传感器，帮我接进系统。'
-Write-Host '   -> 正在启动码道 -> visible CodeArts CLI PLAN_ONLY window'
+Write-Host '等待平板语音卡显示：等「小星」'
+Write-Host ''
+Write-Host '① 小星小星'
+Write-Host '   小星：我在'
+Write-Host '   你：现在屋里什么状态'
+Write-Host '   小星：实时 ROOM_NODE + ENV_NODE 状态'
+Write-Host '   你：把灯打开'
+Write-Host '   小星：已开灯'
+Write-Host ''
+Write-Host '② 小星小星'
+Write-Host '   小星：我在'
+Write-Host '   你：我马上回家'
+Write-Host '   小星：按持久化习惯执行已注册能力，并说明其余已载入目标'
+Write-Host ''
+Write-Host '③ 小星小星'
+Write-Host '   小星：我在'
+Write-Host '   你：小星，我有一个新的空气质量传感器，帮我接进系统。'
+Write-Host '   小星：正在启动码道'
+Write-Host '   电脑：打开可见 CodeArts CLI，自动执行 PLAN_ONLY'
 Write-Host '==============================================='
 Write-Host ("state: " + $stateFile)
 exit 0
