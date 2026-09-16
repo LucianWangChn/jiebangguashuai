@@ -276,12 +276,12 @@ def synthesize_wav(text: str, output_path: str) -> None:
     client.get_ttsc_response(request)
 
 
-def synthesize_realtime_wav(text: str, output_path: str) -> None:
-    """Synthesize one reply with SIS RTTS and save standard 16 kHz mono WAV.
+def synthesize_realtime_pcm(text: str) -> bytes:
+    """Synthesize one reply with SIS RTTS and return raw 16 kHz mono PCM.
 
-    RTTS is a separate SIS subservice from short-text REST TTS. The SDK delivers
-    PCM chunks through callbacks, so this adapter constructs the WAV container
-    locally rather than assuming every chunk has a WAV header.
+    RTTS is a separate SIS subservice from short-text REST TTS. Callers that
+    stream the reply to the tablet need the PCM itself, so the WAV writer below
+    is a thin container around this function.
     """
     if not text.strip():
         raise ValueError("TTS text must not be empty")
@@ -343,11 +343,17 @@ def synthesize_realtime_wav(text: str, output_path: str) -> None:
         raise RuntimeError("SIS RTTS service error: " + errors[0])
     if not chunks:
         raise RuntimeError("SIS RTTS returned no audio")
+    return b"".join(chunks)
+
+
+def synthesize_realtime_wav(text: str, output_path: str) -> None:
+    """Synthesize one reply with SIS RTTS and save standard 16 kHz mono WAV."""
+    pcm = synthesize_realtime_pcm(text)
     with wave.open(output_path, "wb") as wav:
         wav.setnchannels(1)
         wav.setsampwidth(2)
         wav.setframerate(16000)
-        wav.writeframes(b"".join(chunks))
+        wav.writeframes(pcm)
 
 
 def decode_tts_payload(result: dict[str, Any]) -> bytes:

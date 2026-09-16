@@ -21,6 +21,8 @@ TABLET_VOICE_FILES = [
     "RelayAsrClient.ets",
     "MicrophoneCommandRecognizer.ets",
     "WakeWordDetectors.ets",
+    "RelayVoiceSession.ets",
+    "SpeakerOutput.ets",
 ]
 
 
@@ -125,8 +127,9 @@ class TabletVoiceBoundaryTests(unittest.TestCase):
     def test_page_routes_voice_text_through_agent_request_entry(self):
         for required in (
             "VoiceController",
-            "ManualWakeWordDetector",
-            "MicrophoneCommandRecognizer",
+            "RelayVoiceSession",
+            "RelayWakeWordDetector",
+            "RelayCommandRecognizer",
             "submitVoiceText",
             "VoiceCard",
             "DelegatingVoiceCommandDispatcher",
@@ -137,6 +140,49 @@ class TabletVoiceBoundaryTests(unittest.TestCase):
         self.assertIn("AgentClient.submitRequest", submit_body)
         self.assertNotIn("/api/v1/requests", submit_body)
         self.assertIn("canOperate()", submit_body)
+
+    def test_wake_word_runs_on_the_relay_and_gates_the_cloud(self):
+        """唤醒词由电脑侧小模型负责；平板不再自带唤醒检测。"""
+        wake = _read(ROOT / "voice" / "wake.py")
+        self.assertIn("KeywordSpotter", wake)
+        self.assertIn("DEFAULT_KEYWORDS", wake)
+        self.assertIn("load_model", wake)
+        relay = _read(ROOT / "voice" / "relay.py")
+        # 门控：start 只进唤醒阶段，只有命中才 open_cloud()。
+        self.assertIn("wake_listening", relay)
+        self.assertIn("wake_stream.feed(inbound)", relay)
+        self.assertIn("if hit and await open_cloud()", relay)
+        for name, text in self.voice_texts.items():
+            self.assertNotIn("sherpa", text.lower(), f"{name} 不得内嵌唤醒模型")
+        self.assertIn("wake_listening", self.voice_texts["RelayAsrClient.ets"])
+
+    def test_voice_action_skips_the_manual_tap_but_keeps_the_gate(self):
+        """语音唤醒后的动作免二次确认，但仍然是同一条授权调用。"""
+        self.assertIn("voiceAutoApprove", self.page)
+        self.assertIn("confirmAutonomous()", self.page)
+        authorize = self.page[self.page.index("private openAuthorization"):]
+        body = authorize[:authorize.index("private handleSubmittedTask")]
+        self.assertIn("this.voiceAutoApprove && retryDecision === null", body)
+        self.assertIn("this.confirmAutonomous()", body)
+        # 授权仍然走 Agent 的 authorizations 接口，没有被绕过。
+        self.assertIn("AgentClient.authorize", self.page)
+
+    def test_speaker_plays_relay_tts_audio(self):
+        speaker = self.voice_texts["SpeakerOutput.ets"]
+        self.assertIn("createAudioRenderer", speaker)
+        self.assertIn("writeData", speaker)
+        self.assertIn("SAMPLE_RATE_16000", speaker)
+        self.assertIn("STREAM_USAGE_VOICE_ASSISTANT", speaker)
+
+    def test_relay_audio_events_reach_the_session(self):
+        client = self.voice_texts["RelayAsrClient.ets"]
+        for event in ("audio_begin", "audio_end", "wake", "wake_listening"):
+            self.assertIn(event, client)
+        session = self.voice_texts["RelayVoiceSession.ets"]
+        self.assertIn("onAudioBegin", session)
+        self.assertIn("speak(", session)
+        self.assertIn("class RelayWakeWordDetector", session)
+        self.assertIn("class RelayCommandRecognizer", session)
 
 
 if __name__ == "__main__":

@@ -1,12 +1,16 @@
-// RelayAsrClient.ets —— 平板到电脑 voice.relay 的受鉴权 WebSocket 客户端。
+// RelayAsrClient.ets —— 平板到现场电脑 voice.relay 的受鉴权 WebSocket 客户端。
 //
-// 协议（与 voice/relay.py、voice/sis.py 一致）：
+// 协议（与 voice/wake.py、voice/relay.py 一致）：
 //   连接：携带 Authorization: Bearer <局域网令牌>（令牌只来自部署注入，不写日志）
-//   上行：{"type":"start"} → 二进制 16 kHz PCM 帧 → {"type":"end"}
-//   下行：cloud_connected / asr_started / asr_result{text,final} / asr_ended /
-//         cloud_closed / asr_error / protocol_error
+//   上行：{"type":"start"} → 二进制 16 kHz PCM 帧 → {"type":"end"} → {"type":"speak","text":...}
+//   下行：wake_listening{keyword,mode} / wake{keyword} /
+//         cloud_connected / asr_started / asr_result{text,final} / asr_ended /
+//         cloud_closed / asr_error / protocol_error /
+//         audio_begin{...} → 二进制 PCM → audio_end
 //
-// 本文件不持有华为云 AK/SK，也不解析设备命令；它只把文本交给上层状态机。
+// 唤醒词由电脑侧的小模型判定：平板从 {"type":"start"} 起连续上传 PCM，
+// 只有在收到 wake 之后云端才开始识别。本文件不持有华为云 AK/SK，
+// 也不解析设备命令；它只把文本和音频交给上层。
 
 import webSocket from '@ohos.net.webSocket'
 import { BusinessError } from '@kit.BasicServicesKit'
@@ -18,12 +22,29 @@ interface RelayAsrEvent {
   final?: boolean
   error?: string
   event?: string
+  keyword?: string
+  mode?: string
+  sample_rate?: number
+  channels?: number
+  format?: string
+  bytes?: number
 }
 
 export interface RelayAsrCallbacks {
+  onListening?: (keyword: string, mode: string) => void
+  onWake?: (keyword: string) => void
   onInterim: (text: string) => void
   onFinal: (text: string) => void
+  onAudioBegin?: () => void
+  onAudio?: (pcm: ArrayBuffer) => void
+  onAudioEnd?: () => void
   onError: (detail: string) => void
+}
+
+// ArkTS 要求对象字面量对应显式声明的接口，不能直接 stringify 匿名字面量。
+interface RelaySpeakCommand {
+  type: string
+  text: string
 }
 
 export class RelayAsrClient {
@@ -55,7 +76,10 @@ export class RelayAsrClient {
 
       socket.on('message', (error: BusinessError, value: string | ArrayBuffer) => {
         if (typeof value !== 'string') {
-          // relay 只回送 JSON 文本事件；二进制帧不参与文本识别。
+          // 二进制帧只可能是 relay 回传的合成语音，不参与文本识别。
+          if (callbacks.onAudio !== undefined) {
+            callbacks.onAudio(value)
+          }
           return
         }
         this.handleMessage(value, callbacks)
@@ -90,13 +114,13 @@ export class RelayAsrClient {
   }
 
   finish(): void {
-    const socket: webSocket.WebSocket | null = this.socket
-    if (socket === null || !this.connected || this.terminal) {
-      return
-    }
-    socket.send('{"type":"end"}', (error: BusinessError) => {
-      // 结束帧失败不影响本地资源释放。
-    })
+    this.sendText('{"type":"end"}')
+  }
+
+  // 请求电脑侧用 SIS RTTS 合成一句话并回传 PCM；回传内容经 onAudio 到达。
+  speak(text: string): void {
+    const command: RelaySpeakCommand = { type: 'speak', text: text }
+    this.sendText(JSON.stringify(command))
   }
 
   async close(): Promise<void> {
@@ -121,6 +145,16 @@ export class RelayAsrClient {
     }
   }
 
+  private sendText(payload: string): void {
+    const socket: webSocket.WebSocket | null = this.socket
+    if (socket === null || !this.connected || this.terminal) {
+      return
+    }
+    socket.send(payload, (error: BusinessError) => {
+      // 与 sendPcm 一致：错误由连接级回调收敛。
+    })
+  }
+
   private handleMessage(raw: string, callbacks: RelayAsrCallbacks): void {
     let event: RelayAsrEvent
     try {
@@ -129,6 +163,37 @@ export class RelayAsrClient {
       return
     }
     const type: string = event.type === undefined ? '' : event.type
+
+    if (type === 'wake_listening') {
+      // 电脑侧小模型开始听唤醒词；mode 说明它是否真的在等唤醒词。
+      if (callbacks.onListening !== undefined) {
+        const keyword: string = event.keyword === undefined ? '' : event.keyword
+        const mode: string = event.mode === undefined ? '' : event.mode
+        callbacks.onListening(keyword, mode)
+      }
+      return
+    }
+
+    if (type === 'wake') {
+      if (callbacks.onWake !== undefined) {
+        callbacks.onWake(event.keyword === undefined ? '' : event.keyword)
+      }
+      return
+    }
+
+    if (type === 'audio_begin') {
+      if (callbacks.onAudioBegin !== undefined) {
+        callbacks.onAudioBegin()
+      }
+      return
+    }
+
+    if (type === 'audio_end') {
+      if (callbacks.onAudioEnd !== undefined) {
+        callbacks.onAudioEnd()
+      }
+      return
+    }
 
     if (type === 'asr_result') {
       const text: string = event.text === undefined ? '' : event.text.trim()

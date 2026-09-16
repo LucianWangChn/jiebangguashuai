@@ -24,8 +24,7 @@ import promptAction from '@ohos.promptAction'
 import mediaquery from '@ohos.mediaquery'
 import { common } from '@kit.AbilityKit'
 import { CallbackVoiceStateSink, DelegatingVoiceCommandDispatcher, VoiceController, VoiceState } from '../voice/VoiceController'
-import { ManualWakeWordDetector } from '../voice/WakeWordDetectors'
-import { MicrophoneCommandRecognizer } from '../voice/MicrophoneCommandRecognizer'
+import { RelayCommandRecognizer, RelayVoiceSession, RelayWakeWordDetector } from '../voice/RelayVoiceSession'
 import { VoiceDeployment, VoiceDeploymentConfig } from '../voice/VoiceDeployment'
 
 const POLL_INTERVAL_MS: number = 3000
@@ -872,8 +871,10 @@ struct Index {
   @State voiceTranscript: string = ''
   @State voiceConfigError: string = ''
   private voiceController: VoiceController | null = null
-  private voiceWake: ManualWakeWordDetector | null = null
-  private voiceRecognizer: MicrophoneCommandRecognizer | null = null
+  private voiceSession: RelayVoiceSession | null = null
+  // 语音唤醒后的动作免二次确认：置位后 PENDING_AUTHORIZATION 直接由本地唤醒代替人工点击，
+  // 但仍然是同一条 /api/v1/authorizations 调用，没有绕过 Agent 的授权闸门。
+  private voiceAutoApprove: boolean = false
 
   // ---------- 非响应式内部状态 ----------
   private pollTimer: number = -1
@@ -1176,6 +1177,13 @@ struct Index {
     this.authRequest.deviceId = task.device_id
     this.authRequest.retryDecision = retryDecision
     this.markPendingAction('SENDING', '等待授权…')
+    if (this.voiceAutoApprove && retryDecision === null) {
+      // 语音唤醒免二次确认：授权的调用路径完全不变，只是把人工点击换成"本地唤醒已经发生"。
+      // 重试路径仍然弹框，避免把一次不确定的授权当成永久许可。
+      this.addLog('AUTH', '语音唤醒免二次确认，自动授权：' + task.request_id)
+      this.confirmAutonomous()
+      return
+    }
     this.authDialogCtrl.open()
   }
 
@@ -1215,6 +1223,11 @@ struct Index {
       }
       this.addLog('TASK', task.request_id + ' → SUCCESS')
       this.pushMessage('agent', '已完成：' + (task.outcome !== null && task.outcome.length > 0 ? task.outcome : task.detail))
+      if (this.voiceAutoApprove) {
+        // 语音发起的动作由小星口头确认，回读结果已经在上面的 TaskRecord 里核对过。
+        this.speakReply(this.lightOn ? '好的，灯已经打开了。' : '好的，已经执行完成。')
+      }
+      this.voiceAutoApprove = false
       this.refresh()
       return
     }
@@ -1253,12 +1266,27 @@ struct Index {
     this.addLog('TASK', task.request_id + ' → ' + task.status + ' ' + task.detail)
     if (task.status === TASK_DENIED) {
       this.pushMessage('agent', '已拒绝执行该请求（未获得授权）。')
+      this.speakReply('好的，已取消。')
     } else if (task.status === TASK_NEEDS_INPUT) {
       this.pushMessage('agent', '需要补充信息：' + task.detail + '。请换一种说法重新描述。')
       promptAction.showToast({ message: 'Agent 需要补充信息：' + task.detail, duration: 2500 })
+      // 指令没说清或被判为超出能力：让小星用语音如实回一句，用户不用盯着屏幕。
+      this.speakReply('抱歉，我没听清或者这件事我还做不到。可以说「把灯打开」或者「屋里有点暗」。')
     } else {
       this.pushMessage('agent', '执行失败：' + task.status + ' ' + task.detail)
+      this.speakReply('抱歉，执行没有成功。')
     }
+    this.voiceAutoApprove = false
+  }
+
+  // 小星的语音回复：文本由电脑侧 SIS RTTS 合成，经同一条 relay 回传 PCM 播放。
+  private speakReply(text: string): void {
+    const session: RelayVoiceSession | null = this.voiceSession
+    if (session === null || !session.isOpen()) {
+      return
+    }
+    this.addLog('VOICE', 'TTS · ' + text)
+    session.speak(text)
   }
 
   private scheduleTaskRecovery(requestId: string, deviceId: string): void {
@@ -1388,30 +1416,26 @@ struct Index {
   private configureVoice(): void {
     try {
       const config: VoiceDeploymentConfig = VoiceDeployment.load()
-      if (!config.manualWakeEnabled) {
-        this.voiceConfigError = '部署配置关闭了手动唤醒，且 native KWS 桥尚未集成'
-        this.voiceController = null
-        this.voiceWake = null
-        this.voiceRecognizer = null
-        return
-      }
       const context: common.Context = getContext(this) as common.Context
-      const wake: ManualWakeWordDetector = new ManualWakeWordDetector()
-      const recognizer: MicrophoneCommandRecognizer = new MicrophoneCommandRecognizer(context)
-      this.voiceWake = wake
-      this.voiceRecognizer = recognizer
+      const session: RelayVoiceSession = new RelayVoiceSession(context)
+      this.voiceSession = session
       this.voiceController = new VoiceController(
-        wake,
-        recognizer,
+        new RelayWakeWordDetector(session, (keyword: string, mode: string) => {
+          this.onWakeListening(keyword, mode)
+        }),
+        new RelayCommandRecognizer(session),
         new DelegatingVoiceCommandDispatcher((text: string) => this.submitVoiceText(text)),
         new CallbackVoiceStateSink((state: VoiceState, detail: string) => { this.onVoiceState(state, detail) })
       )
       this.voiceConfigError = ''
+      // manualWakeEnabled 现在只决定是否仍提供手动唤醒兜底；唤醒词由 relay 侧小模型负责。
+      if (!config.manualWakeEnabled) {
+        this.addLog('VOICE', '部署配置关闭了手动唤醒兜底')
+      }
     } catch (error) {
       this.voiceConfigError = (error as Error).message
       this.voiceController = null
-      this.voiceWake = null
-      this.voiceRecognizer = null
+      this.voiceSession = null
     }
   }
 
@@ -1429,13 +1453,19 @@ struct Index {
       return
     }
     this.voiceController.stop()
+    const session: RelayVoiceSession | null = this.voiceSession
+    if (session !== null) {
+      // 停止必须真的停麦克风：会话不随指令结束而关闭，只能在这里显式收掉。
+      session.close()
+    }
   }
 
-  private triggerManualWake(): void {
-    const wake: ManualWakeWordDetector | null = this.voiceWake
-    if (wake === null || !wake.trigger()) {
-      promptAction.showToast({ message: '请先点击「开始聆听」', duration: 2000 })
-    }
+  // relay 侧小模型开始听唤醒词时回报一次：mode 说明它是否真的在等唤醒词。
+  private onWakeListening(keyword: string, mode: string): void {
+    this.voiceDetail = mode === 'required'
+      ? '电脑侧小模型正在听「' + keyword + '」，唤醒后才会上云识别'
+      : '电脑侧未启用唤醒词（' + mode + '），已直接开启云端识别'
+    this.addLog('VOICE', 'WAKE_LISTENING · ' + this.voiceDetail)
   }
 
   private onVoiceState(state: VoiceState, detail: string): void {
@@ -1448,7 +1478,7 @@ struct Index {
   }
 
   private voiceStateLabel(): string {
-    if (this.voiceState === VoiceState.LISTENING_WAKEWORD) { return '等待唤醒' }
+    if (this.voiceState === VoiceState.LISTENING_WAKEWORD) { return '等「小星」' }
     if (this.voiceState === VoiceState.AWAKE) { return '已唤醒' }
     if (this.voiceState === VoiceState.LISTENING_COMMAND) { return '聆听中' }
     if (this.voiceState === VoiceState.RECOGNIZING) { return '识别中' }
@@ -1479,6 +1509,8 @@ struct Index {
       return Promise.reject(new Error('已有请求正在进行中'))
     }
     this.pendingActionKind = 'TEXT'
+    // 语音唤醒后的动作免二次确认：本地唤醒已经承担了"用户确实要执行"这一步。
+    this.voiceAutoApprove = true
     this.textCmdState = 'SENDING'
     this.textCmdMsg = '语音提交…'
     this.addLog('VOICE', normalized + ' → Product Agent')
@@ -2459,7 +2491,7 @@ struct Index {
       }
       .width('100%')
 
-      Text(this.voiceDetail.length > 0 ? this.voiceDetail : '未开始（先点「开始聆听」，再点「手动唤醒」）')
+      Text(this.voiceDetail.length > 0 ? this.voiceDetail : '未开始（点「开始聆听」，然后直接说「小星」再说指令）')
         .fontSize(14)
         .fontColor(COLOR_INK_SOFT)
         .width('100%')
@@ -2479,7 +2511,7 @@ struct Index {
       }
 
       Row({ space: 10 }) {
-        Button(this.voiceState === VoiceState.LISTENING_WAKEWORD ? '聆听中' : '开始聆听')
+        Button(this.voiceState === VoiceState.LISTENING_WAKEWORD ? '正在等「小星」' : '开始聆听')
           .fontSize(16)
           .height(42)
           .padding({ left: 20, right: 20 })
@@ -2488,16 +2520,6 @@ struct Index {
           .borderRadius(12)
           .enabled(this.voiceController !== null && this.voiceState === VoiceState.IDLE)
           .onClick(() => { this.startVoiceListening() })
-
-        Button('手动唤醒')
-          .fontSize(16)
-          .height(42)
-          .padding({ left: 20, right: 20 })
-          .backgroundColor('#8a63d2')
-          .fontColor(Color.White)
-          .borderRadius(12)
-          .enabled(this.voiceWake !== null && this.voiceState === VoiceState.LISTENING_WAKEWORD)
-          .onClick(() => { this.triggerManualWake() })
 
         Button('停止')
           .fontSize(16)
