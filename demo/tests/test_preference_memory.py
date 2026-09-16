@@ -13,12 +13,31 @@ class PreferenceMemoryTests(unittest.TestCase):
             path = Path(temporary) / "preferences.json"
             memory = PreferenceMemory(path)
             self.assertIsNone(memory.snapshot().preferred_temperature)
-            memory.set("preferred_temperature", "26 °C")
-            memory.set("preferred_light_mode", "柔和")
+            memory.set_many(
+                {
+                    "preferred_temperature": "26 °C",
+                    "preferred_light_mode": "AUTO",
+                    "preferred_light_brightness": "65%",
+                    "preferred_curtain_position": "OPEN",
+                }
+            )
             reopened = PreferenceMemory(path)
             self.assertEqual(reopened.get("preferred_temperature"), "26 °C")
-            self.assertEqual(reopened.get("preferred_light_mode"), "柔和")
-            self.assertIsNone(reopened.get("preferred_curtain_position"))
+            self.assertEqual(reopened.get("preferred_light_mode"), "AUTO")
+            self.assertEqual(reopened.get("preferred_light_brightness"), "65%")
+            self.assertEqual(reopened.get("preferred_curtain_position"), "OPEN")
+
+    def test_old_three_key_store_is_migrated_in_memory(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "preferences.json"
+            path.write_text(
+                '{"preferred_temperature":"25 °C","preferred_light_mode":"REMOTE","preferred_curtain_position":null}',
+                encoding="utf-8",
+            )
+            memory = PreferenceMemory(path)
+            self.assertEqual(memory.get("preferred_temperature"), "25 °C")
+            self.assertEqual(memory.get("preferred_light_mode"), "REMOTE")
+            self.assertIsNone(memory.get("preferred_light_brightness"))
 
     def test_invalid_key_value_and_schema_fail_closed(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
