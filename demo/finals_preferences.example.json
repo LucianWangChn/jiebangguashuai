@@ -1,6 +1,6 @@
 {
-  "preferred_brightness_percent": 65,
-  "preferred_curtain_position": "OPEN",
-  "preferred_temperature_c": 25.0,
-  "preferred_light_mode": "AUTO"
+  "preferred_temperature": "26 °C",
+  "preferred_light_mode": "AUTO",
+  "preferred_light_brightness": "65%",
+  "preferred_curtain_position": "OPEN"
 }
