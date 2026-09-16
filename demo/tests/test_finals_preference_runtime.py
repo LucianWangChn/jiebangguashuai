@@ -43,10 +43,11 @@ class FinalsPreferenceRuntimeTests(unittest.TestCase):
             "CLOSED",
         )
 
-    def test_classifies_write_query_and_apply(self) -> None:
+    def test_classifies_write_query_apply_and_homecoming(self) -> None:
         self.assertEqual(classify_preference_text("记住我喜欢自动灯光"), "write")
         self.assertEqual(classify_preference_text("你还记得我的习惯吗"), "query")
         self.assertEqual(classify_preference_text("按我的习惯来"), "apply")
+        self.assertEqual(classify_preference_text("我马上回家"), "apply")
         self.assertIsNone(classify_preference_text("帮我开灯"))
 
     def test_seeded_values_survive_reopen_and_have_stable_summary(self) -> None:
