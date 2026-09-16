@@ -38,6 +38,8 @@ export interface RelayAsrCallbacks {
   onAudioBegin?: () => void
   onAudio?: (pcm: ArrayBuffer) => void
   onAudioEnd?: () => void
+  // 云端（ASR）级别的问题：relay 会自己回到等待唤醒词阶段，因此这不是致命错误。
+  onNotice?: (detail: string) => void
   onError: (detail: string) => void
 }
 
@@ -202,7 +204,9 @@ export class RelayAsrClient {
           this.fail(callbacks, '云端未返回有效识别文本')
           return
         }
-        this.terminal = true
+        // 注意：这里绝不能置 terminal。多轮对话下一条指令结束后麦克风仍要持续上传
+        // （否则「小星」再也唤不醒），随后的 speak 请求也必须发得出去。
+        // terminal 只保留给真正的传输故障。
         callbacks.onFinal(text)
         return
       }
@@ -213,13 +217,24 @@ export class RelayAsrClient {
     }
 
     if (type === 'asr_ended' || type === 'cloud_closed') {
-      this.fail(callbacks, type === 'asr_ended' ? '识别结束但未返回最终文本' : '云端会话提前结束')
+      // 云端会话结束/掉线不是传输故障：relay 会退回等待唤醒词阶段并重新广播 wake_listening。
+      const ended: string = type === 'asr_ended' ? '识别结束但未返回最终文本' : '云端会话提前结束'
+      if (callbacks.onNotice !== undefined) {
+        callbacks.onNotice(ended)
+        return
+      }
+      this.fail(callbacks, ended)
       return
     }
 
     if (type === 'asr_error' || type === 'protocol_error') {
       const detail: string = event.error === undefined ? type : event.error
-      this.fail(callbacks, '语音服务错误：' + detail)
+      const message: string = '语音服务错误：' + detail
+      if (type === 'asr_error' && callbacks.onNotice !== undefined) {
+        callbacks.onNotice(message)
+        return
+      }
+      this.fail(callbacks, message)
       return
     }
 

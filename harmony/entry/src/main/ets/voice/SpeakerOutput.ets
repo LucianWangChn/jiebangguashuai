@@ -2,22 +2,64 @@
 //
 // 「小星」的语音回复由电脑侧 SIS RTTS 合成后，经同一条 relay WebSocket 以二进制帧送回，
 // 这里用 AudioRenderer 的 writeData 回调把它喂给扬声器。
+//
+// 一个容易踩的坑：audio_begin 之后 PCM 帧是毫秒级到达的，而 createAudioRenderer 要几十到
+// 几百毫秒。因此 begin() 必须**先**开始收帧再创建渲染器，否则整段语音会在渲染器就绪前被丢掉，
+// 表现为"有反应但没声音"。
+//
 // 本文件不持有云端凭据、不解析设备命令，也不依赖 Gateway。
 
 import audio from '@ohos.multimedia.audio'
 
 export const SPEAKER_SAMPLE_RATE: number = 16000
+const MAX_QUEUED_BYTES: number = SPEAKER_SAMPLE_RATE * 2 * 30 // 30 秒上限，防御性
 
 export class SpeakerOutput {
   private renderer: audio.AudioRenderer | null = null
   private chunk: Uint8Array = new Uint8Array(0)
   private offset: number = 0
   private queued: number = 0
-  private closed: boolean = false
+  private accepting: boolean = false
+  private finishing: boolean = false
+  private received: number = 0
+  private filled: number = 0
+  private reporter: (detail: string) => void = (detail: string) => {}
+  // audio_begin 与 audio_end 几乎同时到达，而创建渲染器是异步的。end() 必须先等
+  // begin() 完成，否则会在渲染器就绪前 teardown，把整段音频清成静音。
+  private beginSignal: Promise<void> = Promise.resolve()
+  private beginResolve: (() => void) | null = null
 
-  // 开始一次播报：创建并启动渲染器，随后 push() 进来的 PCM 会被连续播放。
+  // 字节级进度上报：出问题时能直接分清"没收到"还是"收到但没播"。
+  setReporter(reporter: (detail: string) => void): void {
+    this.reporter = reporter
+  }
+
+  // 开始一次播报。先进入收帧状态，再异步创建渲染器；这中间的帧会进缓冲区而不是被丢弃。
   async begin(): Promise<void> {
-    await this.release()
+    this.beginSignal = new Promise<void>((resolve: () => void) => {
+      this.beginResolve = resolve
+    })
+    try {
+      await this.beginInner()
+    } finally {
+      const resolve: (() => void) | null = this.beginResolve
+      this.beginResolve = null
+      if (resolve !== null) {
+        resolve()
+      }
+    }
+  }
+
+  private async beginInner(): Promise<void> {
+    await this.teardown()
+    this.chunk = new Uint8Array(0)
+    this.offset = 0
+    this.queued = 0
+    this.accepting = true
+    this.finishing = false
+    this.received = 0
+    this.filled = 0
+
     const options: audio.AudioRendererOptions = {
       streamInfo: {
         samplingRate: audio.AudioSamplingRate.SAMPLE_RATE_16000,
@@ -33,10 +75,6 @@ export class SpeakerOutput {
     }
     const renderer: audio.AudioRenderer = await audio.createAudioRenderer(options)
     this.renderer = renderer
-    this.closed = false
-    this.chunk = new Uint8Array(0)
-    this.offset = 0
-    this.queued = 0
     renderer.on('writeData', (buffer: ArrayBuffer) => {
       const view: Uint8Array = new Uint8Array(buffer)
       const written: number = this.fill(view)
@@ -50,7 +88,7 @@ export class SpeakerOutput {
   }
 
   push(pcm: ArrayBuffer): void {
-    if (this.closed) {
+    if (!this.accepting || this.finishing) {
       return
     }
     const incoming: Uint8Array = new Uint8Array(pcm)
@@ -66,30 +104,54 @@ export class SpeakerOutput {
     }
     this.offset = 0
     this.queued += incoming.length
+    this.received += incoming.length
+    if (this.queued > MAX_QUEUED_BYTES) {
+      // 只可能在 relay 行为异常时触发：丢弃最旧的整块，避免无限增长。
+      this.chunk = new Uint8Array(0)
+      this.offset = 0
+      this.queued = 0
+    }
   }
 
   // 等待队列播完后释放渲染器；播放时长按 PCM 时长估算，另加一点收尾余量。
   async end(): Promise<void> {
-    const total: number = this.queued
-    if (this.renderer === null) {
-      this.closed = true
-      return
+    // Wait for the renderer to exist before judging the queue, otherwise a fast
+    // audio_end would tear down a begin() that is still creating the renderer.
+    try {
+      await this.beginSignal
+    } catch (error) {
+      // begin() 失败已经由调用方记录；这里只负责继续收尾。
     }
-    if (total > 0) {
+    this.finishing = true
+    const total: number = this.queued
+    if (this.renderer !== null && total > 0) {
       const seconds: number = total / (SPEAKER_SAMPLE_RATE * 2)
-      const deadline: number = Date.now() + Math.ceil(seconds * 1000) + 400
+      const deadline: number = Date.now() + Math.ceil(seconds * 1000) + 600
       while (this.queued > 0 && Date.now() < deadline) {
         await SpeakerOutput.sleep(50)
       }
-      await SpeakerOutput.sleep(200)
+      await SpeakerOutput.sleep(250)
     }
-    await this.release()
+    this.reporter('播报结束：收到 ' + this.received.toString() + ' 字节，实际送入渲染器 '
+      + this.filled.toString() + ' 字节')
+    await this.teardown()
   }
 
   async release(): Promise<void> {
-    this.closed = true
+    await this.teardown()
+  }
+
+  isPlaying(): boolean {
+    return this.renderer !== null
+  }
+
+  private async teardown(): Promise<void> {
+    this.accepting = false
     const renderer: audio.AudioRenderer | null = this.renderer
     this.renderer = null
+    this.chunk = new Uint8Array(0)
+    this.offset = 0
+    this.queued = 0
     if (renderer === null) {
       return
     }
@@ -110,10 +172,6 @@ export class SpeakerOutput {
     }
   }
 
-  isPlaying(): boolean {
-    return this.renderer !== null
-  }
-
   private fill(target: Uint8Array): number {
     let written: number = 0
     while (written < target.length) {
@@ -128,6 +186,7 @@ export class SpeakerOutput {
       written += take
     }
     if (written > 0) {
+      this.filled += written
       this.queued -= written
       if (this.queued < 0) {
         this.queued = 0

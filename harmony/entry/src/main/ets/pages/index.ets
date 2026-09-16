@@ -28,6 +28,8 @@ import { RelayCommandRecognizer, RelayVoiceSession, RelayWakeWordDetector } from
 import { VoiceDeployment, VoiceDeploymentConfig } from '../voice/VoiceDeployment'
 
 const POLL_INTERVAL_MS: number = 3000
+// 12 次 × 3 秒 ≈ 36 秒：足够等到真终态，又不会让入口永久卡住。
+const MAX_TASK_RECOVERY_ATTEMPTS: number = 12
 const TASK_POLL_INTERVAL_MS: number = 800
 const TASK_POLL_LIMIT: number = 20
 const STALE_AGE_MS: number = 15000
@@ -875,6 +877,8 @@ struct Index {
   // 语音唤醒后的动作免二次确认：置位后 PENDING_AUTHORIZATION 直接由本地唤醒代替人工点击，
   // 但仍然是同一条 /api/v1/authorizations 调用，没有绕过 Agent 的授权闸门。
   private voiceAutoApprove: boolean = false
+  // 任务长时间无终态时的轮询计数：超过上限就释放请求入口，避免把语音入口永久锁死。
+  private taskRecoveryAttempts: number = 0
 
   // ---------- 非响应式内部状态 ----------
   private pollTimer: number = -1
@@ -922,6 +926,12 @@ struct Index {
     this.pollTimer = setInterval(() => { this.refresh() }, POLL_INTERVAL_MS)
     this.resumeActiveTask()
     this.configureVoice()
+    // 进页面即自动武装：麦克风只在电脑侧小模型听「小星」，说「小星」才开云端识别。
+    // 这样用户不需要先点一次「开始聆听」，一条指令结束后也会自动回到等待唤醒词。
+    if (this.voiceController !== null) {
+      this.startVoiceListening()
+      this.addLog('VOICE', '已自动开始等待「小星」（无需手动点击）')
+    }
     this.addLog('SYSTEM', '页面已加载，按 Product Agent HTTP MVP 开始轮询（3s）')
     this.pushMessage('agent',
       '您好，我是 Product Agent。可以用自然语言告诉我想做什么，例如「开灯」「把灯调成自动模式」「屋里有点暗」；涉及实体动作会先请求您的授权。')
@@ -1222,10 +1232,17 @@ struct Index {
         this.draftText = '' // 指令已执行，清空输入框
       }
       this.addLog('TASK', task.request_id + ' → SUCCESS')
-      this.pushMessage('agent', '已完成：' + (task.outcome !== null && task.outcome.length > 0 ? task.outcome : task.detail))
+      // 会话类回答：语义桥把 DeepSeek 的回复放在 detail 里，snapshot 为空说明没有设备动作。
+      const reply: string = this.conversationalReply(task)
+      if (reply.length > 0) {
+        this.pushMessage('agent', reply)
+      } else {
+        this.pushMessage('agent', '已完成：' + (task.outcome !== null && task.outcome.length > 0 ? task.outcome : task.detail))
+      }
       if (this.voiceAutoApprove) {
-        // 语音发起的动作由小星口头确认，回读结果已经在上面的 TaskRecord 里核对过。
-        this.speakReply(this.lightOn ? '好的，灯已经打开了。' : '好的，已经执行完成。')
+        // 语音发起的请求由小星念出回答：会话类直接念回复，设备动作念回读确认。
+        this.speakReply(reply.length > 0 ? reply
+          : (this.lightOn ? '好的，灯已经打开了。' : '好的，已经执行完成。'))
       }
       this.voiceAutoApprove = false
       this.refresh()
@@ -1271,7 +1288,9 @@ struct Index {
       this.pushMessage('agent', '需要补充信息：' + task.detail + '。请换一种说法重新描述。')
       promptAction.showToast({ message: 'Agent 需要补充信息：' + task.detail, duration: 2500 })
       // 指令没说清或被判为超出能力：让小星用语音如实回一句，用户不用盯着屏幕。
-      this.speakReply('抱歉，我没听清或者这件事我还做不到。可以说「把灯打开」或者「屋里有点暗」。')
+      const detail: string = task.detail.trim()
+      this.speakReply(this.looksSpeakable(detail) ? detail
+        : '抱歉，我没听清或者这件事我还做不到。可以说「把灯打开」或者「屋里有点暗」。')
     } else {
       this.pushMessage('agent', '执行失败：' + task.status + ' ' + task.detail)
       this.speakReply('抱歉，执行没有成功。')
@@ -1289,8 +1308,46 @@ struct Index {
     session.speak(text)
   }
 
+  // 会话类回答：语义桥把 DeepSeek 的回复放在 detail 里，snapshot 为空说明这次没有设备动作。
+  // 设备动作的 detail 是「Planner, Tool and readback completed」这类工程描述，不能念给用户。
+  private conversationalReply(task: TaskRecord): string {
+    if (task.snapshot !== null) {
+      return ''
+    }
+    const detail: string = task.detail.trim()
+    if (detail.length === 0) {
+      return ''
+    }
+    if (detail === 'Planner, Tool and readback completed' || detail === 'authorization required') {
+      return ''
+    }
+    return this.looksSpeakable(detail) ? detail : ''
+  }
+
+  // 只有中文自然语言才适合直接念出来：英文技术串（如 Agent 的能力边界说明）不念。
+  private looksSpeakable(text: string): boolean {
+    return /[\u4e00-\u9fff]/.test(text)
+  }
+
   private scheduleTaskRecovery(requestId: string, deviceId: string): void {
     if (!this.pageActive) {
+      return
+    }
+    // A task that never settles must not lock the request entry for ever: the
+    // in-flight guard would then reject every later voice command, the state
+    // machine would enter ERROR and the wake word would stop working.
+    this.taskRecoveryAttempts += 1
+    if (this.taskRecoveryAttempts > MAX_TASK_RECOVERY_ATTEMPTS) {
+      this.addLog('TASK', requestId + ' → 长时间无终态，释放请求入口')
+      this.pushMessage('agent', '这次请求没能确认结果，已经放开，可以重新说一次。')
+      this.taskRecoveryAttempts = 0
+      this.pendingRequestId = ''
+      this.pendingDeviceId = ''
+      this.pendingLightTarget = null
+      this.pendingModeTarget = null
+      this.pendingAuthorizationDecision = null
+      this.voiceAutoApprove = false
+      this.markPendingAction('FAILED', '长时间未确认，已释放')
       return
     }
     if (this.taskTimer !== -1) {
@@ -1419,6 +1476,7 @@ struct Index {
       const context: common.Context = getContext(this) as common.Context
       const session: RelayVoiceSession = new RelayVoiceSession(context)
       this.voiceSession = session
+      session.setNoticeHandler((detail: string) => { this.onVoiceNotice(detail) })
       this.voiceController = new VoiceController(
         new RelayWakeWordDetector(session, (keyword: string, mode: string) => {
           this.onWakeListening(keyword, mode)
@@ -1468,6 +1526,20 @@ struct Index {
     this.addLog('VOICE', 'WAKE_LISTENING · ' + this.voiceDetail)
   }
 
+  // 云端自愈类通知：relay 已经退回等待唤醒词，平板只需回到同一个状态，不进错误态。
+  private onVoiceNotice(detail: string): void {
+    this.addLog('VOICE', 'NOTICE · ' + detail)
+    const controller: VoiceController | null = this.voiceController
+    if (controller === null) {
+      return
+    }
+    if (this.voiceState !== VoiceState.IDLE && this.voiceState !== VoiceState.LISTENING_WAKEWORD) {
+      // 回到"等「小星」"，用户不必再点一次；说「小星」即可继续。
+      controller.start()
+      this.voiceDetail = '刚才没听清指令，继续等「小星」'
+    }
+  }
+
   private onVoiceState(state: VoiceState, detail: string): void {
     this.voiceState = state
     this.voiceDetail = detail
@@ -1511,6 +1583,7 @@ struct Index {
     this.pendingActionKind = 'TEXT'
     // 语音唤醒后的动作免二次确认：本地唤醒已经承担了"用户确实要执行"这一步。
     this.voiceAutoApprove = true
+    this.taskRecoveryAttempts = 0
     this.textCmdState = 'SENDING'
     this.textCmdMsg = '语音提交…'
     this.addLog('VOICE', normalized + ' → Product Agent')

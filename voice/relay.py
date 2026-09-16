@@ -105,8 +105,16 @@ async def _speak(websocket: Any, cache: TtsCache, text: str) -> None:
         return
     pcm = cache.get(phrase)
     if pcm is None:
-        pcm = await asyncio.to_thread(synthesize_realtime_pcm, phrase)
+        try:
+            pcm = await asyncio.to_thread(synthesize_realtime_pcm, phrase)
+        except Exception as exc:
+            print("SPEAK_FAILED text=%r error=%s" % (phrase, type(exc).__name__), flush=True)
+            await _send_event(websocket, {"type": "asr_error", "error": "tts " + type(exc).__name__})
+            return
         cache.put(phrase, pcm)
+    print("SPEAK text=%r pcm_bytes=%d seconds=%.2f cached=%s"
+          % (phrase, len(pcm), len(pcm) / 32000.0, "hit" if cache.get(phrase) is not None else "miss"),
+          flush=True)
     await _send_event(websocket, {
         "type": "audio_begin",
         "sample_rate": 16000,
@@ -139,6 +147,10 @@ async def _handler(
     events: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
     session: SisAsrSession | None = None
     wake_stream = wake_model.open_stream() if wake_model is not None else None
+    # The cloud session can die on its own (for example SIS.0304 "wait voice
+    # timeout" when nobody speaks after the wake word). That must not strand the
+    # tablet: the relay drops the dead session and returns to the wake phase.
+    cloud_dead = {"value": False}
     # The cloud send path blocks (the vendor SDK sleeps after every audio slice),
     # so the receive loop must never wait on it: if it does, websockets stops
     # reading the socket, the tablet's send queue fills up and the tablet drops
@@ -146,6 +158,11 @@ async def _handler(
     pending: asyncio.Queue = asyncio.Queue(maxsize=MAX_PENDING_FRAMES)
 
     def emit(event: dict[str, Any]) -> None:
+        # Only a real cloud failure marks the session dead. asr_ended / cloud_closed
+        # also fire on a normal close (the relay's own close_cloud), and treating
+        # those as death made the *next* wake tear down its freshly opened session.
+        if event.get("type") == "asr_error":
+            cloud_dead["value"] = True
         loop.call_soon_threadsafe(events.put_nowait, event)
 
     async def send_events() -> None:
@@ -180,6 +197,9 @@ async def _handler(
             await _send_event(websocket, {"type": "asr_error", "error": type(exc).__name__})
             return False
         session = candidate
+        # A fresh session is healthy by definition; clearing the flag here is what
+        # lets the second and later wake words work.
+        cloud_dead["value"] = False
         return True
 
     async def close_cloud() -> None:
@@ -188,12 +208,48 @@ async def _handler(
             return
         await flush()
         closing, session = session, None
-        await asyncio.to_thread(closing.finish)
+        cloud_dead["value"] = False
+        try:
+            await asyncio.to_thread(closing.finish)
+        except Exception:
+            # A session that the cloud already tore down cannot be finished again.
+            pass
+
+    async def recover_cloud() -> None:
+        """Drop a dead cloud session and resume listening for the wake word."""
+        nonlocal session
+        if session is None or not cloud_dead["value"]:
+            return
+        closing, session = session, None
+        cloud_dead["value"] = False
+        # Frames queued for the dead session are worthless; drop them before the
+        # drain task tries to push them and raises.
+        while not pending.empty():
+            try:
+                pending.get_nowait()
+            except asyncio.QueueEmpty:
+                break
+        try:
+            await asyncio.to_thread(closing.finish)
+        except Exception:
+            pass
+        if wake_stream is not None:
+            wake_stream.reset()
+            print("CLOUD_RECOVERED back_to_wake_phase", flush=True)
+            await _send_event(websocket, {
+                "type": "wake_listening",
+                "keyword": wake_model.keywords if wake_model is not None else "",
+                "mode": wake_state,
+                "recovered": True,
+            })
 
     sender = asyncio.create_task(send_events())
     drainer = asyncio.create_task(drain())
     try:
         async for inbound in websocket:
+            # A cloud session that died on its own must be replaced by the wake
+            # phase before this frame is interpreted.
+            await recover_cloud()
             if isinstance(inbound, bytes):
                 if session is not None:
                     await pending.put((session, inbound))
@@ -234,6 +290,7 @@ async def _handler(
                     wake_stream.reset()
             elif command == "speak":
                 text = str(message.get("text", "")) if isinstance(message, dict) else ""
+                print("SPEAK_REQUEST text=%r" % text[:60], flush=True)
                 await _speak(websocket, tts_cache, text)
             elif command == "stop":
                 break

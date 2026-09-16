@@ -35,12 +35,14 @@ export class RelayVoiceSession {
   private wakeHandler: WakeHandler | null = null
   private wakeError: ErrorHandler | null = null
   private listeningHandler: (keyword: string, mode: string) => void = () => {}
+  private noticeHandler: (detail: string) => void = () => {}
   private interimHandler: InterimHandler | null = null
   private finalHandler: FinalHandler | null = null
   private commandError: ErrorHandler | null = null
 
   constructor(context: common.Context) {
     this.context = context
+    this.speaker.setReporter((detail: string) => { this.noticeHandler(detail) })
   }
 
   // ---------- 适配 WakeWordDetector ----------
@@ -61,6 +63,11 @@ export class RelayVoiceSession {
   disarmWake(): void {
     this.wakeHandler = null
     this.wakeError = null
+  }
+
+  // 云端自愈类通知（ASR 掉线等）：只上报，不影响状态机。
+  setNoticeHandler(handler: (detail: string) => void): void {
+    this.noticeHandler = handler
   }
 
   // ---------- 适配 CommandRecognizer ----------
@@ -112,6 +119,19 @@ export class RelayVoiceSession {
 
   isOpen(): boolean {
     return this.open
+  }
+
+  // 把会话级错误同时交给当前阶段的处理者，并在两者都没有时记录到状态机错误里。
+  private reportError(detail: string): void {
+    const command: ErrorHandler | null = this.commandError
+    if (command !== null) {
+      command(detail)
+      return
+    }
+    const wake: ErrorHandler | null = this.wakeError
+    if (wake !== null) {
+      wake(detail)
+    }
   }
 
   private ensureOpen(onError: ErrorHandler): void {
@@ -171,8 +191,10 @@ export class RelayVoiceSession {
       },
       onAudioBegin: () => {
         this.speaking = true
+        // 播放失败必须能看见：静默吞掉会表现成"有反应但没声音"。
         this.speaker.begin().catch((error: Error) => {
           this.speaking = false
+          this.reportError('语音播报启动失败：' + error.message)
         })
       },
       onAudio: (pcm: ArrayBuffer) => {
@@ -183,7 +205,12 @@ export class RelayVoiceSession {
           this.speaking = false
         }).catch((error: Error) => {
           this.speaking = false
+          this.reportError('语音播报结束异常：' + error.message)
         })
+      },
+      onNotice: (detail: string) => {
+        // 云端掉线由 relay 自愈；这里只上报，绝不让状态机进入 ERROR。
+        this.noticeHandler(detail)
       },
       onError: (detail: string) => {
         const wake: ErrorHandler | null = this.wakeError
