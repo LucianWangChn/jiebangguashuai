@@ -188,6 +188,38 @@ def build_preference_application(snapshot: PreferenceSnapshot) -> tuple[list[str
     return applied, deferred
 
 
+def install_codearts_auto_submit_adapter() -> None:
+    """Make the finals response match the auto-Enter PLAN_ONLY launcher.
+
+    The base bridge owns the CodeArts launch path. The finals wrapper keeps that
+    implementation but replaces the stale user-facing message that previously
+    said a human still had to press Enter. The PLAN_ONLY safety boundary stays
+    unchanged: submission starts planning, not coding/flashing/cloud writes.
+    """
+    if getattr(base, "_finals_codearts_auto_submit", False):
+        return
+    original = base.launch_codearts_demo
+
+    def launch(body: dict, device_type: str, task_desc: str) -> tuple[int, str]:
+        status, raw = original(body, device_type, task_desc)
+        try:
+            task = json.loads(raw)
+        except (json.JSONDecodeError, TypeError):
+            return status, raw
+        if isinstance(task, dict) and status == 200:
+            task["detail"] = (
+                f"已把{device_type}接入需求自动提交给码道，正在执行受控 PLAN_ONLY 工程规划。"
+                "当前步骤只分析需求、跨层影响和验收计划，不修改仓库、不写云端、不烧录设备。"
+            )
+            task["codearts_auto_enter"] = True
+            task["codearts_mode"] = "PLAN_ONLY"
+            return status, json.dumps(task, ensure_ascii=False)
+        return status, raw
+
+    base.launch_codearts_demo = launch
+    setattr(base, "_finals_codearts_auto_submit", True)
+
+
 class FinalsAgentProxy(base.AgentProxy):
     """Stable semantic bridge plus durable, bounded user preferences."""
 
@@ -279,6 +311,7 @@ def main(argv: list[str] | None = None) -> int:
 
     memory = PreferenceMemory(Path(args.preference_store))
     snapshot = seed_default_preferences(memory)
+    install_codearts_auto_submit_adapter()
     base.BridgeHandler.proxy = FinalsAgentProxy(
         args.agent_base,
         base.DeepSeekClient(**ds),
