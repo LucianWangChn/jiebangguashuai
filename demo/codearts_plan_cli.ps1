@@ -16,6 +16,8 @@ if ([string]::IsNullOrWhiteSpace($WorkDir)) {
 $WorkDir = [IO.Path]::GetFullPath($WorkDir)
 $secretFile = Join-Path $root '.local\secrets\codearts.env'
 $validator = Join-Path $root 'engineering\tools\codearts-env-launcher.ps1'
+$localDemo = Join-Path $root '.local\demo'
+New-Item -ItemType Directory -Force -Path $localDemo | Out-Null
 
 function Read-StrictEnvFile([string]$Path) {
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
@@ -82,15 +84,17 @@ try {
         throw 'PLAN_ONLY prompt must stay inside the repository working tree.'
     }
 
-    # The visible child console inherits the validated process-only AK/SK. Secrets are
-    # never written to its command line or to the generated PLAN_ONLY prompt.
+    # The visible child console inherits validated process-only credentials.  The
+    # generated worker script contains paths and the fixed task only, never AK/SK.
     $env:JBG_FINALS_CODEARTS_PROMPT = $PromptFile
     $env:JBG_FINALS_CODEARTS_WORKDIR = $WorkDir
     $env:JBG_FINALS_CODEARTS_TITLE = $Title
     $env:JBG_FINALS_CODEARTS_MESSAGE = '请读取附件中的决赛 PLAN_ONLY 任务，先检查仓库现状，再输出需求分类、缺口、跨层影响、分阶段计划和验收矩阵。只做规划，不修改代码、不写云端、不烧录。'
 
-    $child = @'
+    $workerFile = Join-Path $localDemo 'codearts-finals-worker.ps1'
+    $worker = @'
 $ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
 $Host.UI.RawUI.WindowTitle = $env:JBG_FINALS_CODEARTS_TITLE
 Set-Location -LiteralPath $env:JBG_FINALS_CODEARTS_WORKDIR
 Write-Host '=== Xingju AI / CodeArts CLI / PLAN_ONLY ===' -ForegroundColor Cyan
@@ -102,9 +106,10 @@ $exitCode = $LASTEXITCODE
 Write-Host ''
 Write-Host ('CodeArts finished with exit=' + $exitCode) -ForegroundColor Cyan
 '@
+    [IO.File]::WriteAllText($workerFile, $worker, [Text.UTF8Encoding]::new($false))
 
     $process = Start-Process -FilePath 'pwsh' -ArgumentList @(
-        '-NoLogo', '-NoProfile', '-NoExit', '-Command', $child
+        '-NoLogo', '-NoProfile', '-NoExit', '-File', $workerFile
     ) -WorkingDirectory $WorkDir -PassThru
     Write-Host ("CODEARTS_FINALS_PLAN_STARTED pid=" + $process.Id)
     exit 0
