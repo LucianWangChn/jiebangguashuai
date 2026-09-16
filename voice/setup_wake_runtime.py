@@ -66,6 +66,7 @@ PURE_PACKAGES = [
     ("charset-normalizer", ["py3-none-any"], ""),
 ]
 NATIVE_PACKAGES = [
+    ("numpy", ["cp311", "win_amd64"], ""),
     ("sherpa-onnx", ["cp311", "win_amd64"], "1.13.8"),
     ("onnxruntime", ["cp311", "win_amd64"], ""),
 ]
