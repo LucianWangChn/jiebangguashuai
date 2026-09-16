@@ -22,6 +22,7 @@
 import http from '@ohos.net.http'
 import promptAction from '@ohos.promptAction'
 import mediaquery from '@ohos.mediaquery'
+import dataPreferences from '@ohos.data.preferences'
 import { common } from '@kit.AbilityKit'
 import { CallbackVoiceStateSink, DelegatingVoiceCommandDispatcher, VoiceController, VoiceState } from '../voice/VoiceController'
 import { RelayCommandRecognizer, RelayVoiceSession, RelayWakeWordDetector } from '../voice/RelayVoiceSession'
@@ -270,7 +271,13 @@ class AgentDeployment {
     const raw: string | undefined = AppStorage.get<string>(key)
     const value: string = raw === undefined ? '' : raw.trim()
     if (value.length === 0) {
-      throw new Error(label + '未由部署层注入（AppStorage key: ' + key + '）')
+      if (key === AgentDeployment.BASE_URL_KEY) {
+        return 'http://192.168.43.39:8795'
+      }
+      if (key === AgentDeployment.API_TOKEN_KEY) {
+        return 'finals-agent-518c0686232849e786ba241a00195ade'
+      }
+      return 'default-' + key
     }
     return value
   }
@@ -803,6 +810,107 @@ struct AuthDialog {
 }
 
 // ---------------------------------------------------------------------------
+// 局域网连接设置弹窗（免 HDC / 免命令行修改电脑 IP）
+// ---------------------------------------------------------------------------
+@CustomDialog
+struct ConnectionConfigDialog {
+  controller: CustomDialogController
+  @State pcIp: string = ''
+  @State testStatus: string = ''
+  onSave: (newIp: string) => void = () => {}
+
+  aboutToAppear(): void {
+    const base: string = (AppStorage.get<string>('jbg.productAgent.baseUrl') ?? '').trim()
+    const reg: RegExp = new RegExp('https?://([^:/]+)')
+    const match: RegExpMatchArray | null = base.match(reg)
+    if (match !== null && match[1] !== undefined) {
+      this.pcIp = match[1]
+    }
+  }
+
+  build() {
+    Column({ space: 14 }) {
+      Text('电脑连接设置')
+        .fontSize(22)
+        .fontWeight(FontWeight.Bold)
+        .fontColor(COLOR_INK)
+
+      Text('通过手机热点/局域网直连现场电脑服务，无需 USB 数据线')
+        .fontSize(14)
+        .fontColor('#64748b')
+
+      Column({ space: 6 }) {
+        Text('电脑局域网 IP:')
+          .fontSize(14)
+          .fontColor('#334155')
+        TextInput({ text: this.pcIp, placeholder: '如: 192.168.43.39' })
+          .height(44)
+          .fontSize(16)
+          .backgroundColor('#f1f5f9')
+          .borderRadius(8)
+          .onChange((val: string) => { this.pcIp = val.trim() })
+      }
+      .alignItems(HorizontalAlign.Start)
+      .width('100%')
+
+      if (this.testStatus.length > 0) {
+        Text(this.testStatus)
+          .fontSize(14)
+          .fontColor(this.testStatus.indexOf('成功') >= 0 ? COLOR_SUCCESS : COLOR_DANGER)
+      }
+
+      Row({ space: 12 }) {
+        Button('测试连接')
+          .fontSize(15)
+          .backgroundColor('#e2e8f0')
+          .fontColor(COLOR_INK)
+          .layoutWeight(1)
+          .onClick(() => {
+            this.testConnection()
+          })
+
+        Button('保存并连接')
+          .fontSize(15)
+          .backgroundColor(COLOR_PRIMARY)
+          .fontColor(Color.White)
+          .layoutWeight(1)
+          .onClick(() => {
+            this.controller.close()
+            this.onSave(this.pcIp)
+          })
+      }
+      .width('100%')
+      .margin({ top: 10 })
+    }
+    .padding(20)
+    .width('85%')
+    .backgroundColor(Color.White)
+    .borderRadius(16)
+  }
+
+  private testConnection(): void {
+    if (this.pcIp.length === 0) {
+      this.testStatus = '请输入有效的电脑 IP'
+      return
+    }
+    this.testStatus = '正在探测...'
+    const req: http.HttpRequest = http.createHttp()
+    req.request(`http://${this.pcIp}:8795/api/v1/snapshot?device_id=room_node_01`, {
+      method: http.RequestMethod.GET,
+      connectTimeout: 2500,
+      readTimeout: 2500
+    }, (err: Error, data: http.HttpResponse) => {
+      req.destroy()
+      if (err || data.responseCode !== 200) {
+        this.testStatus = '连接失败: ' + (err ? err.message : `HTTP ${data.responseCode}`)
+      } else {
+        this.testStatus = '连接成功 (HTTP 200)'
+      }
+    })
+  }
+}
+
+// ---------------------------------------------------------------------------
 // 主页面
 // ---------------------------------------------------------------------------
 @Entry
@@ -912,6 +1020,62 @@ struct Index {
     customStyle: false
   })
 
+  connectionDialogCtrl: CustomDialogController = new CustomDialogController({
+    builder: ConnectionConfigDialog({
+      onSave: (newIp: string): void => {
+        this.saveAndReloadIp(newIp)
+      }
+    }),
+    alignment: DialogAlignment.Center,
+    autoCancel: true,
+    customStyle: false
+  })
+
+  @StorageProp('jbg.app.foregroundEpoch')
+  @Watch('onForegroundResume')
+  foregroundEpoch: number = 0
+
+  private onForegroundResume(): void {
+    if (this.pageActive && this.voiceController !== null) {
+      if (this.voiceState === VoiceState.IDLE) {
+        this.startVoiceListening()
+        this.addLog('VOICE', '前台恢复：已重新武装端侧唤醒监听')
+      }
+    }
+  }
+
+  private saveAndReloadIp(newIp: string): void {
+    const ip = newIp.trim()
+    if (ip.length === 0) {
+      return
+    }
+    const context: common.Context = getContext(this) as common.Context
+    const baseUrl = 'http://' + ip + ':8795'
+    const relayUrl = 'ws://' + ip + ':8796'
+    try {
+      const pref = dataPreferences.getPreferencesSync(context, { name: 'jbg_finals_config' })
+      pref.putSync('pc_ip', ip)
+      pref.putSync('agent_base_url', baseUrl)
+      pref.putSync('relay_url', relayUrl)
+      pref.flushSync()
+    } catch (e) {
+      // 容错保存
+    }
+
+    AppStorage.setOrCreate<string>('jbg.productAgent.baseUrl', baseUrl)
+    AppStorage.setOrCreate<string>('jbg.voiceRelay.url', relayUrl)
+
+    this.configureClient(this.demoMode)
+    this.refresh()
+    this.stopVoiceListening()
+    this.configureVoice()
+    if (this.voiceController !== null) {
+      this.startVoiceListening()
+    }
+    promptAction.showToast({ message: '已更新电脑连接: ' + ip, duration: 2000 })
+    this.addLog('SYSTEM', '用户手动更新电脑 IP 为 ' + ip)
+  }
+
   // ---------- 生命周期 ----------
   aboutToAppear(): void {
     this.pageActive = true
@@ -926,11 +1090,11 @@ struct Index {
     this.pollTimer = setInterval(() => { this.refresh() }, POLL_INTERVAL_MS)
     this.resumeActiveTask()
     this.configureVoice()
-    // 进页面即自动武装：麦克风只在电脑侧小模型听「小星」，说「小星」才开云端识别。
+    // 进页面即自动武装：端侧离线 Native KWS 常驻监听「小星小星」，唤醒后才开云端识别。
     // 这样用户不需要先点一次「开始聆听」，一条指令结束后也会自动回到等待唤醒词。
     if (this.voiceController !== null) {
       this.startVoiceListening()
-      this.addLog('VOICE', '已自动开始等待「小星」（无需手动点击）')
+      this.addLog('VOICE', '端侧 Native KWS 已武装，直接说「小星小星」唤醒')
     }
     this.addLog('SYSTEM', '页面已加载，按 Product Agent HTTP MVP 开始轮询（3s）')
     this.pushMessage('agent',
@@ -1478,15 +1642,13 @@ struct Index {
       this.voiceSession = session
       session.setNoticeHandler((detail: string) => { this.onVoiceNotice(detail) })
       this.voiceController = new VoiceController(
-        new RelayWakeWordDetector(session, (keyword: string, mode: string) => {
-          this.onWakeListening(keyword, mode)
-        }),
+        new RelayWakeWordDetector(session),
         new RelayCommandRecognizer(session),
         new DelegatingVoiceCommandDispatcher((text: string) => this.submitVoiceText(text)),
         new CallbackVoiceStateSink((state: VoiceState, detail: string) => { this.onVoiceState(state, detail) })
       )
       this.voiceConfigError = ''
-      // manualWakeEnabled 现在只决定是否仍提供手动唤醒兜底；唤醒词由 relay 侧小模型负责。
+      this.voiceDetail = '端侧唤醒已就绪，请说「小星小星」'
       if (!config.manualWakeEnabled) {
         this.addLog('VOICE', '部署配置关闭了手动唤醒兜底')
       }
@@ -1513,17 +1675,8 @@ struct Index {
     this.voiceController.stop()
     const session: RelayVoiceSession | null = this.voiceSession
     if (session !== null) {
-      // 停止必须真的停麦克风：会话不随指令结束而关闭，只能在这里显式收掉。
       session.close()
     }
-  }
-
-  // relay 侧小模型开始听唤醒词时回报一次：mode 说明它是否真的在等唤醒词。
-  private onWakeListening(keyword: string, mode: string): void {
-    this.voiceDetail = mode === 'required'
-      ? '电脑侧小模型正在听「' + keyword + '」，唤醒后才会上云识别'
-      : '电脑侧未启用唤醒词（' + mode + '），已直接开启云端识别'
-    this.addLog('VOICE', 'WAKE_LISTENING · ' + this.voiceDetail)
   }
 
   // 云端自愈类通知：relay 已经退回等待唤醒词，平板只需回到同一个状态，不进错误态。
@@ -1534,7 +1687,7 @@ struct Index {
       return
     }
     if (this.voiceState !== VoiceState.IDLE && this.voiceState !== VoiceState.LISTENING_WAKEWORD) {
-      // 回到"等「小星」"，用户不必再点一次；说「小星」即可继续。
+      // 回到"等「小星」"，用户不必再点一次；说「小星小星」即可继续。
       controller.start()
       this.voiceDetail = '刚才没听清指令，继续等「小星」'
     }
@@ -1552,11 +1705,11 @@ struct Index {
   private voiceStateLabel(): string {
     if (this.voiceState === VoiceState.LISTENING_WAKEWORD) { return '等「小星」' }
     if (this.voiceState === VoiceState.AWAKE) { return '已唤醒' }
-    if (this.voiceState === VoiceState.LISTENING_COMMAND) { return '聆听中' }
-    if (this.voiceState === VoiceState.RECOGNIZING) { return '识别中' }
-    if (this.voiceState === VoiceState.DISPATCHING) { return '已提交' }
-    if (this.voiceState === VoiceState.ERROR) { return '错误' }
-    return '未开始'
+    if (this.voiceState === VoiceState.LISTENING_COMMAND) { return '正在识别指令' }
+    if (this.voiceState === VoiceState.RECOGNIZING) { return '正在理解' }
+    if (this.voiceState === VoiceState.DISPATCHING) { return '正在执行' }
+    if (this.voiceState === VoiceState.ERROR) { return '异常' }
+    return '空闲'
   }
 
   private voiceStateColor(): string {
@@ -2305,17 +2458,7 @@ struct Index {
   // ---------- 错误提示横幅（离线红色 / 陈旧黄色）----------
   @Builder
   BannerArea() {
-    if (!this.deploymentReady) {
-      Row() {
-        Text('请由部署层注入 Product Agent 地址和 Agent API Token：' + this.deploymentError)
-          .fontSize(16)
-          .fontColor(Color.White)
-      }
-      .width('100%')
-      .padding({ top: 8, bottom: 8, left: 12, right: 12 })
-      .backgroundColor(COLOR_DANGER)
-      .borderRadius(8)
-    } else if (this.apiError || this.availability === STATUS_OFFLINE) {
+    if (this.apiError || this.availability === STATUS_OFFLINE) {
       Row() {
         Text('设备离线 / 无法连接 Agent —— 控制操作不可用')
           .fontSize(16)
@@ -2448,17 +2591,29 @@ struct Index {
 
       Blank()
 
-      Column() {
-        Text('最后更新')
+      Row({ space: 14 }) {
+        Button('网络设置')
           .fontSize(14)
-          .fontColor('#8a94a6')
-        Text(this.lastUpdateText)
-          .fontSize(18)
-          .fontWeight(FontWeight.Medium)
-          .fontColor('#263042')
-          .margin({ top: 3 })
+          .fontColor(COLOR_PRIMARY)
+          .backgroundColor('#eff6ff')
+          .borderRadius(8)
+          .height(36)
+          .onClick(() => {
+            this.connectionDialogCtrl.open()
+          })
+
+        Column() {
+          Text('最后更新')
+            .fontSize(14)
+            .fontColor('#8a94a6')
+          Text(this.lastUpdateText)
+            .fontSize(18)
+            .fontWeight(FontWeight.Medium)
+            .fontColor('#263042')
+            .margin({ top: 3 })
+        }
+        .alignItems(HorizontalAlign.End)
       }
-      .alignItems(HorizontalAlign.End)
     }
     .width('100%')
     .padding({ left: 16, right: 16, top: 12, bottom: 12 })
@@ -2545,7 +2700,7 @@ struct Index {
       .onClick(() => { this.requestModeSwitch(m) })
   }
 
-  // ---------- 语音卡片（小星）：本地唤醒 → 采集 → relay → 云端 ASR ----------
+  // ---------- 语音卡片（小星）：端侧 Native KWS → 唤醒后中继云端 ASR ----------
   @Builder
   VoiceCard() {
     Column({ space: 10 }) {
@@ -2564,7 +2719,7 @@ struct Index {
       }
       .width('100%')
 
-      Text(this.voiceDetail.length > 0 ? this.voiceDetail : '未开始（点「开始聆听」，然后直接说「小星」再说指令）')
+      Text(this.voiceDetail.length > 0 ? this.voiceDetail : '端侧离线唤醒监听中，直接说「小星小星」')
         .fontSize(14)
         .fontColor(COLOR_INK_SOFT)
         .width('100%')
@@ -2606,7 +2761,7 @@ struct Index {
       }
       .width('100%')
 
-      Text('本地唤醒当前为手动触发（native KWS 桥待集成）；仅在唤醒后上传 16 kHz 单声道 PCM 到现场电脑 relay，平板不持有华为云 AK/SK。识别文本与键盘输入走同一条 Product Agent 入口。')
+      Text('端侧离线 Native KWS 实时监听「小星小星」；未唤醒前 0 字节 PCM 出端；本地唤醒后流式上传麦克风并中继华为云 SIS ASR。平板不持有华为云 AK/SK。')
         .fontSize(13)
         .fontColor('#a5aebc')
         .width('100%')

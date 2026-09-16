@@ -23,6 +23,7 @@ TABLET_VOICE_FILES = [
     "WakeWordDetectors.ets",
     "RelayVoiceSession.ets",
     "SpeakerOutput.ets",
+    "NativeKwsWakeWordDetector.ets",
 ]
 
 
@@ -141,20 +142,23 @@ class TabletVoiceBoundaryTests(unittest.TestCase):
         self.assertNotIn("/api/v1/requests", submit_body)
         self.assertIn("canOperate()", submit_body)
 
-    def test_wake_word_runs_on_the_relay_and_gates_the_cloud(self):
-        """唤醒词由电脑侧小模型负责；平板不再自带唤醒检测。"""
-        wake = _read(ROOT / "voice" / "wake.py")
-        self.assertIn("KeywordSpotter", wake)
-        self.assertIn("DEFAULT_KEYWORDS", wake)
-        self.assertIn("load_model", wake)
-        relay = _read(ROOT / "voice" / "relay.py")
-        # 门控：start 只进唤醒阶段，只有命中才 open_cloud()。
-        self.assertIn("wake_listening", relay)
-        self.assertIn("wake_stream.feed(inbound)", relay)
-        self.assertIn("if hit and await open_cloud()", relay)
-        for name, text in self.voice_texts.items():
-            self.assertNotIn("sherpa", text.lower(), f"{name} 不得内嵌唤醒模型")
-        self.assertIn("wake_listening", self.voice_texts["RelayAsrClient.ets"])
+    def test_native_kws_runs_on_tablet_and_gates_pcm_transmission(self):
+        """端侧离线 Native KWS：平板原生运行 sherpa-onnx KWS，命中前向电脑中继发送 0 字节 PCM。"""
+        detector = self.voice_texts["NativeKwsWakeWordDetector.ets"]
+        self.assertIn("KeywordSpotter", detector)
+        self.assertIn("sampleRate = 16000", detector)
+        self.assertIn("keywordsScore", detector)
+        self.assertIn("feedPcm", detector)
+
+        session = self.voice_texts["RelayVoiceSession.ets"]
+        self.assertIn("SessionPhase.WAIT_WAKE", session)
+        self.assertIn("SessionPhase.COMMAND_ASR", session)
+        self.assertIn("this.nativeKws.feedPcm(frame)", session)
+        self.assertIn("this.relay.sendPcm(frame)", session)
+
+        finals_relay = _read(ROOT / "voice" / "finals_relay.py")
+        self.assertNotIn("KeywordSpotter", finals_relay)
+        self.assertNotIn("WakeWordModel", finals_relay)
 
     def test_voice_action_skips_the_manual_tap_but_keeps_the_gate(self):
         """语音唤醒后的动作免二次确认，但仍然是同一条授权调用。"""
@@ -176,7 +180,7 @@ class TabletVoiceBoundaryTests(unittest.TestCase):
 
     def test_relay_audio_events_reach_the_session(self):
         client = self.voice_texts["RelayAsrClient.ets"]
-        for event in ("audio_begin", "audio_end", "wake", "wake_listening"):
+        for event in ("audio_begin", "audio_end", "asr_result", "asr_ended"):
             self.assertIn(event, client)
         session = self.voice_texts["RelayVoiceSession.ets"]
         self.assertIn("onAudioBegin", session)

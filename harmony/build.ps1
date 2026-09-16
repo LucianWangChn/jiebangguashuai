@@ -75,21 +75,64 @@ if (-not (Test-Path -LiteralPath (Join-Path $javaHome 'bin\java.exe'))) {
     throw "DevEco bundled JBR was not found: $javaHome"
 }
 
+$pureOhosSdk = "C:\Users\wangchenxu\AppData\Local\OpenHarmony\Sdk"
+if (-not (Test-Path -LiteralPath $pureOhosSdk)) {
+    $pureOhosCandidate = Join-Path $env:LOCALAPPDATA 'OpenHarmony\Sdk'
+    if (Test-Path -LiteralPath $pureOhosCandidate) { $pureOhosSdk = $pureOhosCandidate }
+}
+if (Test-Path -LiteralPath $pureOhosSdk) {
+    $sdkHome = $pureOhosSdk
+}
+
 $previousSdkHome = $env:DEVECO_SDK_HOME
 $previousOhosSdkHome = $env:OHOS_BASE_SDK_HOME
 $previousJavaHome = $env:JAVA_HOME
 $previousNodeHome = $env:NODE_HOME
 $previousPath = $env:PATH
 $env:DEVECO_SDK_HOME = $sdkHome
-# runtimeOS=OpenHarmony uses OHOS_BASE_SDK_HOME (HarmonyOS uses DEVECO_SDK_HOME).
-# Callers may preset OHOS_BASE_SDK_HOME to a pure OpenHarmony SDK; otherwise fall back to the DevEco SDK.
 if (-not [string]::IsNullOrWhiteSpace($env:OHOS_BASE_SDK_HOME)) {
     $sdkHome = $env:OHOS_BASE_SDK_HOME
 }
+$env:DEVECO_SDK_HOME = $sdkHome
 $env:OHOS_BASE_SDK_HOME = $sdkHome
 $env:JAVA_HOME = $javaHome
 $env:NODE_HOME = $nodeHome
 $env:PATH = "$nodeHome;$javaHome\bin;$(Split-Path -Parent $ohpm);$(Split-Path -Parent $hvigor);$previousPath"
+
+# 确保本地 HAR 依赖就绪
+$libsDir = Join-Path $harmonyRoot 'entry\libs'
+New-Item -ItemType Directory -Force -Path $libsDir | Out-Null
+$targetHar = Join-Path $libsDir 'sherpa_onnx-1.13.3.har'
+if (-not (Test-Path -LiteralPath $targetHar)) {
+    $srcHar = Join-Path $harmonyRoot '..\.local\tmp\sherpa_onnx.har'
+    if (Test-Path -LiteralPath $srcHar) {
+        Copy-Item -LiteralPath $srcHar -Destination $targetHar -Force
+    }
+}
+
+# 确保端侧 KWS 模型与关键词文件就绪（进入 rawfile/kws）
+$rawKwsDir = Join-Path $harmonyRoot 'entry\src\main\resources\rawfile\kws'
+New-Item -ItemType Directory -Force -Path $rawKwsDir | Out-Null
+$kwsModelSrc = Join-Path $harmonyRoot '..\.local\models\sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20'
+if (Test-Path -LiteralPath $kwsModelSrc) {
+    $map = @{
+        'encoder-epoch-13-avg-2-chunk-8-left-64.int8.onnx' = 'encoder.int8.onnx'
+        'decoder-epoch-13-avg-2-chunk-8-left-64.onnx' = 'decoder.onnx'
+        'joiner-epoch-13-avg-2-chunk-8-left-64.int8.onnx' = 'joiner.int8.onnx'
+        'tokens.txt' = 'tokens.txt'
+    }
+    foreach ($k in $map.Keys) {
+        $srcFile = Join-Path $kwsModelSrc $k
+        $dstFile = Join-Path $rawKwsDir $map[$k]
+        if ((Test-Path -LiteralPath $srcFile) -and -not (Test-Path -LiteralPath $dstFile)) {
+            Copy-Item -LiteralPath $srcFile -Destination $dstFile -Force
+        }
+    }
+    $kwFile = Join-Path $rawKwsDir 'keywords.txt'
+    if (-not (Test-Path -LiteralPath $kwFile)) {
+        "x iǎo x īng x iǎo x īng @小星小星`nx iǎo x īng @小星" | Set-Content -LiteralPath $kwFile -Encoding UTF8
+    }
+}
 
 Push-Location $harmonyRoot
 try {

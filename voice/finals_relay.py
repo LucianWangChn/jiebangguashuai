@@ -1,13 +1,8 @@
-"""Finals-specific XiaoXing relay.
+"""Finals-specific XiaoXing voice relay (post-wake ASR & TTS).
 
-The production relay remains generic. This wrapper freezes the contest dialogue:
-- wake word -> tablet hears ``我在。`` before command ASR opens;
-- speaker feedback and the tail of ``小星小星`` are drained locally;
-- later replies still use the same SIS RTTS channel;
-- fixed stage replies are normalized from the last recognized command.
-
-No device command is executed here. Final text still goes through Harmony ->
-Product Agent -> Gateway. This module only owns audio/KWS/ASR/TTS transport.
+Tablet performs native on-device KWS for "小星小星". Once awakened, tablet connects/starts
+this relay over LAN to perform Huawei SIS streaming ASR and receive TTS audio PCM.
+No wake word detection runs on this computer relay.
 """
 
 from __future__ import annotations
@@ -20,9 +15,6 @@ from typing import Any
 
 from voice.relay import REPO_ROOT, MAX_PENDING_FRAMES, TTS_CHUNK_BYTES, TtsCache, _loopback, _send_event
 from voice.sis import SisAsrSession, SisSettings, synthesize_realtime_pcm
-from voice.wake import WakeWordModel, WakeWordUnavailable, load_model
-
-POST_TTS_DRAIN_FRAMES = 16  # 16 x 40 ms = 640 ms of local echo/tail discarded.
 
 HOME_REPLY = (
     "欢迎回家。已按你的习惯准备：灯光自动、亮度65%、空调26度、窗帘打开。"
@@ -75,8 +67,6 @@ async def _handler(
     websocket: Any,
     *,
     token: str,
-    wake_model: WakeWordModel,
-    wake_state: str,
     cache: TtsCache,
 ) -> None:
     headers = getattr(websocket, "request_headers", None)
@@ -90,17 +80,11 @@ async def _handler(
     loop = asyncio.get_running_loop()
     events: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
     pending: asyncio.Queue[tuple[SisAsrSession, bytes]] = asyncio.Queue(maxsize=MAX_PENDING_FRAMES)
-    wake_stream = wake_model.open_stream()
     session: SisAsrSession | None = None
-    phase = "wake"  # wake | ack_drain | command | post_tts_drain
-    drain_frames = 0
     last_command = ""
-    cloud_dead = False
 
     def emit(event: dict[str, Any]) -> None:
-        nonlocal last_command, cloud_dead
-        if event.get("type") == "asr_error":
-            cloud_dead = True
+        nonlocal last_command
         if event.get("type") == "asr_result" and event.get("final") is True:
             text = str(event.get("text", "")).strip()
             if text:
@@ -121,7 +105,7 @@ async def _handler(
                 continue
 
     async def open_cloud() -> bool:
-        nonlocal session, cloud_dead
+        nonlocal session
         candidate = SisAsrSession(SisSettings.from_environment(), emit)
         try:
             await asyncio.to_thread(candidate.open)
@@ -129,14 +113,13 @@ async def _handler(
             await _send_event(websocket, {"type": "asr_error", "error": type(exc).__name__})
             return False
         session = candidate
-        cloud_dead = False
+        await _send_event(websocket, {"type": "asr_started"})
         return True
 
     async def close_cloud() -> None:
-        nonlocal session, cloud_dead
+        nonlocal session
         current = session
         session = None
-        cloud_dead = False
         if current is None:
             return
         deadline = loop.time() + 5.0
@@ -146,64 +129,15 @@ async def _handler(
             await asyncio.to_thread(current.finish)
         except Exception:
             pass
-
-    async def back_to_wake(recovered: bool = False) -> None:
-        nonlocal phase, drain_frames
-        await close_cloud()
-        while not pending.empty():
-            try:
-                pending.get_nowait()
-            except asyncio.QueueEmpty:
-                break
-        wake_stream.reset()
-        phase = "wake"
-        drain_frames = 0
-        await _send_event(
-            websocket,
-            {
-                "type": "wake_listening",
-                "keyword": wake_model.keywords,
-                "mode": wake_state,
-                "recovered": recovered,
-            },
-        )
+        await _send_event(websocket, {"type": "asr_ended"})
 
     sender = asyncio.create_task(send_events())
     drainer = asyncio.create_task(drain_cloud_audio())
     try:
         async for inbound in websocket:
-            if cloud_dead:
-                await back_to_wake(recovered=True)
-
             if isinstance(inbound, bytes):
-                if phase in ("ack_drain", "post_tts_drain"):
-                    drain_frames -= 1
-                    if drain_frames <= 0:
-                        if phase == "ack_drain":
-                            if await open_cloud():
-                                phase = "command"
-                                # Only now tell Harmony that wake is complete. The user has
-                                # already heard "我在。", and cloud ASR starts from clean audio.
-                                await _send_event(websocket, {"type": "wake", "keyword": "小星小星"})
-                            else:
-                                await back_to_wake(recovered=True)
-                        else:
-                            wake_stream.reset()
-                            phase = "wake"
-                    continue
-                if phase == "command" and session is not None:
+                if session is not None:
                     await pending.put((session, inbound))
-                    continue
-                if phase == "wake":
-                    hit = wake_stream.feed(inbound)
-                    if hit:
-                        phase = "ack_drain"
-                        drain_frames = POST_TTS_DRAIN_FRAMES
-                        # Cloud stays closed while the wake acknowledgement plays.
-                        # Mic frames are discarded in ack_drain so the tail of the wake
-                        # word and the tablet's speaker cannot become the command.
-                        await _speak_pcm(websocket, cache, "我在。")
-                    continue
                 continue
 
             try:
@@ -214,17 +148,15 @@ async def _handler(
             command = message.get("type") if isinstance(message, dict) else ""
 
             if command == "start":
-                if phase == "command" or session is not None:
-                    await back_to_wake()
-                else:
-                    wake_stream.reset()
-                    phase = "wake"
-                    await _send_event(
-                        websocket,
-                        {"type": "wake_listening", "keyword": "小星小星", "mode": wake_state},
-                    )
+                await close_cloud()
+                while not pending.empty():
+                    try:
+                        pending.get_nowait()
+                    except asyncio.QueueEmpty:
+                        break
+                await open_cloud()
             elif command == "end":
-                await back_to_wake()
+                await close_cloud()
             elif command == "speak":
                 requested = str(message.get("text", "")) if isinstance(message, dict) else ""
                 spoken = _fixed_reply(last_command, requested)
@@ -233,8 +165,6 @@ async def _handler(
                     % (last_command[:80], requested[:80], spoken[:80]),
                     flush=True,
                 )
-                phase = "post_tts_drain"
-                drain_frames = POST_TTS_DRAIN_FRAMES
                 await _speak_pcm(websocket, cache, spoken)
             elif command == "stop":
                 break
@@ -246,7 +176,7 @@ async def _handler(
         await close_cloud()
 
 
-async def serve(host: str, port: int, token: str, model: WakeWordModel, state: str) -> None:
+async def serve(host: str, port: int, token: str) -> None:
     try:
         from websockets.asyncio.server import serve as websocket_serve
     except ImportError:
@@ -254,7 +184,7 @@ async def serve(host: str, port: int, token: str, model: WakeWordModel, state: s
 
     cache = TtsCache(REPO_ROOT)
     async with websocket_serve(
-        lambda ws: _handler(ws, token=token, wake_model=model, wake_state=state, cache=cache),
+        lambda ws: _handler(ws, token=token, cache=cache),
         host,
         port,
         max_size=131072,
@@ -274,18 +204,11 @@ def main() -> int:
             parser.error("non-loopback binding requires --allow-lan")
         if len(token) < 24:
             parser.error("LAN relay requires VOICE_RELAY_TOKEN with at least 24 characters")
-    try:
-        model, state = load_model(REPO_ROOT)
-    except WakeWordUnavailable as exc:
-        print("WAKE_MODEL_UNAVAILABLE %s" % exc, flush=True)
-        return 2
-    if model is None:
-        print("WAKE_MODEL_REQUIRED finals relay refuses to start without KWS", flush=True)
-        return 2
-    print("FINALS_WAKE_READY mode=%s keywords=%s" % (state, model.keywords), flush=True)
-    asyncio.run(serve(args.host, args.port, token, model, state))
+    print("FINALS_RELAY_READY host=%s port=%d allow_lan=%s" % (args.host, args.port, args.allow_lan), flush=True)
+    asyncio.run(serve(args.host, args.port, token))
     return 0
 
 
 if __name__ == "__main__":
     raise SystemExit(main())
+

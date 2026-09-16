@@ -1,16 +1,10 @@
 // RelayAsrClient.ets —— 平板到现场电脑 voice.relay 的受鉴权 WebSocket 客户端。
 //
-// 协议（与 voice/wake.py、voice/relay.py 一致）：
-//   连接：携带 Authorization: Bearer <局域网令牌>（令牌只来自部署注入，不写日志）
-//   上行：{"type":"start"} → 二进制 16 kHz PCM 帧 → {"type":"end"} → {"type":"speak","text":...}
-//   下行：wake_listening{keyword,mode} / wake{keyword} /
-//         cloud_connected / asr_started / asr_result{text,final} / asr_ended /
-//         cloud_closed / asr_error / protocol_error /
-//         audio_begin{...} → 二进制 PCM → audio_end
-//
-// 唤醒词由电脑侧的小模型判定：平板从 {"type":"start"} 起连续上传 PCM，
-// 只有在收到 wake 之后云端才开始识别。本文件不持有华为云 AK/SK，
-// 也不解析设备命令；它只把文本和音频交给上层。
+// 架构角色：
+//   在平板本地 Native KWS 命中「小星」后，建立与电脑 relay 的指令会话；
+//   负责将唤醒后的麦克风 16 kHz PCM 推送至 relay 进行华为云 SIS 实时 ASR；
+//   接收云端 ASR 识别结果（interim / final），以及接收 relay 回传的 TTS 语音 PCM。
+//   在本地等待唤醒阶段，绝不发送 PCM 数据。
 
 import webSocket from '@ohos.net.webSocket'
 import { BusinessError } from '@kit.BasicServicesKit'
@@ -22,8 +16,6 @@ interface RelayAsrEvent {
   final?: boolean
   error?: string
   event?: string
-  keyword?: string
-  mode?: string
   sample_rate?: number
   channels?: number
   format?: string
@@ -31,19 +23,15 @@ interface RelayAsrEvent {
 }
 
 export interface RelayAsrCallbacks {
-  onListening?: (keyword: string, mode: string) => void
-  onWake?: (keyword: string) => void
   onInterim: (text: string) => void
   onFinal: (text: string) => void
   onAudioBegin?: () => void
   onAudio?: (pcm: ArrayBuffer) => void
   onAudioEnd?: () => void
-  // 云端（ASR）级别的问题：relay 会自己回到等待唤醒词阶段，因此这不是致命错误。
   onNotice?: (detail: string) => void
   onError: (detail: string) => void
 }
 
-// ArkTS 要求对象字面量对应显式声明的接口，不能直接 stringify 匿名字面量。
 interface RelaySpeakCommand {
   type: string
   text: string
@@ -53,13 +41,22 @@ export class RelayAsrClient {
   private socket: webSocket.WebSocket | null = null
   private connected: boolean = false
   private terminal: boolean = false
+  private currentConfig: VoiceDeploymentConfig | null = null
+  private currentCallbacks: RelayAsrCallbacks | null = null
 
-  connect(config: VoiceDeploymentConfig, callbacks: RelayAsrCallbacks): Promise<void> {
+  async connect(config: VoiceDeploymentConfig, callbacks: RelayAsrCallbacks): Promise<void> {
+    this.currentConfig = config
+    this.currentCallbacks = callbacks
+    this.terminal = false
+
+    if (this.connected && this.socket !== null) {
+      return
+    }
+
     return new Promise<void>((resolve: () => void, reject: (error: Error) => void) => {
       const socket: webSocket.WebSocket = webSocket.createWebSocket()
       this.socket = socket
       this.connected = false
-      this.terminal = false
 
       const options: webSocket.WebSocketRequestOptions = {
         header: { Authorization: 'Bearer ' + config.relayToken }
@@ -67,18 +64,12 @@ export class RelayAsrClient {
 
       socket.on('open', () => {
         this.connected = true
-        socket.send('{"type":"start"}', (error: BusinessError) => {
-          if (RelayAsrClient.failed(error)) {
-            this.fail(callbacks, '语音会话启动失败')
-            return
-          }
-          resolve()
-        })
+        this.terminal = false
+        resolve()
       })
 
       socket.on('message', (error: BusinessError, value: string | ArrayBuffer) => {
         if (typeof value !== 'string') {
-          // 二进制帧只可能是 relay 回传的合成语音，不参与文本识别。
           if (callbacks.onAudio !== undefined) {
             callbacks.onAudio(value)
           }
@@ -89,20 +80,46 @@ export class RelayAsrClient {
 
       socket.on('close', () => {
         this.connected = false
-        this.fail(callbacks, '语音连接已关闭，未获得最终文本')
       })
 
       socket.on('error', (error: BusinessError) => {
-        this.fail(callbacks, '语音连接错误')
+        this.connected = false
+        // 不将 terminal 永久置死，允许下次唤醒自动重试连接
+        if (callbacks.onNotice !== undefined) {
+          callbacks.onNotice('电脑语音服务未连接或已断开')
+        }
       })
 
       socket.connect(config.relayUrl, options, (error: BusinessError) => {
         if (RelayAsrClient.failed(error)) {
-          this.terminal = true
-          reject(new Error('无法连接语音 relay'))
+          this.connected = false
+          reject(new Error('无法连接语音 relay: ' + config.relayUrl))
         }
       })
     })
+  }
+
+  isConnected(): boolean {
+    return this.connected && this.socket !== null
+  }
+
+  async ensureConnected(): Promise<boolean> {
+    if (this.isConnected()) {
+      return true
+    }
+    if (this.currentConfig !== null && this.currentCallbacks !== null) {
+      try {
+        await this.connect(this.currentConfig, this.currentCallbacks)
+        return true
+      } catch (err) {
+        return false
+      }
+    }
+    return false
+  }
+
+  startCommand(): void {
+    this.sendText('{"type":"start"}')
   }
 
   sendPcm(frame: ArrayBuffer): void {
@@ -110,16 +127,13 @@ export class RelayAsrClient {
     if (socket === null || !this.connected || this.terminal) {
       return
     }
-    socket.send(frame, (error: BusinessError) => {
-      // 传输异常统一由 on('error') / on('close') 收敛为一次终态失败。
-    })
+    socket.send(frame, (_error: BusinessError) => {})
   }
 
   finish(): void {
     this.sendText('{"type":"end"}')
   }
 
-  // 请求电脑侧用 SIS RTTS 合成一句话并回传 PCM；回传内容经 onAudio 到达。
   speak(text: string): void {
     const command: RelaySpeakCommand = { type: 'speak', text: text }
     this.sendText(JSON.stringify(command))
@@ -137,14 +151,10 @@ export class RelayAsrClient {
       socket.off('message')
       socket.off('close')
       socket.off('error')
-    } catch (error) {
-      // 已关闭的连接重复解绑时忽略。
-    }
+    } catch (_error) {}
     try {
       await socket.close()
-    } catch (error) {
-      // 关闭失败不阻塞状态机复位。
-    }
+    } catch (_error) {}
   }
 
   private sendText(payload: string): void {
@@ -152,9 +162,7 @@ export class RelayAsrClient {
     if (socket === null || !this.connected || this.terminal) {
       return
     }
-    socket.send(payload, (error: BusinessError) => {
-      // 与 sendPcm 一致：错误由连接级回调收敛。
-    })
+    socket.send(payload, (_error: BusinessError) => {})
   }
 
   private handleMessage(raw: string, callbacks: RelayAsrCallbacks): void {
@@ -165,23 +173,6 @@ export class RelayAsrClient {
       return
     }
     const type: string = event.type === undefined ? '' : event.type
-
-    if (type === 'wake_listening') {
-      // 电脑侧小模型开始听唤醒词；mode 说明它是否真的在等唤醒词。
-      if (callbacks.onListening !== undefined) {
-        const keyword: string = event.keyword === undefined ? '' : event.keyword
-        const mode: string = event.mode === undefined ? '' : event.mode
-        callbacks.onListening(keyword, mode)
-      }
-      return
-    }
-
-    if (type === 'wake') {
-      if (callbacks.onWake !== undefined) {
-        callbacks.onWake(event.keyword === undefined ? '' : event.keyword)
-      }
-      return
-    }
 
     if (type === 'audio_begin') {
       if (callbacks.onAudioBegin !== undefined) {
@@ -201,12 +192,11 @@ export class RelayAsrClient {
       const text: string = event.text === undefined ? '' : event.text.trim()
       if (event.final === true) {
         if (text.length === 0) {
-          this.fail(callbacks, '云端未返回有效识别文本')
+          if (callbacks.onNotice !== undefined) {
+            callbacks.onNotice('云端未返回有效识别文本')
+          }
           return
         }
-        // 注意：这里绝不能置 terminal。多轮对话下一条指令结束后麦克风仍要持续上传
-        // （否则「小星」再也唤不醒），随后的 speak 请求也必须发得出去。
-        // terminal 只保留给真正的传输故障。
         callbacks.onFinal(text)
         return
       }
@@ -217,37 +207,23 @@ export class RelayAsrClient {
     }
 
     if (type === 'asr_ended' || type === 'cloud_closed') {
-      // 云端会话结束/掉线不是传输故障：relay 会退回等待唤醒词阶段并重新广播 wake_listening。
-      const ended: string = type === 'asr_ended' ? '识别结束但未返回最终文本' : '云端会话提前结束'
+      const ended: string = type === 'asr_ended' ? '指令识别结束' : '云端会话结束'
       if (callbacks.onNotice !== undefined) {
         callbacks.onNotice(ended)
-        return
       }
-      this.fail(callbacks, ended)
       return
     }
 
     if (type === 'asr_error' || type === 'protocol_error') {
       const detail: string = event.error === undefined ? type : event.error
-      const message: string = '语音服务错误：' + detail
-      if (type === 'asr_error' && callbacks.onNotice !== undefined) {
+      const message: string = '语音服务异常：' + detail
+      if (callbacks.onNotice !== undefined) {
         callbacks.onNotice(message)
-        return
+      } else {
+        callbacks.onError(message)
       }
-      this.fail(callbacks, message)
       return
     }
-
-    // cloud_connected / asr_started / asr_event 只表示会话推进，不产生可派发文本。
-  }
-
-  private fail(callbacks: RelayAsrCallbacks, detail: string): void {
-    if (this.terminal) {
-      return
-    }
-    this.terminal = true
-    this.connected = false
-    callbacks.onError(detail)
   }
 
   private static failed(error: BusinessError): boolean {

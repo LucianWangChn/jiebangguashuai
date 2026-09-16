@@ -1,12 +1,11 @@
-// RelayVoiceSession.ets —— 「小星」的平板侧会话：一次连接覆盖唤醒、识别与播报。
+// RelayVoiceSession.ets —— 平板独立会话编排：端侧 Native KWS + 唤醒后云端 SIS ASR/TTS。
 //
-// 分工：
-//   电脑侧 voice relay 用本地小模型听「小星」；唤醒后才开华为云 ASR。
-//   finals_relay 在云 ASR 打开前负责唯一一次「我在」唤醒确认，平板这里只负责播放。
-//   平板连续上传 16 kHz PCM、把最终文本交给 Product Agent、播放回传的语音。
-//
-// 所有播报期间暂停麦克风，避免平板扬声器回声被重新送回 KWS/ASR；播报结束后
-// 自动恢复麦克风。唤醒确认本身不在这里再次触发，避免现场出现两次「我在」。
+// 架构职责：
+//   1. 麦克风由本模块常驻启动；
+//   2. WAIT_WAKE 阶段：麦克风 PCM 仅在本机内存喂给 NativeKwsWakeWordDetector，绝不上云、绝不上电脑；
+//   3. 本地命中「小星」后，进入 COMMAND_ASR 阶段：连接电脑 relay，开启华为 SIS ASR，PCM 开始上传；
+//   4. 识别出最终指令文本后收口 ASR，文本提交 Agent；
+//   5. 播报期间暂停麦克风防回声，播报完成后自动回到 WAIT_WAKE 阶段继续监听。
 
 import { common } from '@kit.AbilityKit'
 import { CommandRecognizer, WakeWordDetector } from './VoiceController'
@@ -15,51 +14,56 @@ import { MicrophoneSource } from './MicrophoneSource'
 import { RelayAsrCallbacks, RelayAsrClient } from './RelayAsrClient'
 import { SpeakerOutput } from './SpeakerOutput'
 import { VoiceDeployment, VoiceDeploymentConfig } from './VoiceDeployment'
+import { NativeKwsWakeWordDetector } from './NativeKwsWakeWordDetector'
 
 type WakeHandler = (keyword: string) => void
 type InterimHandler = (text: string) => void
 type FinalHandler = (text: string) => void
 type ErrorHandler = (detail: string) => void
 
+enum SessionPhase {
+  IDLE = 'IDLE',
+  WAIT_WAKE = 'WAIT_WAKE',
+  COMMAND_ASR = 'COMMAND_ASR',
+  SPEAKING = 'SPEAKING'
+}
+
 export class RelayVoiceSession {
   private readonly context: common.Context
   private readonly microphone: MicrophoneSource = new MicrophoneSource()
+  private readonly nativeKws: NativeKwsWakeWordDetector
   private readonly relay: RelayAsrClient = new RelayAsrClient()
   private readonly speaker: SpeakerOutput = new SpeakerOutput()
-  private open: boolean = false
-  private starting: boolean = false
-  private speaking: boolean = false
+  private phase: SessionPhase = SessionPhase.IDLE
+  private running: boolean = false
   private wakeHandler: WakeHandler | null = null
   private wakeError: ErrorHandler | null = null
-  private listeningHandler: (keyword: string, mode: string) => void = () => {}
-  private noticeHandler: (detail: string) => void = () => {}
   private interimHandler: InterimHandler | null = null
   private finalHandler: FinalHandler | null = null
   private commandError: ErrorHandler | null = null
+  private noticeHandler: (detail: string) => void = () => {}
 
   constructor(context: common.Context) {
     this.context = context
+    this.nativeKws = new NativeKwsWakeWordDetector(context)
     this.speaker.setReporter((detail: string) => { this.noticeHandler(detail) })
   }
 
   // ---------- 适配 WakeWordDetector ----------
 
-  armWake(
-    onWake: WakeHandler,
-    onError: ErrorHandler,
-    onListening?: (keyword: string, mode: string) => void
-  ): void {
+  armWake(onWake: WakeHandler, onError: ErrorHandler): void {
     this.wakeHandler = onWake
     this.wakeError = onError
-    if (onListening !== undefined) {
-      this.listeningHandler = onListening
-    }
-    this.ensureOpen(onError)
+    this.ensureSessionStarted(onError)
   }
 
   disarmWake(): void {
     this.wakeHandler = null
     this.wakeError = null
+    this.nativeKws.stop()
+    if (this.phase === SessionPhase.WAIT_WAKE) {
+      this.phase = SessionPhase.IDLE
+    }
   }
 
   setNoticeHandler(handler: (detail: string) => void): void {
@@ -78,140 +82,101 @@ export class RelayVoiceSession {
     this.interimHandler = null
     this.finalHandler = null
     this.commandError = null
-  }
-
-  async restartWakePhase(): Promise<void> {
-    if (this.open && this.wakeHandler !== null) {
-      this.relay.finish()
+    if (this.phase === SessionPhase.COMMAND_ASR) {
+      this.phase = SessionPhase.WAIT_WAKE
+      this.nativeKws.start(() => { this.handleWakeHit() }, (err: string) => { this.reportError(err) })
     }
   }
 
   // ---------- 播报 ----------
 
   speak(text: string): void {
-    if (!this.open || text.trim().length === 0) {
+    if (text.trim().length === 0) {
       return
     }
     this.relay.speak(text.trim())
   }
 
   isSpeaking(): boolean {
-    return this.speaking
+    return this.phase === SessionPhase.SPEAKING
   }
 
   // ---------- 生命周期 ----------
 
   async close(): Promise<void> {
+    this.running = false
+    this.phase = SessionPhase.IDLE
     this.disarmWake()
     this.disarmCommand()
-    this.open = false
-    this.starting = false
-    this.speaking = false
     await this.microphone.stop()
     await this.speaker.release()
     await this.relay.close()
   }
 
   isOpen(): boolean {
-    return this.open
+    return this.running
   }
 
   private reportError(detail: string): void {
-    const command: ErrorHandler | null = this.commandError
-    if (command !== null) {
-      command(detail)
+    if (this.commandError !== null) {
+      this.commandError(detail)
       return
     }
-    const wake: ErrorHandler | null = this.wakeError
-    if (wake !== null) {
-      wake(detail)
+    if (this.wakeError !== null) {
+      this.wakeError(detail)
     }
   }
 
-  private ensureOpen(onError: ErrorHandler): void {
-    if (this.open || this.starting) {
-      this.restartWakePhase()
+  private async ensureSessionStarted(onError: ErrorHandler): Promise<void> {
+    if (this.running) {
+      this.phase = SessionPhase.WAIT_WAKE
+      this.nativeKws.start(() => { this.handleWakeHit() }, onError)
       return
     }
-    this.starting = true
-    this.begin(onError)
-  }
 
-  private async startMicrophone(onError: ErrorHandler): Promise<void> {
-    await this.microphone.start(
-      (frame: ArrayBuffer) => {
-        this.relay.sendPcm(frame)
-      },
-      (detail: string) => {
-        onError(detail)
-      }
-    )
-  }
-
-  private async resumeMicrophone(): Promise<void> {
-    if (!this.open || this.microphone.isRunning()) {
-      return
-    }
-    try {
-      await this.startMicrophone((detail: string) => { this.reportError(detail) })
-    } catch (error) {
-      this.reportError('语音播报后恢复麦克风失败：' + (error as Error).message)
-    }
-  }
-
-  private async begin(onError: ErrorHandler): Promise<void> {
     let config: VoiceDeploymentConfig
     try {
       config = VoiceDeployment.load()
     } catch (error) {
-      this.starting = false
       onError((error as Error).message)
       return
     }
 
     const granted: boolean = await MicrophonePermission.ensureGranted(this.context)
     if (!granted) {
-      this.starting = false
       onError('未获得麦克风权限，语音识别不可用')
       return
     }
 
+    // 预热初始化本地 KWS 模型
+    try {
+      await this.nativeKws.ensureInitialized()
+    } catch (error) {
+      onError(`端侧唤醒词模型加载失败: ${(error as Error).message}`)
+      return
+    }
+
     const callbacks: RelayAsrCallbacks = {
-      onListening: (keyword: string, mode: string) => {
-        this.listeningHandler(keyword, mode)
-      },
-      onWake: (keyword: string) => {
-        // finals_relay 已经先播放完「我在」并排掉扬声器回声，随后才发 wake。
-        // 这里仅推进 VoiceController，不再重复播报。
-        const handler: WakeHandler | null = this.wakeHandler
-        if (handler !== null) {
-          handler(keyword)
-        }
-      },
       onInterim: (text: string) => {
-        const handler: InterimHandler | null = this.interimHandler
-        if (handler !== null) {
-          handler(text)
+        if (this.interimHandler !== null) {
+          this.interimHandler(text)
         }
       },
       onFinal: (text: string) => {
-        const handler: FinalHandler | null = this.finalHandler
-        if (handler !== null) {
-          handler(text)
-          return
-        }
-        const errorHandler: ErrorHandler | null = this.commandError
-        if (errorHandler !== null) {
-          errorHandler('识别结果到达时已不在指令阶段')
+        this.relay.finish()
+        this.phase = SessionPhase.WAIT_WAKE
+        // 重新武装端侧唤醒
+        this.nativeKws.start(() => { this.handleWakeHit() }, (err: string) => { this.reportError(err) })
+        if (this.finalHandler !== null) {
+          this.finalHandler(text)
         }
       },
       onAudioBegin: () => {
-        this.speaking = true
-        // 先停麦，再开始扬声器。这样唤醒确认和任务回答都不会被自己的麦克风重新采回。
+        this.phase = SessionPhase.SPEAKING
+        // 播报时暂停麦克风采音，避免扬声器回声自循环
         this.microphone.stop().then(() => {
           return this.speaker.begin()
         }).catch((error: Error) => {
-          this.speaking = false
           this.reportError('语音播报启动失败：' + error.message)
         })
       },
@@ -222,9 +187,9 @@ export class RelayVoiceSession {
         this.speaker.end().then(() => {
           return this.resumeMicrophone()
         }).then(() => {
-          this.speaking = false
+          this.phase = SessionPhase.WAIT_WAKE
+          this.nativeKws.start(() => { this.handleWakeHit() }, (err: string) => { this.reportError(err) })
         }).catch((error: Error) => {
-          this.speaking = false
           this.reportError('语音播报结束异常：' + error.message)
         })
       },
@@ -232,36 +197,89 @@ export class RelayVoiceSession {
         this.noticeHandler(detail)
       },
       onError: (detail: string) => {
-        const wake: ErrorHandler | null = this.wakeError
-        const command: ErrorHandler | null = this.commandError
-        if (command !== null) {
-          command(detail)
-          return
-        }
-        if (wake !== null) {
-          wake(detail)
-        }
+        this.noticeHandler(detail)
       }
     }
 
+    // 连接 relay（后台维持通道）
     try {
       await this.relay.connect(config, callbacks)
-    } catch (error) {
-      this.starting = false
-      onError((error as Error).message)
-      return
+    } catch (err) {
+      this.noticeHandler('电脑服务未连接，将在唤醒后自动重试')
     }
 
+    // 启动麦克风
     try {
-      await this.startMicrophone(onError)
+      await this.microphone.start(
+        (frame: ArrayBuffer) => {
+          this.dispatchAudioFrame(frame)
+        },
+        (detail: string) => {
+          onError(detail)
+        }
+      )
     } catch (error) {
-      this.starting = false
       onError((error as Error).message)
       return
     }
 
-    this.starting = false
-    this.open = true
+    this.running = true
+    this.phase = SessionPhase.WAIT_WAKE
+    this.nativeKws.start(() => { this.handleWakeHit() }, onError)
+  }
+
+  /**
+   * 一只麦克风、两个消费者的核心分流逻辑：
+   * 在 WAIT_WAKE 时仅喂给端侧 Native KWS，绝不发给 relay；
+   * 在 COMMAND_ASR 时才发给 relay。
+   */
+  private dispatchAudioFrame(frame: ArrayBuffer): void {
+    if (this.phase === SessionPhase.WAIT_WAKE) {
+      this.nativeKws.feedPcm(frame)
+      return
+    }
+    if (this.phase === SessionPhase.COMMAND_ASR) {
+      this.relay.sendPcm(frame)
+      return
+    }
+  }
+
+  /**
+   * 端侧 Native KWS 命中「小星小星」/「小星」
+   */
+  private async handleWakeHit(): Promise<void> {
+    this.phase = SessionPhase.COMMAND_ASR
+    this.nativeKws.stop()
+
+    // 确保连接已建立并开始指令 ASR 会话
+    const connected: boolean = await this.relay.ensureConnected()
+    if (connected) {
+      this.relay.startCommand()
+    } else {
+      this.noticeHandler('电脑语音服务不可用，请检查电脑 IP 设置')
+    }
+
+    if (this.wakeHandler !== null) {
+      this.wakeHandler('小星小星')
+    }
+  }
+
+  private async resumeMicrophone(): Promise<void> {
+    if (!this.running || this.microphone.isRunning()) {
+      return
+    }
+    try {
+      await this.microphone.start(
+        (frame: ArrayBuffer) => {
+          this.dispatchAudioFrame(frame)
+        },
+        (detail: string) => {
+          this.reportError(detail)
+        }
+      )
+    } catch (error) {
+      this.reportError('恢复麦克风失败：' + (error as Error).message)
+    }
   }
 }
 
@@ -269,17 +287,15 @@ export class RelayVoiceSession {
 
 export class RelayWakeWordDetector implements WakeWordDetector {
   private readonly session: RelayVoiceSession
-  private readonly onListening: (keyword: string, mode: string) => void
 
-  constructor(session: RelayVoiceSession, onListening?: (keyword: string, mode: string) => void) {
+  constructor(session: RelayVoiceSession) {
     this.session = session
-    this.onListening = onListening === undefined ? (keyword: string, mode: string) => {} : onListening
   }
 
   start(onWake: () => void, onError: (detail: string) => void): void {
-    this.session.armWake((keyword: string) => {
+    this.session.armWake((_keyword: string) => {
       onWake()
-    }, onError, this.onListening)
+    }, onError)
   }
 
   stop(): void {

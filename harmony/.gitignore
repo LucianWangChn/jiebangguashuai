@@ -6,3 +6,6 @@ build/
 .preview/
 .idea/
 local.properties
+entry/libs/
+entry/src/main/resources/rawfile/kws/
+

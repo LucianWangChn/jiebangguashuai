@@ -1,32 +1,47 @@
-# 平板语音现场运行手册（刘川负责部分）
+# 平板语音现场运行手册
 
-> 目标：拿起平板说一句话（当前需先点一次「手动唤醒」），最终文本经电脑上的 Product Agent
-> 解析与授权后真实灯亮。
-> 相关边界见 [`VOICE_MODEL_SETUP.md`](VOICE_MODEL_SETUP.md) 与 [`../README.md`](../README.md)。
+> 目标：平板常驻离线 Native KWS 监听，说「小星小星」本地唤醒，直接说出控制指令；
+> 语音经电脑轻量中继流式上华为云 SIS 实时 ASR，经语义桥与 Product Agent 完成物理闭环（真实灯亮），
+> 小星语音播报反馈，随后自动回到等待唤醒状态。
+> 全程平板通过手机热点 Wi-Fi 直连电脑，脱离 USB 数据线束缚。
 
-## 0. 现场拓扑（以实测为准）
+## 0. 现场网络与拓扑架构
 
-现场热点（REDMI K80）开启了 **AP 隔离**，PC 与平板互 ping 不通，因此平板**无法**用
-`http://10.231.6.1:xxxx` 直连电脑。当前唯一可用通路是 **USB + `hdc rport` 反向隧道**：
-隧道的设备侧监听地址必然是平板自身的环回地址，所以平板必须使用 `127.0.0.1`。
+现场电脑与平板连接同一手机热点（无 AP 隔离），平板通过局域网 Wi-Fi 直连电脑服务：
 
 ```text
-平板（麦克风 + 语音状态机）
-  ├─ ws://127.0.0.1:8796  ─ hdc rport ─→  电脑 voice.relay:8796 → 华为 SIS 流式 ASR（最终文本）
-  └─ http://127.0.0.1:8795 ─ hdc rport ─→  电脑 tools/semantic_bridge.py:8795 → Product Agent:8790
-                                                                    → Gateway:8787 → IoTDA → ROOM_NODE（真实灯）
+平板（OpenHarmony 真机，屏幕常亮，前台常驻）
+  │
+  ├─ [端侧离线] 麦克风 16 kHz 常驻采音 → NativeKwsWakeWordDetector (sherpa-onnx Zipformer int8)
+  │             * 未唤醒前：PCM 仅在端侧内存消耗，0 字节出端，不上云、不上电脑
+  │
+  ├─ [命中唤醒] 状态机切换为 COMMAND_ASR
+  │             * ws://192.168.43.39:8796  ──→ 电脑 finals_relay (局域网轻量中继) ──→ 华为云 SIS ASR (700ms vad 收口)
+  │                                                                            ←── SIS RTTS (回传 PCM)
+  │
+  └─ [最终文本] 文本进入 Product Agent
+                * http://192.168.43.39:8795 ──→ 电脑 tools/semantic_bridge.py (局域网暴露)
+                                                   ──→ 电脑 127.0.0.1:8790 (Product Agent 核心隔离)
+                                                   ──→ 电脑 127.0.0.1:8787 (Gateway 核心隔离)
+                                                   ──→ 华为云 IoTDA ──→ ROOM_NODE (真实灯亮)
 ```
 
-平板不持有 Gateway Token、IoTDA 凭据或华为云 AK/SK；ASR/TTS 的凭据全部留在电脑。
+### 安全与凭据隔离红线
+1. **凭据安全**：平板客户端不持有华为云 AK/SK，不持有 Gateway Token 或 IoTDA 凭据。
+2. **内层隔离**：Gateway (`8787`) 与 Product Agent (`8790`) 严格绑定 `127.0.0.1`，禁止向局域网暴露；仅语义桥 (`8795`) 与语音 relay (`8796`) 监听 `0.0.0.0` 接受局域网连接。
+3. **配置持久化**：
+   - 电脑端：Token 持久化存储于 `.local/demo/finals-secrets.json`，服务重启自动复用；
+   - 平板端：首次启动可通过右上角「网络设置」弹窗输入电脑 IP 并测试连接；配置通过 `@ohos.data.preferences` 存入 `jbg_finals_config`，冷启自动加载。
+   - 备用方式：仍支持通过 USB + `hdc rport` 隧道模式运行（加 `-UseHdc`）。
 
-端口归属（同一台电脑，不能混用）：
+端口分工（电脑主机）：
 
-| 端口 | 进程 | 说明 |
-|---|---|---|
-| 8787 | `gateway` | IoTDA 网关，`control_owner=agent` |
-| 8790 | Product Agent (`agent.exe`) | 契约 `0.1-draft1` |
-| 8795 | `tools/semantic_bridge.py` | DeepSeek 语义桥，平板 `baseUrl` 指向它 |
-| 8796 | `voice.relay` | 语音流式 ASR relay，平板 `relayUrl` 指向它 |
+| 端口 | 监听地址 | 进程 | 作用 |
+|---|---|---|---|
+| 8787 | `127.0.0.1` | `gateway` | IoTDA 设备网关，内层保护 |
+| 8790 | `127.0.0.1` | `agent.exe` | Product Agent 决策核心，内层保护 |
+| 8795 | `0.0.0.0` | `semantic_bridge.py` | 语义桥，接受平板控制请求 |
+| 8796 | `0.0.0.0` | `voice/finals_relay.py` | 语音 ASR/TTS 轻量中继 |
 
 启动脚本：`.local\tmp\run_relay_8796.ps1`（relay）、`.local\tmp\run_bridge_8795.ps1`（语义桥）。
 

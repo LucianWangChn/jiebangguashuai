@@ -20,12 +20,19 @@ def load_environment(root: Path) -> dict[str, str]:
     region_match = re.search(r"(cn-[a-z]+-\d+|ap-[a-z]+-\d+|[a-z]+-[a-z]+-\d+)", endpoint)
     region = region_match.group(1) if region_match else ""
     project_id = _project_for_region(projects, region)
+    iam_password = ""
+    for k, v in user_keys.items():
+        if ("密码" in k or "password" in k.lower()) and v and v.strip():
+            iam_password = v.strip()
+            break
+    if not iam_password:
+        iam_password = _first(http, "IAM密码")
     values = {
         "HUAWEICLOUD_IOTDA_ENDPOINT": endpoint,
         "HUAWEICLOUD_PROJECT_ID": project_id,
         "HUAWEICLOUD_IAM_DOMAIN": _first(http, "IAM账号名"),
         "HUAWEICLOUD_IAM_USER": _first(http, "IAM用户名"),
-        "HUAWEICLOUD_IAM_PASSWORD": _first(http, "IAM密码"),
+        "HUAWEICLOUD_IAM_PASSWORD": iam_password,
         "IOTDA_INSTANCE_ID": _first(mqtt, "iInstanceId"),
         "IOTDA_APP_ACCESS_KEY": _first(mqtt, "access_key"),
         "IOTDA_APP_ACCESS_CODE": _first(mqtt, "access_code"),
@@ -74,9 +81,13 @@ def _first(values: dict[str, list[str]], name: str) -> str:
 
 def _project_for_region(values: dict[str, list[str]], region: str) -> str:
     project_ids = values.get("项目ID", [])
-    regions = values.get("所属区域", [])
-    for index, item in enumerate(regions):
+    project_names = values.get("项目名称", [])
+    regions = values.get("所属区域", []) or values.get("区域", [])
+    for index, item in enumerate(project_names):
         if item.strip() == region and index < len(project_ids):
+            return project_ids[index].strip()
+    for index, item in enumerate(regions):
+        if region in item.strip() and index < len(project_ids):
             return project_ids[index].strip()
     return project_ids[0].strip() if project_ids else ""
 

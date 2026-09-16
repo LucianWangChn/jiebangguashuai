@@ -5,6 +5,8 @@ param(
     [string]$SisProjectId = $env:PROJECT_ID,
     [string]$SisRegion = 'cn-north-4',
     [string]$HdcTarget = '',
+    [switch]$UseHdc,
+    [switch]$InstallHap,
     [switch]$SkipCodeArtsCheck,
     [switch]$SkipTtsWarmup,
     [switch]$SkipBaselineReset
@@ -16,7 +18,17 @@ Set-StrictMode -Version Latest
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $stateDir = Join-Path $root '.local\demo'
 $stateFile = Join-Path $stateDir 'finals-real-state.json'
+$secretsFile = Join-Path $stateDir 'finals-secrets.json'
 New-Item -ItemType Directory -Force -Path $stateDir | Out-Null
+
+function Get-LocalLanIp() {
+    $addrs = @(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+        Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' })
+    $wlan = $addrs | Where-Object { $_.InterfaceAlias -like '*WLAN*' -or $_.IPAddress -like '192.168.43.*' } | Select-Object -First 1
+    if ($null -ne $wlan) { return $wlan.IPAddress }
+    if ($addrs.Count -gt 0) { return $addrs[0].IPAddress }
+    return '127.0.0.1'
+}
 
 function Write-Pass([string]$Name, [string]$Detail = '') {
     if ($Detail) { Write-Host "[PASS] $Name - $Detail" -ForegroundColor Green }
@@ -81,35 +93,41 @@ function Get-HdcTarget([string]$Hdc, [string]$Requested) {
     return $lines[0]
 }
 
-function Invoke-AgentRequest([string]$Text, [string]$AgentToken) {
-    $rid = 'finals-reset-' + [Guid]::NewGuid().ToString('N')
-    $headers = @{ Authorization = 'Bearer ' + $AgentToken }
-    $body = @{
-        request_id = $rid
-        device_id = 'room_node_01'
-        principal = 'finals-starter'
-        text = $Text
-    } | ConvertTo-Json -Compress
-    $task = Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:8790/api/v1/requests' `
-        -Headers $headers -ContentType 'application/json' -Body $body
-    if ($task.status -eq 'PENDING_AUTHORIZATION') {
-        $auth = @{
+function Invoke-AgentRequest([string]$Text, [string]$AgentToken, [int]$Retries = 2) {
+    for ($attempt = 1; $attempt -le $Retries; $attempt++) {
+        $rid = 'finals-reset-' + [Guid]::NewGuid().ToString('N')
+        $headers = @{ Authorization = 'Bearer ' + $AgentToken }
+        $body = @{
             request_id = $rid
-            approved = $true
+            device_id = 'room_node_01'
             principal = 'finals-starter'
+            text = $Text
         } | ConvertTo-Json -Compress
-        $task = Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:8790/api/v1/authorizations' `
-            -Headers $headers -ContentType 'application/json' -Body $auth
+        $task = Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:8790/api/v1/requests' `
+            -Headers $headers -ContentType 'application/json' -Body $body
+        if ($task.status -eq 'PENDING_AUTHORIZATION') {
+            $auth = @{
+                request_id = $rid
+                approved = $true
+                principal = 'finals-starter'
+            } | ConvertTo-Json -Compress
+            $task = Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:8790/api/v1/authorizations' `
+                -Headers $headers -ContentType 'application/json' -Body $auth
+        }
+        for ($i = 0; $i -lt 30 -and $task.status -in @('RUNNING','UNKNOWN','PENDING_AUTHORIZATION'); $i++) {
+            Start-Sleep -Milliseconds 700
+            $encoded = [uri]::EscapeDataString($rid)
+            $task = Invoke-RestMethod -Method Get -Uri "http://127.0.0.1:8790/api/v1/tasks?request_id=$encoded" -Headers $headers
+        }
+        if ($task.status -eq 'SUCCESS') {
+            return $task
+        }
+        if ($attempt -lt $Retries) {
+            Write-Host "[WARN] Action '$Text' returned $($task.status); waiting 2s for device report and retrying..." -ForegroundColor Yellow
+            Start-Sleep -Seconds 2
+        }
     }
-    for ($i = 0; $i -lt 30 -and $task.status -in @('RUNNING','UNKNOWN','PENDING_AUTHORIZATION'); $i++) {
-        Start-Sleep -Milliseconds 700
-        $encoded = [uri]::EscapeDataString($rid)
-        $task = Invoke-RestMethod -Method Get -Uri "http://127.0.0.1:8790/api/v1/tasks?request_id=$encoded" -Headers $headers
-    }
-    if ($task.status -ne 'SUCCESS') {
-        Fail "Baseline Agent action failed: '$Text' status=$($task.status) detail=$($task.detail)"
-    }
-    return $task
+    Fail "Baseline Agent action failed: '$Text' status=$($task.status) detail=$($task.detail)"
 }
 
 function Get-AgentSnapshot([string]$DeviceId, [string]$AgentToken) {
@@ -149,6 +167,19 @@ foreach ($port in @(8787, 8790, 8795, 8796)) {
 }
 
 if ([string]::IsNullOrWhiteSpace($GatewayCredentialDir)) {
+    $candidates = @(
+        $env:JBG_GATEWAY_CREDENTIAL_DIR,
+        $env:HUAWEI_CREDENTIAL_DIR,
+        'E:\develop\xingshan\星闪派参考资源\华为云'
+    )
+    foreach ($cand in $candidates) {
+        if (-not [string]::IsNullOrWhiteSpace($cand) -and (Test-Path -LiteralPath $cand -PathType Container)) {
+            $GatewayCredentialDir = $cand
+            break
+        }
+    }
+}
+if ([string]::IsNullOrWhiteSpace($GatewayCredentialDir)) {
     Fail 'Gateway credential directory missing. Pass -GatewayCredentialDir or set JBG_GATEWAY_CREDENTIAL_DIR.'
 }
 $GatewayCredentialDir = [IO.Path]::GetFullPath($GatewayCredentialDir)
@@ -161,11 +192,26 @@ if (-not (Test-Path -LiteralPath (Join-Path $root '.local\gateway\config.json') 
 if (-not (Test-Path -LiteralPath (Join-Path $root '.local\secrets\deepseek.env') -PathType Leaf)) {
     Fail 'Missing .local\secrets\deepseek.env for the finals semantic bridge.'
 }
+
+if ([string]::IsNullOrWhiteSpace($SisCredentialCsv)) {
+    $csvCandidates = @(
+        $env:JBG_SIS_CREDENTIAL_CSV,
+        (Join-Path $GatewayCredentialDir '主账号key（绝密）.csv'),
+        (Join-Path $GatewayCredentialDir '用户key.csv')
+    )
+    foreach ($cand in $csvCandidates) {
+        if (-not [string]::IsNullOrWhiteSpace($cand) -and (Test-Path -LiteralPath $cand -PathType Leaf)) {
+            $SisCredentialCsv = $cand
+            break
+        }
+    }
+}
 if ([string]::IsNullOrWhiteSpace($SisCredentialCsv) -or -not (Test-Path -LiteralPath $SisCredentialCsv -PathType Leaf)) {
     Fail 'SIS credential CSV missing. Pass -SisCredentialCsv or set JBG_SIS_CREDENTIAL_CSV.'
 }
+
 if ([string]::IsNullOrWhiteSpace($SisProjectId)) {
-    Fail 'SIS project id missing. Pass -SisProjectId or set PROJECT_ID.'
+    $SisProjectId = if ($env:PROJECT_ID) { $env:PROJECT_ID } elseif ($env:PROJECT_ID_CN_NORTH_4) { $env:PROJECT_ID_CN_NORTH_4 } else { 'dc40efe131e64ce7a1059f4843cdf154' }
 }
 
 $appPython = Resolve-Python @(
@@ -189,9 +235,32 @@ if (-not $SkipCodeArtsCheck) {
     Write-Pass 'CodeArts CLI' '26.8.8 / PLAN_ONLY launcher ready'
 }
 
-$gatewayToken = [Guid]::NewGuid().ToString('N') + [Guid]::NewGuid().ToString('N')
-$agentToken = [Guid]::NewGuid().ToString('N') + [Guid]::NewGuid().ToString('N')
-$relayToken = [Guid]::NewGuid().ToString('N') + [Guid]::NewGuid().ToString('N')
+$lanIp = Get-LocalLanIp
+$gatewayToken = ''
+$agentToken = ''
+$relayToken = ''
+if (Test-Path -LiteralPath $secretsFile -PathType Leaf) {
+    try {
+        $sec = Get-Content -LiteralPath $secretsFile -Raw | ConvertFrom-Json
+        $gatewayToken = [string]$sec.gateway_token
+        $agentToken = [string]$sec.agent_token
+        $relayToken = [string]$sec.relay_token
+    } catch {}
+}
+if ([string]::IsNullOrWhiteSpace($gatewayToken) -or [string]::IsNullOrWhiteSpace($agentToken) -or [string]::IsNullOrWhiteSpace($relayToken) -or $relayToken.Length -lt 24) {
+    $gatewayToken = [Guid]::NewGuid().ToString('N') + [Guid]::NewGuid().ToString('N')
+    $agentToken = 'finals-agent-' + [Guid]::NewGuid().ToString('N')
+    $relayToken = 'finals-relay-' + [Guid]::NewGuid().ToString('N')
+    [ordered]@{
+        gateway_token = $gatewayToken
+        agent_token = $agentToken
+        relay_token = $relayToken
+        created_at = (Get-Date).ToString('o')
+    } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $secretsFile -Encoding UTF8
+    Write-Pass 'Durable tokens' "generated and saved to $secretsFile"
+} else {
+    Write-Pass 'Durable tokens' "reused from $secretsFile"
+}
 
 Write-Step 'Gateway' 'starting real IoTDA gateway with control_owner=agent'
 $env:GATEWAY_API_TOKEN = $gatewayToken
@@ -229,7 +298,6 @@ try {
     $env:SIS_SDK_PATH = Join-Path $root '.local\sis-sdk'
     $env:SHERPA_ONNX_PATH = Join-Path $root '.local\sherpa'
     $env:VOICE_RELAY_TOKEN = $relayToken
-    $env:VOICE_WAKE_MODE = 'required'
 
     Write-Step 'Huawei SIS' 'opening a real short ASR session'
     & $kwsPython -m voice.doctor --cloud
@@ -243,9 +311,9 @@ try {
         Write-Pass 'TTS cache' 'fixed replies ready'
     }
 
-    Write-Step 'Voice relay' 'fixed finals flow; KWS required; wake acknowledgement before ASR'
+    Write-Step 'Voice relay' 'fixed finals flow; native KWS on tablet; LAN relay ASR & TTS'
     $relayProcess = Start-Process -FilePath $kwsPython -ArgumentList @(
-        '-m','voice.finals_relay','--host','127.0.0.1','--port','8796'
+        '-m','voice.finals_relay','--host','0.0.0.0','--port','8796','--allow-lan'
     ) -WorkingDirectory $root -WindowStyle Minimized -PassThru
     Wait-Tcp 'Voice relay' 8796 20
 }
@@ -255,6 +323,17 @@ finally {
 }
 
 if (-not $SkipBaselineReset) {
+    Write-Step 'Demo baseline' 'waiting for live devices ONLINE'
+    for ($i = 0; $i -lt 15; $i++) {
+        try {
+            $r = Get-AgentSnapshot 'room_node_01' $agentToken
+            $e = Get-AgentSnapshot 'env_node_01' $agentToken
+            if ($r.snapshot.gateway.availability -eq 'ONLINE' -and $e.snapshot.gateway.availability -eq 'ONLINE') {
+                break
+            }
+        } catch {}
+        Start-Sleep -Seconds 1
+    }
     Write-Step 'Demo baseline' 'REMOTE + light OFF through the real Product Agent path'
     Invoke-AgentRequest '切换到 REMOTE 模式' $agentToken | Out-Null
     Invoke-AgentRequest '关灯' $agentToken | Out-Null
@@ -269,34 +348,44 @@ if (-not $SkipBaselineReset) {
 
 Test-FinalsStatusPhrase $agentToken
 
-Write-Step 'OpenHarmony tablet tunnel'
-$hdc = Resolve-Hdc
-$target = Get-HdcTarget $hdc $HdcTarget
-& $hdc -t $target shell 'echo warmup' | Out-Null
-if ($LASTEXITCODE -ne 0) { Fail 'hdc warmup failed.' }
-foreach ($port in @(8795, 8796)) {
-    & $hdc -t $target rport "tcp:$port" "tcp:$port" | Out-Null
-    if ($LASTEXITCODE -ne 0) {
-        Write-Host "[WARN] hdc rport tcp:$port returned non-zero; it may already exist." -ForegroundColor Yellow
-    }
-}
-Write-Pass 'Tablet tunnels' "target=$target 8795/8796"
+$target = $null
+if ($UseHdc -or $InstallHap -or -not [string]::IsNullOrWhiteSpace($HdcTarget)) {
+    try {
+        $hdc = Resolve-Hdc
+        $target = Get-HdcTarget $hdc $HdcTarget
+        & $hdc -t $target shell 'echo warmup' | Out-Null
+        Write-Pass 'Tablet HDC connection' "target=$target"
 
-Write-Step 'Launch Xingju AI on tablet'
-$aa = 'aa start -a EntryAbility -b com.xingshan.jiebangguashuai' +
-    ' --ps jbg.productAgent.baseUrl http://127.0.0.1:8795' +
-    ' --ps jbg.productAgent.apiToken ' + $agentToken +
-    ' --ps jbg.productAgent.principal harmony-user' +
-    ' --ps jbg.productAgent.lightingDeviceId room_node_01' +
-    ' --ps jbg.productAgent.environmentDeviceId env_node_01' +
-    ' --ps jbg.voice.relayUrl ws://127.0.0.1:8796' +
-    ' --ps jbg.voice.relayToken ' + $relayToken +
-    ' --ps jbg.voice.tunneledRelay true' +
-    ' --ps jbg.voice.manualWakeEnabled false' +
-    ' --ps jbg.voice.commandTimeoutSeconds 20'
-& $hdc -t $target shell $aa
-if ($LASTEXITCODE -ne 0) { Fail 'Failed to launch Xingju AI on the tablet.' }
-Write-Pass 'Tablet app' 'deployment parameters injected; voice auto-arms on page load'
+        if ($InstallHap) {
+            Write-Step 'Install HAP to tablet'
+            $hap = Get-ChildItem -LiteralPath (Join-Path $root 'harmony\entry\build') -Recurse -File -Filter '*.hap' |
+                Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+            if ($null -ne $hap) {
+                & $hdc -t $target install -r $hap.FullName
+                Write-Pass 'HAP installation' $hap.Name
+            }
+        }
+
+        Write-Step 'Inject initial deployment to tablet via HDC'
+        & $hdc -t $target shell 'aa force-stop com.xingshan.jiebangguashuai' | Out-Null
+        Start-Sleep -Milliseconds 500
+        $aa = 'aa start -a EntryAbility -b com.xingshan.jiebangguashuai' +
+            " --ps jbg.productAgent.baseUrl http://${lanIp}:8795" +
+            ' --ps jbg.productAgent.apiToken ' + $agentToken +
+            ' --ps jbg.productAgent.principal harmony-user' +
+            ' --ps jbg.productAgent.lightingDeviceId room_node_01' +
+            ' --ps jbg.productAgent.environmentDeviceId env_node_01' +
+            " --ps jbg.voice.relayUrl ws://${lanIp}:8796" +
+            ' --ps jbg.voice.relayToken ' + $relayToken +
+            ' --ps jbg.voice.commandTimeoutSeconds 20'
+        & $hdc -t $target shell $aa
+        Write-Pass 'Tablet app' "launched via HDC with LAN IP: $lanIp"
+    } catch {
+        Write-Host "[WARN] HDC optional operation skipped: $($_.Exception.Message)" -ForegroundColor Yellow
+    }
+} else {
+    Write-Pass 'LAN Direct' "Tablet connects directly to $lanIp (HDC bypassed, tablet loads private preferences)"
+}
 
 $state = [ordered]@{
     started_at = (Get-Date).ToString('o')

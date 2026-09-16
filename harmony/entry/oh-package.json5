@@ -5,5 +5,7 @@
   "main": "",
   "author": "",
   "license": "",
-  "dependencies": {}
+  "dependencies": {
+    "sherpa_onnx": "file:./libs/sherpa_onnx-1.13.3.har"
+  }
 }
