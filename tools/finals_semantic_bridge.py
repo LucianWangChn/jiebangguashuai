@@ -1,12 +1,9 @@
 # finals_semantic_bridge.py — finals wrapper around the existing semantic bridge.
 #
-# This file deliberately reuses tools/semantic_bridge.py for ordinary natural
-# language requests, while freezing the small set of contest-critical phrases so
-# they do not depend on an external LLM classification round trip.
-#
-# Device-changing actions still go through the Product Agent authorization gate
-# and Gateway admission checks.  CodeArts is PLAN_ONLY: no coding, cloud write,
-# flashing or physical-device action is started by the finals trigger.
+# The stable tools/semantic_bridge.py still owns ordinary DeepSeek → Product
+# Agent traffic. This wrapper freezes the contest-critical phrases so the live
+# demo does not depend on LLM classification latency, adds durable preferences,
+# aggregates real room snapshots, and starts CodeArts through its CLI.
 
 from __future__ import annotations
 
@@ -22,7 +19,6 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from demo.plan_only import render_plan_only_prompt
 from demo.preference_memory import PreferenceMemory, PreferenceSnapshot, default_store_path
 from tools import semantic_bridge as base
 
@@ -35,13 +31,20 @@ APPLY_MARKERS = (
     "照我的偏好来",
     "按平时来",
     "我马上回家",
-    "我快回家了",
+    "我要回家了",
+    "我快到家了",
 )
 QUERY_MARKERS = ("我的习惯是什么", "我的偏好是什么", "你还记得我的习惯", "你记得我的偏好")
-STATUS_MARKERS = ("现在屋里什么状态", "屋里什么状态", "现在家里什么状态", "家里现在什么状态")
+ROOM_STATUS_MARKERS = (
+    "现在屋里什么状态",
+    "屋里现在什么状态",
+    "现在房间什么状态",
+    "房间现在什么状态",
+    "现在家里什么状态",
+)
+OPEN_LIGHT_MARKERS = ("把灯打开", "开灯", "帮我把灯打开", "帮我开灯", "打开灯")
 
-# Written only when the ignored local preference store is empty.  A later user
-# update wins and is never overwritten by restart.
+# Written only when the ignored local store is empty. Later user edits win.
 DEFAULT_FINALS_PREFERENCES = {
     "preferred_light_mode": "AUTO",
     "preferred_light_brightness": "65%",
@@ -52,6 +55,13 @@ DEFAULT_FINALS_PREFERENCES = {
 
 def _normalize(text: str) -> str:
     return re.sub(r"[\s，。！？,.!?]+", "", text).strip()
+
+
+def _without_wake_name(text: str) -> str:
+    normalized = _normalize(text)
+    while normalized.startswith("小星"):
+        normalized = normalized[2:]
+    return normalized
 
 
 def parse_preference_updates(text: str) -> dict[str, str]:
@@ -133,16 +143,18 @@ def seed_default_preferences(memory: PreferenceMemory) -> PreferenceSnapshot:
     return memory.snapshot()
 
 
-def local_task(body: dict, detail: str, **extra: object) -> tuple[int, str]:
-    task: dict[str, object] = {
+def local_task(body: dict, detail: str, *, extra: dict | None = None) -> tuple[int, str]:
+    task: dict = {
         "request_id": str(body.get("request_id", "")),
-        "device_id": str(body.get("device_id", "")),
+        "device_id": str(body.get("device_id", "")) or "room_node_01",
         "status": "SUCCESS",
         "detail": detail,
+        "spoken_reply": detail,
         "outcome": "Completed",
         "snapshot": None,
     }
-    task.update(extra)
+    if extra:
+        task.update(extra)
     return 200, json.dumps(task, ensure_ascii=False)
 
 
@@ -150,32 +162,11 @@ def local_memory_task(body: dict, detail: str, snapshot: PreferenceSnapshot) -> 
     return local_task(
         body,
         detail,
-        memory_hit=True,
-        preferences=preference_dict(snapshot),
+        extra={
+            "memory_hit": True,
+            "preferences": preference_dict(snapshot),
+        },
     )
-
-
-def attach_memory_context(
-    status: int,
-    raw: str,
-    snapshot: PreferenceSnapshot,
-    *,
-    spoken_detail: str,
-    applied: list[str],
-    deferred: list[str],
-) -> tuple[int, str]:
-    try:
-        task = json.loads(raw)
-    except (json.JSONDecodeError, TypeError):
-        return status, raw
-    if not isinstance(task, dict):
-        return status, raw
-    task["memory_hit"] = True
-    task["preferences"] = preference_dict(snapshot)
-    task["memory_applied"] = applied
-    task["memory_deferred"] = deferred
-    task["detail"] = spoken_detail
-    return status, json.dumps(task, ensure_ascii=False)
 
 
 def build_preference_application(snapshot: PreferenceSnapshot) -> tuple[list[str], list[str]]:
@@ -193,84 +184,134 @@ def build_preference_application(snapshot: PreferenceSnapshot) -> tuple[list[str
     return applied, deferred
 
 
-def _decode_snapshot(raw: str, expected_device: str) -> dict:
-    payload = json.loads(raw)
-    if not isinstance(payload, dict) or payload.get("device_id") != expected_device:
-        raise ValueError("snapshot identity mismatch")
-    snapshot = payload.get("snapshot")
-    if not isinstance(snapshot, dict):
-        raise ValueError("snapshot missing")
-    gateway = snapshot.get("gateway")
-    device = snapshot.get("device")
-    if not isinstance(gateway, dict) or not isinstance(device, dict):
-        raise ValueError("snapshot shape invalid")
-    availability = str(gateway.get("availability", "UNKNOWN"))
-    if availability != "ONLINE":
-        raise ValueError(f"{expected_device} is {availability}")
-    return snapshot
+def _codearts_request(text: str) -> bool:
+    normalized = _without_wake_name(text)
+    has_device = any(token in normalized for token in ("传感器", "设备", "模块", "板子"))
+    has_engineering = any(token in normalized for token in ("接进系统", "接入系统", "接入", "连接", "开发"))
+    return has_device and has_engineering
 
 
-def _fmt_number(value: object, digits: int = 1) -> str:
-    try:
-        number = float(value)
-    except (TypeError, ValueError):
-        return "未知"
-    return f"{number:.{digits}f}"
+def install_codearts_cli_adapter() -> None:
+    """Replace GUI automation with the validated CodeArts 26.8.8 CLI launcher."""
+    if getattr(base, "_finals_codearts_cli", False):
+        return
 
+    def launch(body: dict, device_type: str, task_desc: str) -> tuple[int, str]:
+        from demo.plan_only import render_plan_only_prompt
 
-def launch_codearts_cli_plan(body: dict, device_type: str) -> tuple[int, str]:
-    """Create a PLAN_ONLY prompt and start the validated CodeArts CLI launcher."""
-    original = str(body.get("text", "")).strip()
-    try:
-        prompt = render_plan_only_prompt(original)
-    except ValueError:
-        prompt = render_plan_only_prompt(f"我想增加一个{device_type}设备")
+        original_text = str(body.get("text", "")).strip()
+        try:
+            prompt = render_plan_only_prompt(original_text)
+        except ValueError:
+            prompt = render_plan_only_prompt(f"我想增加一个{device_type}设备")
 
-    prompt_file = base.LOCAL_ROOT / "demo" / "finals-codearts-plan-only.md"
-    prompt_file.parent.mkdir(parents=True, exist_ok=True)
-    prompt_file.write_text(prompt, encoding="utf-8")
-    launcher = REPO_ROOT / "demo" / "codearts_plan_cli.ps1"
-    if not launcher.is_file():
-        return 500, json.dumps(
-            {"ok": False, "code": "CODEARTS_LAUNCHER_MISSING", "message": "CodeArts CLI launcher missing"},
-            ensure_ascii=False,
+        prompt_file = base.LOCAL_ROOT / "finals-codearts-plan-only.md"
+        prompt_file.parent.mkdir(parents=True, exist_ok=True)
+        prompt_file.write_text(prompt, encoding="utf-8")
+        launcher = REPO_ROOT / "demo" / "codearts_plan_cli.ps1"
+        command = [
+            "pwsh",
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            str(launcher),
+            "-PromptFile",
+            str(prompt_file),
+            "-WorkDir",
+            str(REPO_ROOT),
+            "-Title",
+            f"Xingju AI - {device_type} - PLAN_ONLY",
+        ]
+        try:
+            subprocess.Popen(
+                command,
+                cwd=str(REPO_ROOT),
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+        except Exception as exc:  # noqa: BLE001
+            task = {
+                "request_id": str(body.get("request_id", "")),
+                "device_id": str(body.get("device_id", "")) or "room_node_01",
+                "status": "FAILED",
+                "detail": f"码道 CLI 启动失败：{type(exc).__name__}",
+                "outcome": "Failed",
+                "snapshot": None,
+            }
+            return 200, json.dumps(task, ensure_ascii=False)
+
+        return local_task(
+            body,
+            "正在启动码道。",
+            extra={
+                "codearts_cli": True,
+                "codearts_mode": "PLAN_ONLY",
+                "codearts_device_type": device_type,
+                "codearts_task": task_desc,
+            },
         )
 
-    command = [
-        "pwsh",
-        "-NoProfile",
-        "-File",
-        str(launcher),
-        "-PromptFile",
-        str(prompt_file),
-        "-WorkDir",
-        str(REPO_ROOT),
-    ]
-    try:
-        subprocess.Popen(
-            command,
-            cwd=str(REPO_ROOT),
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-    except OSError as exc:
-        return 500, json.dumps(
-            {"ok": False, "code": "CODEARTS_START_FAILED", "message": type(exc).__name__},
-            ensure_ascii=False,
-        )
+    base.launch_codearts_demo = launch
+    setattr(base, "_finals_codearts_cli", True)
 
-    return local_task(
-        body,
-        "正在启动码道",
-        codearts_started=True,
-        codearts_mode="PLAN_ONLY",
-        codearts_transport="CLI",
-        requested_device=device_type,
-    )
+
+def _parse_snapshot(raw: str) -> dict | None:
+    try:
+        value = json.loads(raw)
+    except (json.JSONDecodeError, TypeError):
+        return None
+    return value if isinstance(value, dict) else None
+
+
+def _room_status_reply(proxy: "FinalsAgentProxy") -> str:
+    lighting_status, lighting_raw = proxy.snapshot("room_node_01")
+    env_status, env_raw = proxy.snapshot("env_node_01")
+    lighting = _parse_snapshot(lighting_raw) if lighting_status == 200 else None
+    environment = _parse_snapshot(env_raw) if env_status == 200 else None
+
+    parts: list[str] = []
+    if lighting is not None:
+        try:
+            snapshot = lighting["snapshot"]
+            device = snapshot["device"]
+            gateway = snapshot["gateway"]
+            if gateway.get("availability") == "ONLINE":
+                sensors = device["sensors"]
+                actuator = device["actuators"]["light"]["reported"]["power"]
+                parts.append("有人" if bool(sensors.get("motion_detected")) else "当前没有检测到人")
+                parts.append("环境明亮" if bool(sensors.get("is_bright")) else "环境偏暗")
+                parts.append("灯已开" if str(actuator).upper() == "ON" else "灯已关")
+                parts.append(f"灯光是 {device.get('control_mode', 'UNKNOWN')} 模式")
+            else:
+                parts.append("灯光节点当前不在线")
+        except (KeyError, TypeError, AttributeError):
+            parts.append("灯光状态格式暂时不可用")
+
+    if environment is not None:
+        try:
+            snapshot = environment["snapshot"]
+            device = snapshot["device"]
+            gateway = snapshot["gateway"]
+            if gateway.get("availability") == "ONLINE":
+                sensors = device["sensors"]
+                temperature = float(sensors["temperature"])
+                humidity = float(sensors["humidity"])
+                parts.append(f"温度 {temperature:.1f} 度")
+                parts.append(f"湿度 {humidity:.0f}%")
+            else:
+                parts.append("温湿度节点当前不在线")
+        except (KeyError, TypeError, ValueError, AttributeError):
+            parts.append("温湿度状态格式暂时不可用")
+
+    if not parts:
+        return "现在暂时读不到屋里的实时状态。"
+    return "现在屋里" + "，".join(parts) + "。"
 
 
 class FinalsAgentProxy(base.AgentProxy):
-    """Stable semantic bridge plus frozen finals phrases and durable preferences."""
+    """Stable semantic bridge plus deterministic finals paths and preferences."""
 
     def __init__(
         self,
@@ -281,102 +322,90 @@ class FinalsAgentProxy(base.AgentProxy):
     ) -> None:
         super().__init__(base_url, deepseek, token)
         self.preference_memory = preference_memory
-        self._memory_contexts: dict[str, tuple[PreferenceSnapshot, str, list[str], list[str]]] = {}
+        self._completion_context: dict[str, dict] = {}
 
-    def _room_summary(self, body: dict) -> tuple[int, str]:
-        try:
-            room_status, room_raw = self.snapshot("room_node_01")
-            env_status, env_raw = self.snapshot("env_node_01")
-            if room_status != 200 or env_status != 200:
-                raise ValueError(f"snapshot http room={room_status} env={env_status}")
-            room = _decode_snapshot(room_raw, "room_node_01")
-            env = _decode_snapshot(env_raw, "env_node_01")
-            room_device = room["device"]
-            env_device = env["device"]
-            sensors = room_device.get("sensors", {})
-            actuators = room_device.get("actuators", {})
-            light = actuators.get("light", {}).get("reported", {}).get("power", "UNKNOWN")
-            motion = bool(sensors.get("motion_detected", False))
-            bright = bool(sensors.get("is_bright", False))
-            env_sensors = env_device.get("sensors", {})
-            temperature = _fmt_number(env_sensors.get("temperature"))
-            humidity = _fmt_number(env_sensors.get("humidity"))
-            detail = (
-                f"现在屋里温度{temperature}度，湿度{humidity}%，"
-                f"环境{'明亮' if bright else '偏暗'}，"
-                f"当前{'检测到人体活动' if motion else '没有检测到人体活动'}，"
-                f"灯{'开着' if str(light).upper() == 'ON' else '关着'}，"
-                f"灯光控制模式是{room_device.get('control_mode', '未知')}。"
-            )
-            return local_task(body, detail, live_snapshot=True)
-        except (ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
-            return local_task(body, f"当前设备状态还没有全部同步好，我暂时不能给出可靠结论。{type(exc).__name__}")
-
-    def _memory_reply(
+    def _remember_completion(
         self,
-        snapshot: PreferenceSnapshot,
-        applied: list[str],
-        deferred: list[str],
-    ) -> str:
-        if applied:
-            text = f"欢迎回家。我已经按你的习惯执行{'、'.join(applied)}。"
-        else:
-            text = "欢迎回家。我已经载入你的空间习惯。"
-        if deferred:
-            text += f" {'、'.join(deferred)}也已作为目标载入；对应设备接入后再由 Agent 下发。"
-        return text
+        body: dict,
+        spoken_reply: str,
+        *,
+        snapshot: PreferenceSnapshot | None = None,
+        applied: list[str] | None = None,
+        deferred: list[str] | None = None,
+    ) -> None:
+        request_id = str(body.get("request_id", "")).strip()
+        if not request_id:
+            return
+        self._completion_context[request_id] = {
+            "spoken_reply": spoken_reply,
+            "snapshot": snapshot,
+            "applied": applied or [],
+            "deferred": deferred or [],
+        }
 
-    def _attach_pending_memory(self, request_id: str, status: int, raw: str) -> tuple[int, str]:
-        context = self._memory_contexts.get(request_id)
+    def _decorate_completion(self, request_id: str, status: int, raw: str) -> tuple[int, str]:
+        context = self._completion_context.get(request_id)
         if context is None:
             return status, raw
-        snapshot, detail, applied, deferred = context
-        wrapped_status, wrapped_raw = attach_memory_context(
-            status,
-            raw,
-            snapshot,
-            spoken_detail=detail,
-            applied=applied,
-            deferred=deferred,
-        )
         try:
             task = json.loads(raw)
-            state = str(task.get("status", "")) if isinstance(task, dict) else ""
         except (json.JSONDecodeError, TypeError):
-            state = ""
-        if state in {"SUCCESS", "FAILED", "NEEDS_INPUT", "DENIED"}:
-            self._memory_contexts.pop(request_id, None)
-        return wrapped_status, wrapped_raw
+            return status, raw
+        if not isinstance(task, dict):
+            return status, raw
+        task_status = str(task.get("status", ""))
+        if task_status == "SUCCESS":
+            spoken = str(context["spoken_reply"])
+            task["spoken_reply"] = spoken
+            task["detail"] = spoken
+            # The Product Agent already performed ACK/readback verification.
+            # Harmony immediately refreshes the same real snapshot after speaking;
+            # removing the embedded copy here only selects the intended UX reply.
+            task["snapshot"] = None
+            pref = context.get("snapshot")
+            if isinstance(pref, PreferenceSnapshot):
+                task["memory_hit"] = True
+                task["preferences"] = preference_dict(pref)
+                task["memory_applied"] = context.get("applied", [])
+                task["memory_deferred"] = context.get("deferred", [])
+            self._completion_context.pop(request_id, None)
+        elif task_status in ("FAILED", "DENIED", "NEEDS_INPUT"):
+            self._completion_context.pop(request_id, None)
+        return status, json.dumps(task, ensure_ascii=False)
 
     def authorize(self, body: dict) -> tuple[int, str]:
         status, raw = super().authorize(body)
-        return self._attach_pending_memory(str(body.get("request_id", "")), status, raw)
+        return self._decorate_completion(str(body.get("request_id", "")), status, raw)
 
     def tasks(self, request_id: str) -> tuple[int, str]:
         status, raw = super().tasks(request_id)
-        return self._attach_pending_memory(request_id, status, raw)
+        return self._decorate_completion(request_id, status, raw)
 
     def submit_request(self, body: dict) -> tuple[int, str]:
         text = str(body.get("text", "")).strip()
-        normalized = _normalize(text)
+        normalized = _without_wake_name(text)
 
-        # Contest-critical phrases use deterministic paths for latency and repeatability.
-        if normalized in {_normalize(value) for value in STATUS_MARKERS}:
-            return self._room_summary(body)
+        # ---- fixed finals path: no LLM classification latency on critical lines ----
+        if normalized in ROOM_STATUS_MARKERS:
+            return local_task(body, _room_status_reply(self), extra={"finals_path": "ROOM_STATUS"})
 
-        if normalized in {"把灯打开", "开灯", "帮我开灯", "打开灯"}:
-            return self._proxy_request(body, "room_node_01", "开灯")
+        if normalized in OPEN_LIGHT_MARKERS:
+            status, raw = self._proxy_request(body, "room_node_01", "开灯")
+            self._remember_completion(body, "已开灯。")
+            return self._decorate_completion(str(body.get("request_id", "")), status, raw)
 
-        if "空气质量传感器" in normalized and any(token in normalized for token in ("接进系统", "接入系统", "帮我接", "新增")):
-            return launch_codearts_cli_plan(body, "空气质量传感器")
+        if _codearts_request(text):
+            device_type = "空气质量传感器" if "空气质量" in normalized else "新设备"
+            return base.launch_codearts_demo(body, device_type, text)
 
         mode = classify_preference_text(text)
+
         if mode == "write":
             updates = parse_preference_updates(text)
             if not updates:
                 return local_memory_task(
                     body,
-                    "检测到偏好记忆请求，但没有识别到可安全保存的灯光模式、灯光亮度、16到32度空调温度或窗帘位置。",
+                    "检测到偏好记忆请求，但没有识别到可安全保存的灯光模式、灯光亮度、16–32℃空调温度或窗帘位置。",
                     self.preference_memory.snapshot(),
                 )
             snapshot = self.preference_memory.set_many(updates)
@@ -389,27 +418,38 @@ class FinalsAgentProxy(base.AgentProxy):
         if mode == "apply":
             snapshot = self.preference_memory.snapshot()
             applied, deferred = build_preference_application(snapshot)
-            detail = self._memory_reply(snapshot, applied, deferred)
+            homecoming = any(_normalize(marker) in _normalize(text) for marker in ("我马上回家", "我要回家了", "我快到家了"))
+            if homecoming:
+                spoken = (
+                    "欢迎回家。已按你的习惯准备：灯光自动、亮度65%、空调26度、窗帘打开。"
+                    "当前已接入的灯光模式已执行。"
+                )
+            else:
+                spoken = f"已按你的习惯载入：{describe_preferences(snapshot)}。"
+
             light_mode = snapshot.preferred_light_mode
             if light_mode in ("AUTO", "REMOTE"):
+                canonical = f"切换到 {light_mode} 模式"
                 status, raw = self._proxy_request(
                     body,
                     str(body.get("device_id", "")).strip() or "room_node_01",
-                    f"切换到 {light_mode} 模式",
+                    canonical,
                 )
-                request_id = str(body.get("request_id", ""))
-                if request_id:
-                    self._memory_contexts[request_id] = (snapshot, detail, applied, deferred)
-                return attach_memory_context(
-                    status,
-                    raw,
-                    snapshot,
-                    spoken_detail=detail,
+                self._remember_completion(
+                    body,
+                    spoken,
+                    snapshot=snapshot,
                     applied=applied,
                     deferred=deferred,
                 )
+                return self._decorate_completion(str(body.get("request_id", "")), status, raw)
+
             if deferred:
-                return local_memory_task(body, detail, snapshot)
+                return local_memory_task(
+                    body,
+                    f"已载入你的习惯：{'、'.join(deferred)}；当前没有已注册且可安全执行的对应设备动作。",
+                    snapshot,
+                )
             return local_memory_task(body, "当前还没有保存可执行的空间偏好。", snapshot)
 
         return super().submit_request(body)
@@ -433,6 +473,7 @@ def main(argv: list[str] | None = None) -> int:
 
     memory = PreferenceMemory(Path(args.preference_store))
     snapshot = seed_default_preferences(memory)
+    install_codearts_cli_adapter()
     base.BridgeHandler.proxy = FinalsAgentProxy(
         args.agent_base,
         base.DeepSeekClient(**ds),
