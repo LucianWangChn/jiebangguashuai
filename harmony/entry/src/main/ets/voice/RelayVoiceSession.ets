@@ -1,13 +1,12 @@
 // RelayVoiceSession.ets —— 「小星」的平板侧会话：一次连接覆盖唤醒、识别与播报。
 //
 // 分工：
-//   电脑侧 voice.relay 用本地小模型听「小星」；唤醒后才开华为云 ASR。
+//   电脑侧 voice relay 用本地小模型听「小星」；唤醒后才开华为云 ASR。
+//   finals_relay 在云 ASR 打开前负责唯一一次「我在」唤醒确认，平板这里只负责播放。
 //   平板连续上传 16 kHz PCM、把最终文本交给 Product Agent、播放回传的语音。
 //
-// 决赛交互：
-//   「小星小星」命中后，小星立即播报「我在。」；播报期间暂停麦克风，避免扬声器回声
-//   被云端 ASR 当作下一条用户指令。播报结束后自动恢复麦克风，继续同一连接听指令。
-//   任务回答播报也使用同一套“播报时停麦、播报后恢复”机制。
+// 所有播报期间暂停麦克风，避免平板扬声器回声被重新送回 KWS/ASR；播报结束后
+// 自动恢复麦克风。唤醒确认本身不在这里再次触发，避免现场出现两次「我在」。
 
 import { common } from '@kit.AbilityKit'
 import { CommandRecognizer, WakeWordDetector } from './VoiceController'
@@ -63,7 +62,6 @@ export class RelayVoiceSession {
     this.wakeError = null
   }
 
-  // 云端自愈类通知（ASR 掉线等）：只上报，不影响状态机。
   setNoticeHandler(handler: (detail: string) => void): void {
     this.noticeHandler = handler
   }
@@ -82,7 +80,6 @@ export class RelayVoiceSession {
     this.commandError = null
   }
 
-  // 回到“等待唤醒词”阶段：告诉 relay 结束当前指令并重新开始听唤醒词。
   async restartWakePhase(): Promise<void> {
     if (this.open && this.wakeHandler !== null) {
       this.relay.finish()
@@ -184,11 +181,10 @@ export class RelayVoiceSession {
         this.listeningHandler(keyword, mode)
       },
       onWake: (keyword: string) => {
+        // finals_relay 已经先播放完「我在」并排掉扬声器回声，随后才发 wake。
+        // 这里仅推进 VoiceController，不再重复播报。
         const handler: WakeHandler | null = this.wakeHandler
         if (handler !== null) {
-          // 决赛固定唤醒确认。TTS 已由 start_finals_real.ps1 预热，因此正常情况下立即回传缓存 PCM。
-          // 先发播报请求，再推进 VoiceController 到指令阶段；AudioBegin 会暂停麦克风防止自激回声。
-          this.speak('我在。')
           handler(keyword)
         }
       },
@@ -211,7 +207,7 @@ export class RelayVoiceSession {
       },
       onAudioBegin: () => {
         this.speaking = true
-        // 先停麦，再开始扬声器。这样「我在」和后续回答不会被平板自己的麦克风重新送回 ASR。
+        // 先停麦，再开始扬声器。这样唤醒确认和任务回答都不会被自己的麦克风重新采回。
         this.microphone.stop().then(() => {
           return this.speaker.begin()
         }).catch((error: Error) => {
