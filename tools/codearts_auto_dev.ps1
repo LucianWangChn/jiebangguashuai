@@ -1,21 +1,24 @@
-# codearts_auto_dev.ps1 - auto type prompt into CodeArts Agent chat (ASCII only)
-# Triggered from tablet via semantic_bridge.py. Verified 2026-09-03.
+# codearts_auto_dev.ps1 - auto type and submit PLAN_ONLY prompt into CodeArts Agent.
+# Triggered from tablet via semantic_bridge.py. Verified base UI automation 2026-09-03.
 # Sequence:
 #   1. ensure CodeArts Agent is running (start if needed)
 #   2. force window to foreground (minimize->restore->SetForegroundWindow->AppActivate)
 #   3. Alt+U to open CodeArts chat panel
 #   4. click chat input at (1100, 800) in scaled coords
 #   5. paste prompt from clipboard
-#   6. screenshot to desktop (ready for manual Enter)
-# NOTE: no auto Enter; user presses Enter in CodeArts to send (for video demo).
+#   6. screenshot the ready state
+#   7. press Enter automatically and screenshot the submitted state
+# NOTE: the prompt itself is PLAN_ONLY, so auto Enter starts planning only; it does
+# not authorize coding, cloud mutation, flashing, or physical-device operations.
 # IMPORTANT: keep this file ASCII-only. Windows PowerShell 5.1 reads .ps1 with
-# the ANSI codepage (GBK); any UTF-8 multibyte comment corrupts line parsing.
+# the ANSI codepage (GBK); any UTF-8 multibyte comment can corrupt line parsing.
 
 param(
     [string]$Prompt = "",
     [string]$PromptFile = "",
     [string]$WorkDir = "",
-    [int]$ScreenshotDelaySeconds = 10
+    [int]$ScreenshotDelaySeconds = 10,
+    [switch]$ManualEnter
 )
 
 $ErrorActionPreference = "Stop"
@@ -166,8 +169,23 @@ Start-Sleep -Milliseconds 600
 Start-Sleep -Seconds 2
 Write-Output "pasted prompt"
 
-# 7. screenshot (prompt ready, awaiting manual Enter)
+# 7. capture the ready state
 $preShot = Join-Path $env:USERPROFILE ("Desktop\codearts_auto_ready_" + (Get-Date -Format 'HHmmss') + ".png")
 Save-Screenshot $window $preShot | Out-Null
 Write-Output ("ready screenshot: " + $preShot)
-Write-Output "PROMPT_READY_IN_INPUT (press Enter in CodeArts to send)"
+
+if ($ManualEnter) {
+    Write-Output "PROMPT_READY_IN_INPUT (ManualEnter requested)"
+    exit 0
+}
+
+# 8. submit automatically. PLAN_ONLY keeps this side-effect-free beyond planning.
+[System.Windows.Forms.SendKeys]::SendWait("{ENTER}")
+Write-Output "pressed Enter (PLAN_ONLY submitted)"
+Start-Sleep -Seconds 2
+
+$postShot = Join-Path $env:USERPROFILE ("Desktop\codearts_auto_submitted_" + (Get-Date -Format 'HHmmss') + ".png")
+Save-Screenshot $window $postShot | Out-Null
+Write-Output ("submitted screenshot: " + $postShot)
+Write-Output "PROMPT_SUBMITTED_PLAN_ONLY"
+exit 0
