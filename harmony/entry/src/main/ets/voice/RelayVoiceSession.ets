@@ -2,14 +2,12 @@
 //
 // 分工：
 //   电脑侧 voice.relay 用本地小模型听「小星」；唤醒后才开华为云 ASR。
-//   平板只做三件事：连续上传 16 kHz PCM、把最终文本交给 Product Agent、播放回传的语音。
+//   平板连续上传 16 kHz PCM、把最终文本交给 Product Agent、播放回传的语音。
 //
-// 会话生命周期由页面显式控制：
-//   点「开始聆听」→ open()：申请麦克风权限、连接 relay、开始连续上传（此时本地小模型在听）。
-//   收到 wake → 状态机进入聆听指令；同一连接里 relay 已切到云端识别。
-//   识别出最终文本 → 交给 Agent；随后可 speak() 让小星说话。
-//   点「停止」→ close()：停麦克风、断连接。
-// 适配器类让既有 VoiceController 无需改动即可复用这套链路。
+// 决赛交互：
+//   「小星小星」命中后，小星立即播报「我在。」；播报期间暂停麦克风，避免扬声器回声
+//   被云端 ASR 当作下一条用户指令。播报结束后自动恢复麦克风，继续同一连接听指令。
+//   任务回答播报也使用同一套“播报时停麦、播报后恢复”机制。
 
 import { common } from '@kit.AbilityKit'
 import { CommandRecognizer, WakeWordDetector } from './VoiceController'
@@ -84,7 +82,7 @@ export class RelayVoiceSession {
     this.commandError = null
   }
 
-  // 回到"等待唤醒词"阶段：告诉 relay 结束当前指令并重新开始听唤醒词。
+  // 回到“等待唤醒词”阶段：告诉 relay 结束当前指令并重新开始听唤醒词。
   async restartWakePhase(): Promise<void> {
     if (this.open && this.wakeHandler !== null) {
       this.relay.finish()
@@ -112,7 +110,7 @@ export class RelayVoiceSession {
     this.open = false
     this.starting = false
     this.speaking = false
-    this.microphone.stop()
+    await this.microphone.stop()
     await this.speaker.release()
     await this.relay.close()
   }
@@ -121,7 +119,6 @@ export class RelayVoiceSession {
     return this.open
   }
 
-  // 把会话级错误同时交给当前阶段的处理者，并在两者都没有时记录到状态机错误里。
   private reportError(detail: string): void {
     const command: ErrorHandler | null = this.commandError
     if (command !== null) {
@@ -136,12 +133,33 @@ export class RelayVoiceSession {
 
   private ensureOpen(onError: ErrorHandler): void {
     if (this.open || this.starting) {
-      // 已在运行：把「开始」再发一次，让 relay 回到等待唤醒词阶段。
       this.restartWakePhase()
       return
     }
     this.starting = true
     this.begin(onError)
+  }
+
+  private async startMicrophone(onError: ErrorHandler): Promise<void> {
+    await this.microphone.start(
+      (frame: ArrayBuffer) => {
+        this.relay.sendPcm(frame)
+      },
+      (detail: string) => {
+        onError(detail)
+      }
+    )
+  }
+
+  private async resumeMicrophone(): Promise<void> {
+    if (!this.open || this.microphone.isRunning()) {
+      return
+    }
+    try {
+      await this.startMicrophone((detail: string) => { this.reportError(detail) })
+    } catch (error) {
+      this.reportError('语音播报后恢复麦克风失败：' + (error as Error).message)
+    }
   }
 
   private async begin(onError: ErrorHandler): Promise<void> {
@@ -168,6 +186,9 @@ export class RelayVoiceSession {
       onWake: (keyword: string) => {
         const handler: WakeHandler | null = this.wakeHandler
         if (handler !== null) {
+          // 决赛固定唤醒确认。TTS 已由 start_finals_real.ps1 预热，因此正常情况下立即回传缓存 PCM。
+          // 先发播报请求，再推进 VoiceController 到指令阶段；AudioBegin 会暂停麦克风防止自激回声。
+          this.speak('我在。')
           handler(keyword)
         }
       },
@@ -183,7 +204,6 @@ export class RelayVoiceSession {
           handler(text)
           return
         }
-        // 指令阶段已收起（例如用户已经点了停止）：不要静默吞掉识别结果。
         const errorHandler: ErrorHandler | null = this.commandError
         if (errorHandler !== null) {
           errorHandler('识别结果到达时已不在指令阶段')
@@ -191,8 +211,10 @@ export class RelayVoiceSession {
       },
       onAudioBegin: () => {
         this.speaking = true
-        // 播放失败必须能看见：静默吞掉会表现成"有反应但没声音"。
-        this.speaker.begin().catch((error: Error) => {
+        // 先停麦，再开始扬声器。这样「我在」和后续回答不会被平板自己的麦克风重新送回 ASR。
+        this.microphone.stop().then(() => {
+          return this.speaker.begin()
+        }).catch((error: Error) => {
           this.speaking = false
           this.reportError('语音播报启动失败：' + error.message)
         })
@@ -202,6 +224,8 @@ export class RelayVoiceSession {
       },
       onAudioEnd: () => {
         this.speaker.end().then(() => {
+          return this.resumeMicrophone()
+        }).then(() => {
           this.speaking = false
         }).catch((error: Error) => {
           this.speaking = false
@@ -209,7 +233,6 @@ export class RelayVoiceSession {
         })
       },
       onNotice: (detail: string) => {
-        // 云端掉线由 relay 自愈；这里只上报，绝不让状态机进入 ERROR。
         this.noticeHandler(detail)
       },
       onError: (detail: string) => {
@@ -234,15 +257,7 @@ export class RelayVoiceSession {
     }
 
     try {
-      await this.microphone.start(
-        (frame: ArrayBuffer) => {
-          this.relay.sendPcm(frame)
-        },
-        (detail: string) => {
-          this.starting = false
-          onError(detail)
-        }
-      )
+      await this.startMicrophone(onError)
     } catch (error) {
       this.starting = false
       onError((error as Error).message)
