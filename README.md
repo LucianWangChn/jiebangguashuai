@@ -36,6 +36,11 @@ AK/SK、CLI 缓存、session export 和 raw JSONL 只留在 Git 忽略的本机�
 | [`demo/`](demo/) | 决赛演示的语义桥、偏好记忆、`PLAN_ONLY` 与自治监督 | 现场真实链路见 [`demo/FINALS_REAL_RUNBOOK.md`](demo/FINALS_REAL_RUNBOOK.md) |
 | [`docs/`](docs/README.md) | 方案、剧本、手册与总结等说明性文档（索引见 [`docs/README.md`](docs/README.md)） | 随项目维护 |
 
+> **本机材料目录（多数按 `.gitignore` 留在本地，不入库）**：`展示视频/` 存放成片、原始素材与转场背景素材
+> （其中只有 [`展示视频/转场与背景素材/`](展示视频/转场与背景素材/) 入库）、`项目计划书/` 存放计划书定稿、
+> `产业赛道往年成品/` 存放往届获奖 PPT（**仅作内部参考，不入库**）。成片与字幕的做法见
+> [`docs/视频制作/字幕生成说明.md`](docs/视频制作/字幕生成说明.md)。
+
 ## 当前入口
 
 ```powershell
