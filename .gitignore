@@ -54,6 +54,9 @@ log.txt
 成片输出/
 视频素材/
 
+# 往届获奖作品（他人作品，仅供本机参考，不发布到仓库）。
+产业赛道往年成品/
+
 # Local runtime logs and deliverable backups stay local.
 *.log
 项目计划书/备份.docx
