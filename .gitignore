@@ -45,21 +45,15 @@ pip-*/
 # 编辑器与本地杂项。
 .vscode/
 log.txt
-
-# ����������/ý�岻��⣨���ر�����
-�ύ��Ʒ/
-��Ƭ���/
-��Ƶ�ز�/
-
 .arts/
 
-# 参赛交付物/媒体不入库（本地保留）
+# 参赛交付物/媒体不入库（本地保留）。
+# 此前这里有一段以错误编码写入的重复规则（git 中显示为乱码），从未匹配到
+# 任何文件，已删除；生效的是下面这三条 UTF-8 规则。
 提交作品/
 成片输出/
 视频素材/
-.arts/
 
 # Local runtime logs and deliverable backups stay local.
-huaweicloud_sis.log
 *.log
 项目计划书/备份.docx

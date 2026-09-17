@@ -31,6 +31,10 @@ AK/SK、CLI 缓存、session export 和 raw JSONL 只留在 Git 忽略的本机�
 | [`gateway/`](gateway/) | Python 真实 IoTDA Gateway；Node.js 离线模拟参考 | 现役实板基线闭环已验证，多设备 Runtime 为 E1；2026-08-24 云端只读 Doctor 与应用侧 MQTT 双 Topic 订阅验证通过 |
 | [`agent/`](agent/) | 契约模型、Mock/Real Adapter、Planner、Tool、Memory 与场景测试 | Product Agent 四接口与 RealGatewayAdapter 已完成 localhost E1；非默认诊断 relay 10/10 软件验证，正式 Gateway/实体链待验 |
 | [`harmony/`](harmony/) | OpenHarmony / ArkTS 交互界面 | 正式产品客户端只消费 Product Agent 四接口，unsigned HAP 构建 E1；诊断 relay 兼容路径已做 SSE 重连/轮询 hardening，待签名、安装和真机互操作 |
+| [`voice/`](voice/) | 唤醒词 + 华为 SIS 云端流式 ASR/TTS，以及平板 PCM relay | 端侧 native 唤醒（[`NativeKwsWakeWordDetector.ets`](harmony/entry/src/main/ets/voice/NativeKwsWakeWordDetector.ets)）与桌面侧唤醒两条路径并存；桌面侧真机链路已跑通（唤醒 → 云端识别 → 指令派发 → 小星朗读），真人唤醒率待统计 |
+| [`tools/`](tools/) | 语义桥、IoTDA 设备注册、CodeArts 自动开发与 Agent Web 控制台 | 本地服务工具，按需启动 |
+| [`demo/`](demo/) | 决赛演示的语义桥、偏好记忆、`PLAN_ONLY` 与自治监督 | 现场真实链路见 [`demo/FINALS_REAL_RUNBOOK.md`](demo/FINALS_REAL_RUNBOOK.md) |
+| [`docs/`](docs/README.md) | 方案、剧本、手册与总结等说明性文档（索引见 [`docs/README.md`](docs/README.md)） | 随项目维护 |
 
 ## 当前入口
 
