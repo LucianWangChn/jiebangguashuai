@@ -69,3 +69,6 @@ OPC创意大赛/
 # Local runtime logs and deliverable backups stay local.
 *.log
 项目计划书/备份.docx
+# 单个文件超过 GitHub 100MiB 限制，保留本机、不入库。
+国创赛/02_创赛PPT/
+
