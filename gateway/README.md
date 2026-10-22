@@ -86,6 +86,8 @@ GET  /health
 GET  /v1/devices/{logical_device_id}/state
 GET  /v1/devices/{logical_device_id}/events  (SSE)
 POST /v1/commands
+GET  /v1/service-records?service_id={id}&principal={principal}
+POST /v1/service-records
 ```
 
 `GET /health` 返回 `ok=true` 和 `gateway.control_owner` 等运行状态。Agent 的命令入口只在该字段明确为 `agent` 时放行；默认 `presence_policy`、字段缺失或健康检查失败都不得发送命令 POST。健康预检不是授权替代：正式 API 会在每个 `POST /v1/commands` 上再次检查运行时控制权。非 `agent` 模式在读取请求体和进入 command admission/executor 前返回 HTTP 409、标记 `Connection: close`，且不调用云端命令执行器。
@@ -107,6 +109,49 @@ data: {完整 DeviceEvent JSON}
 每个 SSE 客户端使用独立的有界非阻塞队列；MQTT 回调只入队，不直接写 socket。Gateway 会发送 SSE 注释心跳，并在客户端断开后安全退订。事件不做永久保存，Agent 重连后必须重新调用 `get_state` 校准当前事实。
 
 默认只绑定 `127.0.0.1`；设置 `GATEWAY_API_TOKEN` 后，所有正式接口均要求 `Authorization: Bearer <token>`。Agent 对应关系及可复制的仓颉声明见 [`../book/contracts/AGENT_GATEWAY_MAPPING.md`](../book/contracts/AGENT_GATEWAY_MAPPING.md)。
+
+### Agent 持久记录技术接口
+
+Serve 显式注入 `ServiceRecordStore`，默认数据库为 ignored
+`.local/gateway/service-tasks.sqlite3`。单独构造 `GatewayApiServer` 时不自动启用存储，
+测试须显式传入临时数据库。存储接口只允许 loopback Gateway，且必须配置非空
+`GATEWAY_API_TOKEN`；存储未注入或 Token 未配置时返回 503，其他既有接口行为不变。
+
+该接口仅供仓颉 Agent 保存 opaque 业务快照及事件/动作收据；`principal` 由受认证的内部
+Agent 断言，Gateway 不对用户进行业务授权、生成计划、解释快照或执行动作。
+平板/手表继续只调用 Product Agent，不能直接访问本接口。
+
+```json
+{
+  "service_id": "tasks:owner-1",
+  "principal": "owner-1",
+  "expected_version": 0,
+  "snapshot": {"tasks": []},
+  "events": [{"event_id": "event-1", "type": "opaque-agent-event"}],
+  "actions": [{"action_id": "action-1", "type": "opaque-agent-receipt"}]
+}
+```
+
+顶层字段必须精确匹配上述六项。`snapshot` 为 JSON 对象，`events/actions` 为对象数组，
+可以为空；非空项必须分别包含 `event_id/action_id`。查询须使用 URL 编码，
+`service_id/principal` 各出现一次。所有 ID 限 1–128 个 ASCII 字符，允许字母、数字及
+`._:@/-`，首字符须为字母或数字。快照上限 64 KiB；每次每类收据最多 64 项，单项
+8 KiB；JSON 深度最多 32，单对象树最多 4096 个值，HTTP 请求体最多 2 MiB。
+
+GET 与成功 POST 均返回 `{service_id, principal, version, snapshot}`。新建使用
+`expected_version=0`，成功后版本加一。SQLite `BEGIN IMMEDIATE` 事务将版本比较、
+快照、事件、动作原子提交；`service_id` 全局绑定一个 principal，事件/动作 ID 在
+同一 service 内唯一。版本过期、重放或重复收据均返回 409，任何失败都不留下部分快照
+或收据；调用方必须重新读取并由 Agent 决定如何处理，不能盲目重放外部动作。
+跨 principal 读取/改写与记录不存在均返回 404，不暴露别人的快照。
+
+机器错误码为 `SERVICE_RECORD_INVALID`（400）、`SERVICE_RECORD_NOT_FOUND`（404）、
+`SERVICE_RECORD_CONFLICT`（409）、`SERVICE_STORE_UNAVAILABLE`（503）；Token 错误仍为
+401。停止时拒绝尚未接纳的存储写入，并排空已接纳事务。持久收据不代表设备动作已执行，
+也不改变下节原有设备命令的幂等和 UNKNOWN 语义。
+
+新增的重启恢复、双连接 CAS、跨 principal、重复收据、事务中途故障回滚与 HTTP 边界测试
+均为 E1 软件验证；不构成车、表、云或实体行为验证。
 
 ## 幂等限制
 

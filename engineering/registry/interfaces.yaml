@@ -152,7 +152,7 @@ interfaces:
       reproducible_build_status: NOT_CLAIMED
       harmony_build_toolchain: DevEco Studio 6.1.1 / Hvigor 6.24.4 / HarmonyOS SDK 6.1.1.125 API 24
       openharmony_distribution_compatibility: NOT_CLAIMED
-      task_store: PROCESS_MEMORY_ONLY
+      task_store: LEGACY_FOUR_INTERFACES_PROCESS_MEMORY_NEW_SERVICE_SQLITE
       gateway_direct_access: FORBIDDEN
       software_verification:
         status: VERIFIED
@@ -314,7 +314,7 @@ interfaces:
       contract_status: DRAFT_SOURCE_ALIGNED_E1
       agent_service_implementation: CANGJIE_HTTP_MVP_SOFTWARE_E1
       source_verification: 12_STATIC_BOUNDARY_TESTS_PASS_E1
-      build_status: UNSIGNED_HAP_BUILD_SUCCESS_E1_NOT_DEPLOYED
+      build_status: CURRENT_MIGRATED_SOURCE_NOT_BUILT_DEVECO_NOT_DISCOVERED
       build_entry: harmony/build.ps1
       build_toolchain: DEVECO_6_1_1_HARMONYOS_SDK_API_24_HVIGOR_6_24_4
       unsigned_hap: harmony/entry/build/default/outputs/default/entry-default-unsigned.hap
@@ -530,6 +530,46 @@ interfaces:
       - engineering/templates/codearts-readonly-allowed-bash.txt
       - engineering/tests/test_codearts_runner.py
       - engineering/tests/test_codearts_env_launcher.py
+
+  - id: persistent_service_confirmation
+    owner: agent/src/service
+    status: PARTIAL
+    facts:
+      version: 0.1-draft1
+      canonical_path: book/contracts/service-task-contract.md
+      schema_path: book/contracts/service-task.schema.json
+      source_consistency: MATCH
+      scope: SOFTWARE_E1_ONLY
+      endpoints:
+        - POST /api/v1/services
+        - GET /api/v1/services?service_id=...&principal=...
+        - POST /api/v1/service-actions
+      store_api: Gateway /v1/service-records loopback with Gateway Token
+      storage: SQLite atomic CAS snapshots events and action receipts
+      business_owner: CANGJIE_AGENT
+      client_identity: SERVER_TOKEN_TO_PRINCIPAL_AND_CLIENT_ID
+      legacy_four_interfaces: BACKWARD_COMPATIBLE_PROCESS_MEMORY_TASKS
+      interrupted_execution: UNKNOWN_NO_AUTOMATIC_REPLAY
+      scheduling: FUTURE_CONFIRMATION_THEN_EXPLICIT_EXECUTE_NO_BACKGROUND_WORKER
+      native_client_build: NOT_RUN_MISSING_EXTERNAL_DEVECO
+      native_service_panel_behavior: TRANSPILED_CLIENT_24_PASS_NOT_ARKTS_OR_HAP
+      software_cross_client_integration: REAL_CANGJIE_GATEWAY_SQLITE_12_PASS_E1_FIXTURE
+      vehicle_and_wear_engine: NOT_IMPLEMENTED_NOT_RUN
+      physical_verification: NOT_RUN
+    sources:
+      - book/contracts/service-task-contract.md
+      - book/contracts/service-task.schema.json
+      - agent/src/service/durable_service.cj
+      - agent/src/service/http_server.cj
+      - gateway/iot_gateway/service_records.py
+      - gateway/tests/test_service_records.py
+      - gateway/tests/test_service_record_api.py
+      - tools/service_client.py
+      - tools/tests/verify_service_client_http.py
+      - harmony/entry/src/main/ets/services/ServiceClient.ets
+      - harmony/entry/src/main/ets/services/ServicePanel.ets
+      - harmony/tests/service_client_behavior.cjs
+      - harmony/tests/test_service_client_behavior.py
 
 constraints:
   - id: strict_lighting_contract

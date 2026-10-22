@@ -1,0 +1,14 @@
+{
+  "jbg.productAgent.baseUrl": "",
+  "jbg.productAgent.apiToken": "",
+  "jbg.productAgent.serviceToken": "",
+  "jbg.productAgent.principal": "",
+  "jbg.productAgent.lightingDeviceId": "",
+  "jbg.productAgent.environmentDeviceId": "",
+  "jbg.voice.relayUrl": "",
+  "jbg.voice.relayToken": "",
+  "jbg.voice.commandTimeoutSeconds": "15",
+  "jbg.voice.manualWakeEnabled": "true",
+  "jbg.voice.tunneledRelay": "false",
+  "jbg.finals.keepScreenOn": "false"
+}

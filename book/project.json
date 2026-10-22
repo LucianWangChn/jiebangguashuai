@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated_at": "2026-09-02",
+  "updated_at": "2026-10-21",
   "status": "PARTIAL",
   "goal": "Build a real-device, end-cloud collaborative Agent with verified control, autonomy, recovery and capability evolution.",
   "principles": [
@@ -43,7 +43,19 @@
       "public_entry": "agent/build.ps1",
       "runtime_entry": "agent/run.ps1",
       "status": "PRODUCT_AGENT_HTTP_SOFTWARE_VERIFIED",
-      "note": "RealGatewayAdapter 已支持 lighting/environment 异构快照；Product Agent --serve 的 requests/authorizations/tasks/snapshot 四接口、授权门、主体绑定、请求幂等、冲突、UNKNOWN、AUTO/REMOTE 精确意图和进程内 TaskStore 已通过 Cangjie 构建、单测与 localhost HTTP 黑盒 E1。另有 agent/src/api/agent_http_server.cj 非默认诊断兼容 relay，默认 127.0.0.1:8080，health/snapshot/commands/SSE/501 autonomy、REMOTE→ON 回读、幂等、错误 device_id、代理绕过、回调自退订与有界重连已完成 10/10 localhost E1；它不能替代 Product Agent 四接口或绕过授权。两条软件路径均尚未连接正式 Gateway、IoTDA 或实体设备，OH-Agent 契约仍为 DRAFT。"
+      "note": "原四接口、Planner/Tool/Adapter与授权回读兼容；本轮重新构建和localhost旧链回归通过。新增持久服务和绑定客户端的跨端确认，SQLite CAS保存执行前栅栏及动作收据；两个独立CLI与真实仓颉/Gateway进程软件验证。旧四接口TaskStore仍是进程内，新服务才持久化。历史9月灯控E5按原范围保留，本轮不提高实体证据。",
+      "durable_services": {
+        "status": "SOFTWARE_VERIFIED_E1",
+        "contract": "book/contracts/service-task-contract.md",
+        "schema": "book/contracts/service-task.schema.json",
+        "storage": "GATEWAY_SQLITE_CAS",
+        "client_identity": "SERVER_TOKEN_PRINCIPAL_CLIENT_BINDING",
+        "interrupted_execution": "UNKNOWN_NO_REPLAY",
+        "legacy_task_store": "PROCESS_MEMORY_UNCHANGED",
+        "background_scheduler": "NOT_IMPLEMENTED",
+        "native_clients": "SOURCE_BEHAVIOR_VERIFIED_BUILD_NOT_RUN",
+        "vehicle_wear_engine": "NOT_IMPLEMENTED"
+      }
     },
     "gateway": {
       "path": "gateway",
@@ -61,7 +73,7 @@
         "path": "engineering/memory/records.yaml",
         "schema": "engineering/schemas/engineering-memory.schema.json",
         "status": "SOFTWARE_VERIFIED",
-        "active_records": 14,
+        "active_records": 15,
         "candidate_records": 5,
         "retrievable_status": "ACTIVE_ONLY",
         "evidence_model": "PER_ITEM_SOURCE_LOCATOR_REVISION_AND_E2_PLUS_ARTIFACT",
@@ -162,12 +174,12 @@
         "credentials": "EXTERNAL_IGNORED_CURRENT_USER_ACL_FILE_TO_EXPLICIT_CHILD_ENVIRONMENT",
         "limitations": "OFFLINE_TESTS_ALONE_DO_NOT_PROVE_AUTH_ENV_ALLOWLIST_NOT_OS_CONTAINMENT_CALLER_SHELL_NOT_CLEARED_APPLY_R1_R2_ALLOWED_CHANGE_PATHS_STRUCTURED_REQUEST_RECEIPT_COMPLETE_STDOUT_AND_PRODUCT_AGENT_ORCHESTRATION_NOT_IMPLEMENTED"
       },
-      "note": "Machine-readable manifests and registries, generic CREATE_DEVICE/EVOLVE_DEVICE templates, EngineeringTask/Result/Memory schemas, six CodeArts project skills, project rules, validator and doctor are software-verified. Engineering Memory contains 14 ACTIVE and 5 quarantined CANDIDATE records; ACTIVE-only retrieval, source/locator/revision anchoring and E2+ artifact rules remain enforced. A real CodeArts CLI 26.8.8 invocation through the strict credential Launcher completed Launcher, Doctor, Runner and post-run checker with PASS under evidence 20260824-143857-2d4f13c18ab3. This time-bound E1 receipt proves that invocation's authentication, Skill loading and read-only audit, not future availability, OS containment, Product Agent orchestration, APPLY_R1_R2, cloud or physical behavior. The old 20260824-051300 audit remains historical CURRENT_POLICY_INCOMPLETE because three required reads were truncated. Credentials remain external; historical chats, sessions and logs are not credential discovery sources, and no future device identity or capability is pre-seeded."
+      "note": "Machine-readable manifests and registries, generic CREATE_DEVICE/EVOLVE_DEVICE templates, EngineeringTask/Result/Memory schemas, six CodeArts project skills, project rules, validator and doctor are software-verified. Engineering Memory contains 15 ACTIVE and 5 quarantined CANDIDATE records; ACTIVE-only retrieval, source/locator/revision anchoring and E2+ artifact rules remain enforced. A real CodeArts CLI 26.8.8 invocation through the strict credential Launcher completed Launcher, Doctor, Runner and post-run checker with PASS under evidence 20260824-143857-2d4f13c18ab3. This time-bound E1 receipt proves that invocation's authentication, Skill loading and read-only audit, not future availability, OS containment, Product Agent orchestration, APPLY_R1_R2, cloud or physical behavior. The old 20260824-051300 audit remains historical CURRENT_POLICY_INCOMPLETE because three required reads were truncated. Credentials remain external; historical chats, sessions and logs are not credential discovery sources, and no future device identity or capability is pre-seeded."
     },
     "harmony": {
       "path": "harmony",
-      "status": "HARMONYOS_UNSIGNED_HAP_BUILD_E1_NOT_DEPLOYED",
-      "note": "完整 Stage/HAP 工程的正式产品路径只消费 Product Agent requests/authorizations/tasks/snapshot 四接口，以同 request_id 恢复任务并按 lighting/environment profile 分流；EntryAbility 通过受控 Want parameters 注入配置。25 项静态边界测试（含新增语音边界断言）、ArkTS 类型检查和 unsigned HAP clean build 通过。2026-09-15 新增平板语音链路（voice/ 目录 6 个实现文件 + 对话界面 VoiceCard）：受控注入 relay 地址/令牌 → 麦克风授权 → 16 kHz 单声道 PCM → ws(s) relay → 最终文本经 submitVoiceText() 进入既有四接口；当前唤醒为显式手动，native KWS 未构建。非默认诊断兼容路径另覆盖 Agent relay 的 SSE 有界退避自动重连、轮询兜底与 autonomy 501 如实提示，不能替代 Product Agent 或绕过授权。DevEco 6.1.1/Hvigor 6.24.4/HarmonyOS SDK 6.1.1.125 API24 的 ASCII 副本构建通过，仓库非 ASCII 路径曾触发 hvigor 00306003；2026-09-15 一轮在 OHOS_BASE_SDK_HOME=OpenHarmony SDK API 23 下亦构建通过（evidence stamp 20260915-214152）。每轮 HAP raw SHA 只绑定当次 artifact，不声明 reproducible build、任意 OpenHarmony 兼容、签名、安装、网络、真机或实体 E2E。"
+      "status": "DEPLOYMENT_MIGRATED_NATIVE_BUILD_NOT_RUN",
+      "note": "删除地址、令牌、主体与原机签名默认值；Want冷/热替换，签名与HAR/模型外部注入。部署软件边界测试通过；当前DevEco未发现，未构建或安装迁移后的HAP。原四接口与语音功能保留；持久服务面板使用独立serviceToken。"
     }
   },
   "capabilities": {
@@ -277,5 +289,16 @@
     "classification": "CREATE_DEVICE_EVOLVE_DEVICE",
     "constraint": "ONLY_R1_REPO_EDIT_AND_R2_BUILD_TEST_AUTHORIZED; R3_CLOUD_MUTATION_AND_R4_FLASH_OR_PHYSICAL_NOT_RUN; COM3_PROTECTED_FOR_ROOM_NODE_01",
     "next_gate": "补齐 R3 strategy/current snapshot/desired model/full inventory 与 R4 asset/board model/revision/port/PnP/structured BUILD_SUCCESS map result，重算离线 artifact 后再申请精确绑定的一次性授权；离线 artifact 不是执行许可。"
+  },
+  "startup_readiness": {
+    "checked_at": "2026-10-21",
+    "cangjie": "1.0.0_VERIFIED_BUILD_AND_SOFTWARE_TESTED",
+    "stdx": "1.0.0.1_CONFIGURED",
+    "python": "PROJECT_LOCAL_VENV",
+    "toolchain_entry": "engineering/tools/agent-env.ps1",
+    "deveco": "NOT_DISCOVERED_NATIVE_BUILD_NOT_RUN",
+    "codearts_live_call": "NOT_RUN_THIS_MACHINE",
+    "scope": "R1_R2_SOFTWARE_ONLY",
+    "device_task": "Existing PARTIAL env task retained; this change adds no second active device task or physical binding."
   }
 }

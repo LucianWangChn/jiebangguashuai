@@ -20,6 +20,7 @@ from .iotda import IoTDAClient, reported_properties
 from .mqtt import ApplicationSubscriber
 from .routing import ContractSchemaRouter
 from .runtime import GatewayRuntime
+from .service_records import ServiceRecordStore
 
 
 GATEWAY_ROOT = Path(__file__).resolve().parents[1]
@@ -259,6 +260,7 @@ def _serve(
         host=host,
         port=port,
         bearer_token=os.getenv("GATEWAY_API_TOKEN", "").strip(),
+        service_record_store=ServiceRecordStore(DEFAULT_LOCAL_ROOT / "service-tasks.sqlite3"),
     )
     stop_file = DEFAULT_LOCAL_ROOT / "stop.request"
     if stop_file.exists():

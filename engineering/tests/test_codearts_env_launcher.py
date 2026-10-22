@@ -225,6 +225,23 @@ class CodeArtsEnvLauncherTests(unittest.TestCase):
         self.assertIn("CODEARTS_SECRET_FILE_INITIALIZED", initialized.stdout)
         self.assertTrue(self.secret_file.is_file())
 
+        # Elevated sessions may default new file owners to Administrators.
+        # Initialization must create with the actual user's owner and DACL,
+        # while retaining the production rejection of foreign-owned files.
+        acl_probe = subprocess.run(
+            [str(PWSH), "-NoProfile", "-NonInteractive", "-Command",
+             "$f=Get-Item -LiteralPath $env:ACL_FIXTURE_PATH; "
+             "$a=[IO.FileSystemAclExtensions]::GetAccessControl($f); "
+             "$s=[Security.Principal.WindowsIdentity]::GetCurrent().User; "
+             "if($a.GetOwner([Security.Principal.SecurityIdentifier]).Value -ne $s.Value) {exit 1}; "
+             "if(-not $a.AreAccessRulesProtected) {exit 2}; "
+             "$r=@($a.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])); "
+             "if($r.Count -ne 1 -or $r[0].IdentityReference.Value -ne $s.Value) {exit 3}"],
+            env={**self.base_environment, "ACL_FIXTURE_PATH": str(self.secret_file)},
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
+        )
+        self.assertEqual(acl_probe.returncode, 0, acl_probe.stdout + acl_probe.stderr)
+
         validated = self.run_launcher("-ValidateOnly")
         self.assertEqual(validated.returncode, 0, validated.stdout + validated.stderr)
         self.assertIn("CODEARTS_ENV_VALIDATION_OK", validated.stdout)

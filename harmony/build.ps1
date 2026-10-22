@@ -1,6 +1,7 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
-    [switch]$Clean
+    [switch]$Clean,
+    [string]$SigningConfig
 )
 
 $ErrorActionPreference = 'Stop'
@@ -14,6 +15,14 @@ if (-not [string]::IsNullOrWhiteSpace($env:DEVECO_STUDIO_HOME)) {
 }
 if (-not [string]::IsNullOrWhiteSpace($env:DEVECO_HOME)) {
     $studioCandidates.Add($env:DEVECO_HOME)
+}
+
+if ($studioCandidates.Count -gt 0) {
+    $explicitStudio = $studioCandidates[0]
+    if (-not (Test-Path -LiteralPath (Join-Path $explicitStudio 'tools\hvigor\bin\hvigorw.bat') -PathType Leaf) -or
+        -not (Test-Path -LiteralPath (Join-Path $explicitStudio 'sdk') -PathType Container)) {
+        throw 'The explicit DevEco installation is incomplete; automatic fallback is disabled.'
+    }
 }
 
 $registryRoots = @(
@@ -40,7 +49,7 @@ if (-not [string]::IsNullOrWhiteSpace($env:ProgramFiles)) {
     $studioCandidates.Add((Join-Path $env:ProgramFiles 'Huawei\DevEco Studio'))
     $studioCandidates.Add((Join-Path $env:ProgramFiles 'DevEco Studio'))
 }
-$studioCandidates.Add('E:\Program Files\DevEco Studio')
+
 
 $studioRoot = $null
 foreach ($candidate in $studioCandidates) {
@@ -75,14 +84,43 @@ if (-not (Test-Path -LiteralPath (Join-Path $javaHome 'bin\java.exe'))) {
     throw "DevEco bundled JBR was not found: $javaHome"
 }
 
-$pureOhosSdk = "C:\Users\wangchenxu\AppData\Local\OpenHarmony\Sdk"
-if (-not (Test-Path -LiteralPath $pureOhosSdk)) {
+# Explicit SDK overrides are authoritative. Never recover an old user's absolute path.
+if (-not [string]::IsNullOrWhiteSpace($env:OHOS_BASE_SDK_HOME)) {
+    $sdkHome = $env:OHOS_BASE_SDK_HOME
+}
+elseif (-not [string]::IsNullOrWhiteSpace($env:DEVECO_SDK_HOME)) {
+    $sdkHome = $env:DEVECO_SDK_HOME
+}
+elseif (-not [string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) {
     $pureOhosCandidate = Join-Path $env:LOCALAPPDATA 'OpenHarmony\Sdk'
-    if (Test-Path -LiteralPath $pureOhosCandidate) { $pureOhosSdk = $pureOhosCandidate }
+    if (Test-Path -LiteralPath $pureOhosCandidate -PathType Container) {
+        $sdkHome = $pureOhosCandidate
+    }
 }
-if (Test-Path -LiteralPath $pureOhosSdk) {
-    $sdkHome = $pureOhosSdk
+if (-not (Test-Path -LiteralPath $sdkHome -PathType Container)) {
+    throw 'The selected SDK directory does not exist. Set OHOS_BASE_SDK_HOME explicitly.'
 }
+
+. (Join-Path $harmonyRoot 'internal\Prepare-HarmonyBuild.ps1')
+$repositoryRoot = Split-Path -Parent $harmonyRoot
+$signingMaterial = $null
+if (-not [string]::IsNullOrWhiteSpace($SigningConfig)) {
+    $signingMaterial = Get-HarmonySigningMaterial -ConfigPath $SigningConfig -RepositoryRoot $repositoryRoot
+}
+$buildBase = Join-Path $repositoryRoot '.local\harmony-build'
+if (-not [string]::IsNullOrWhiteSpace($env:XINGSPACE_HARMONY_BUILD_ROOT)) {
+    $buildBase = [IO.Path]::GetFullPath($env:XINGSPACE_HARMONY_BUILD_ROOT)
+    $repoFull = [IO.Path]::GetFullPath($repositoryRoot).TrimEnd('\', '/')
+    $localFull = Join-Path $repoFull '.local'
+    if ($buildBase.TrimEnd('\', '/') -eq $repoFull -or
+        ($buildBase.StartsWith($repoFull + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) -and
+        -not $buildBase.StartsWith($localFull + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase))) {
+        throw 'Build artifacts must stay in ignored .local/ or outside the repository.'
+    }
+}
+$runId = (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [Guid]::NewGuid().ToString('N').Substring(0, 8)
+$buildRoot = New-HarmonyBuildStage -SourceRoot $harmonyRoot -StageRoot (Join-Path $buildBase $runId) -SigningMaterial $signingMaterial
+$signingMaterial = $null
 
 $previousSdkHome = $env:DEVECO_SDK_HOME
 $previousOhosSdkHome = $env:OHOS_BASE_SDK_HOME
@@ -90,52 +128,48 @@ $previousJavaHome = $env:JAVA_HOME
 $previousNodeHome = $env:NODE_HOME
 $previousPath = $env:PATH
 $env:DEVECO_SDK_HOME = $sdkHome
-if (-not [string]::IsNullOrWhiteSpace($env:OHOS_BASE_SDK_HOME)) {
-    $sdkHome = $env:OHOS_BASE_SDK_HOME
-}
-$env:DEVECO_SDK_HOME = $sdkHome
 $env:OHOS_BASE_SDK_HOME = $sdkHome
 $env:JAVA_HOME = $javaHome
 $env:NODE_HOME = $nodeHome
 $env:PATH = "$nodeHome;$javaHome\bin;$(Split-Path -Parent $ohpm);$(Split-Path -Parent $hvigor);$previousPath"
 
-# 确保本地 HAR 依赖就绪
-$libsDir = Join-Path $harmonyRoot 'entry\libs'
-New-Item -ItemType Directory -Force -Path $libsDir | Out-Null
-$targetHar = Join-Path $libsDir 'sherpa_onnx-1.13.3.har'
-if (-not (Test-Path -LiteralPath $targetHar)) {
-    $srcHar = Join-Path $harmonyRoot '..\.local\tmp\sherpa_onnx.har'
-    if (Test-Path -LiteralPath $srcHar) {
-        Copy-Item -LiteralPath $srcHar -Destination $targetHar -Force
+Push-Location $buildRoot
+try {
+    # Third-party HAR/models remain external inputs; materialize only in the ignored stage.
+    $libsDir = Join-Path $buildRoot 'entry\libs'
+    New-Item -ItemType Directory -Force -Path $libsDir | Out-Null
+    $targetHar = Join-Path $libsDir 'sherpa_onnx-1.13.3.har'
+    if (-not (Test-Path -LiteralPath $targetHar -PathType Leaf)) {
+        $srcHar = Join-Path $repositoryRoot '.local\tmp\sherpa_onnx.har'
+        if (-not (Test-Path -LiteralPath $srcHar -PathType Leaf)) {
+            throw 'Native KWS HAR is missing. Provide the verified sherpa_onnx 1.13.3 HAR under .local/tmp/.'
+        }
+        Copy-Item -LiteralPath $srcHar -Destination $targetHar
     }
-}
-
-# 确保端侧 KWS 模型与关键词文件就绪（进入 rawfile/kws）
-$rawKwsDir = Join-Path $harmonyRoot 'entry\src\main\resources\rawfile\kws'
-New-Item -ItemType Directory -Force -Path $rawKwsDir | Out-Null
-$kwsModelSrc = Join-Path $harmonyRoot '..\.local\models\sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20'
-if (Test-Path -LiteralPath $kwsModelSrc) {
-    $map = @{
+    $rawKwsDir = Join-Path $buildRoot 'entry\src\main\resources\rawfile\kws'
+    New-Item -ItemType Directory -Force -Path $rawKwsDir | Out-Null
+    $kwsModelSrc = Join-Path $repositoryRoot '.local\models\sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20'
+    $modelMap = [ordered]@{
         'encoder-epoch-13-avg-2-chunk-8-left-64.int8.onnx' = 'encoder.int8.onnx'
         'decoder-epoch-13-avg-2-chunk-8-left-64.onnx' = 'decoder.onnx'
         'joiner-epoch-13-avg-2-chunk-8-left-64.int8.onnx' = 'joiner.int8.onnx'
         'tokens.txt' = 'tokens.txt'
     }
-    foreach ($k in $map.Keys) {
-        $srcFile = Join-Path $kwsModelSrc $k
-        $dstFile = Join-Path $rawKwsDir $map[$k]
-        if ((Test-Path -LiteralPath $srcFile) -and -not (Test-Path -LiteralPath $dstFile)) {
-            Copy-Item -LiteralPath $srcFile -Destination $dstFile -Force
+    foreach ($name in $modelMap.Keys) {
+        $target = Join-Path $rawKwsDir $modelMap[$name]
+        if (-not (Test-Path -LiteralPath $target -PathType Leaf)) {
+            $source = Join-Path $kwsModelSrc $name
+            if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {
+                throw 'A required native KWS model input is missing. Follow VOICE_MODEL_SETUP.md.'
+            }
+            Copy-Item -LiteralPath $source -Destination $target
         }
     }
-    $kwFile = Join-Path $rawKwsDir 'keywords.txt'
-    if (-not (Test-Path -LiteralPath $kwFile)) {
-        "x iǎo x īng x iǎo x īng @小星小星`nx iǎo x īng @小星" | Set-Content -LiteralPath $kwFile -Encoding UTF8
+    $keywordFile = Join-Path $rawKwsDir 'keywords.txt'
+    if (-not (Test-Path -LiteralPath $keywordFile -PathType Leaf)) {
+        "x iǎo x īng x iǎo x īng @小星小星`nx iǎo x īng @小星" | Set-Content -LiteralPath $keywordFile -Encoding UTF8
     }
-}
 
-Push-Location $harmonyRoot
-try {
     & $ohpm install --all
     if ($LASTEXITCODE -ne 0) {
         throw "Harmony dependency install failed with exit code $LASTEXITCODE"
@@ -154,14 +188,15 @@ try {
         throw "Harmony build failed with exit code $LASTEXITCODE"
     }
 
-    $hap = Get-ChildItem -LiteralPath (Join-Path $harmonyRoot 'entry\build') -Recurse -File -Filter '*.hap' |
+    $hap = Get-ChildItem -LiteralPath (Join-Path $buildRoot 'entry\build') -Recurse -File -Filter '*.hap' |
         Sort-Object LastWriteTimeUtc -Descending |
         Select-Object -First 1
     if ($null -eq $hap) {
         throw 'Hvigor reported success but no HAP artifact was found.'
     }
     $sha256 = (Get-FileHash -LiteralPath $hap.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-    Write-Host "HARMONY_BUILD_SUCCESS hap=$($hap.FullName) sha256=$sha256"
+    $signingState = if ([string]::IsNullOrWhiteSpace($SigningConfig)) { 'unsigned' } else { 'local-signing-configured' }
+    Write-Host "HARMONY_BUILD_SUCCESS signing=$signingState hap=$($hap.FullName) sha256=$sha256"
 }
 finally {
     Pop-Location

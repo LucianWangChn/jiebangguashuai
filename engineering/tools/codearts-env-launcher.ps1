@@ -744,22 +744,29 @@ function New-CodeArtsSecretFileFromProcess {
     [System.IO.Directory]::CreateDirectory($parent) | Out-Null
     $created = $false
     try {
-        $stream = [System.IO.FileStream]::new(
-            $secretPath,
+        # Elevated Windows sessions can default a new file's owner to the
+        # Administrators group. Set the exact user owner and protected DACL at
+        # CreateNew time; never take ownership of an existing foreign file.
+        $currentSid = Get-CodeArtsCurrentUserSid
+        $creationAcl = [System.Security.AccessControl.FileSecurity]::new()
+        $creationAcl.SetOwner($currentSid)
+        $creationAcl.SetAccessRuleProtection($true, $false)
+        $creationRule = [System.Security.AccessControl.FileSystemAccessRule]::new(
+            $currentSid,
+            [System.Security.AccessControl.FileSystemRights]::FullControl,
+            [System.Security.AccessControl.AccessControlType]::Allow
+        )
+        [void]$creationAcl.AddAccessRule($creationRule)
+        $stream = [System.IO.FileSystemAclExtensions]::Create(
+            [System.IO.FileInfo]::new($secretPath),
             [System.IO.FileMode]::CreateNew,
-            [System.IO.FileAccess]::Write,
-            [System.IO.FileShare]::None
+            [System.Security.AccessControl.FileSystemRights]::FullControl,
+            [System.IO.FileShare]::None,
+            4096,
+            [System.IO.FileOptions]::None,
+            $creationAcl
         )
         $created = $true
-        $stream.Dispose()
-
-        Set-CodeArtsCurrentUserOnlyAcl -Path $secretPath
-        $stream = [System.IO.FileStream]::new(
-            $secretPath,
-            [System.IO.FileMode]::Open,
-            [System.IO.FileAccess]::ReadWrite,
-            [System.IO.FileShare]::None
-        )
         try {
             $securedAcl = [System.IO.FileSystemAclExtensions]::GetAccessControl($stream)
             Assert-CodeArtsCurrentUserOnlyAcl -Acl $securedAcl

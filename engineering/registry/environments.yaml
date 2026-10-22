@@ -32,7 +32,7 @@ dependencies:
     required_for:
       - AGENT_BUILD
       - AGENT_TEST
-    detection: PATH 中的 cjc 或环境变量 CANGJIE_HOME
+    detection: PATH 中的 cjc 或环境变量 CANGJIE_HOME；本机显式路径可放 ignored .local/toolchain.json，由 engineering/tools/agent-env.ps1 仅在子任务期间注入
     validation_command: cjc --version
     expected_version: 1.0.0
     missing_behavior: MISSING_DEPENDENCY

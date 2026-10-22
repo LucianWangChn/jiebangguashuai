@@ -1,5 +1,23 @@
 # Agent 运行说明
 
+## 本机工具链与持久服务
+
+本机路径写在 ignored `.local/toolchain.json`，空值形状见
+`engineering/tools/toolchain.example.json`。SDK和stdx保留在仓库外；使用
+`pwsh -File engineering/tools/agent-env.ps1 -Action Doctor|Build|Tests|Run`
+在受控进程中注入路径，退出恢复环境。当前工程需要仓颉1.0.0与stdx1.0.0.1。
+含空格/中文路径可显式配置一个指向当前仓库的ASCII junction，包装器会核对目标，不能指向别的工作区。
+
+新增持久服务接口为 `POST/GET /api/v1/services` 和
+`POST /api/v1/service-actions`，详见
+[`service-task-contract.md`](../book/contracts/service-task-contract.md)。
+用运行时 `JBG_AGENT_CLIENTS_JSON` 给平板和手机各分配独立Token并绑定同一principal；
+它们不继承旧Token权限。Gateway正式Serve为服务提供SQLite CAS存储，不能用旧无存储fixture
+假装验证持久化。单Agent实例、确认后执行、执行前持久栅栏和UNKNOWN不重发是首版边界。
+
+原四接口的TaskStore保持进程内兼容；新服务才支持跨进程恢复。本轮软件CLI跨端验证
+不是原生HAP、Wear Engine或实车验证。`tools/service_client.py --help`提供软件客户端用法。
+
 本目录包含仓颉 Agent 的契约模型、Mock 设备、Planner/Tool/Memory 运行链、连接 Gateway 的 `RealGatewayAdapter`，以及供 OpenHarmony 使用的 Product Agent HTTP 服务。
 
 ## 构建与测试

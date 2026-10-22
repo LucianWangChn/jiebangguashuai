@@ -1,6 +1,18 @@
 # 当前状态
 
-> 更新日期：2026-09-02（重验基线 2026-08-24/08-31）。状态只描述当前证据支持的范围。
+> 更新日期：2026-10-21。下方旧记录按各自日期保留；状态只描述当前证据支持的范围。
+
+## 2026年10月21日 软件实施状态
+
+- 当前工作基线为 finals/integration 的 faf62ae；本轮为 R1/R2 软件实施，没有云端写入、烧录或实体控制。
+- 仓颉1.0.0及stdx1.0.0.1在本机外部配置，SDK SHA256已与官方发布值核对；`engineering/tools/agent-env.ps1` 注入ignored本机配置并构建、测试，原Agent四接口、授权、Planner、UNKNOWN与回读软件回归通过。
+- 新服务接口及SQLite CAS存储已实现：创建、用户/客户端绑定确认、未来窗口保存授权、显式EXECUTE、拒绝、步骤结果、重启恢复和精确动作幂等。接受动作先存RUNNING栅栏与来源/时间收据再调用原Planner；中断遗留状态转UNKNOWN，不自动执行或重发。
+- 两个独立CLI通道与真实仓颉/Gateway/SQLite的12组软件集成已通过，覆盖跨端确认、精确重试、重启恢复、超时与拒绝；设备输入和执行仍是明确标注的E1 fixture。未来自动调度、汽车适配、Wear Engine/Android伴侣端尚未实现。
+- Harmony部署中旧地址/Token/原机签名默认值已迁移；新增服务面板通过独立服务凭据调用Agent，支持创建、查询、确认、拒绝与窗口内执行，未绕过原授权回读链。实际ServiceClient.ets转译后的24组行为测试及Harmony全套41项通过，这不等于ArkTS类型检查或HAP构建。本机缺DevEco/API23 SDK、sherpa_onnx HAR与配套KWS模型；HAP构建尝试停在工具发现阶段，迁移后的类型检查、构建、安装和真平板交互均NOT_RUN。
+- CodeArts原Skill、只读Runner与PLAN_ONLY入口保留；修复提权Windows创建凭据文件时的属主差异，在同一独占句柄上先验证当前用户属主和受保护ACL再写入，工程测试30项通过。本轮未调用真实CodeArts服务。旧env任务仍PARTIAL，未伪标完成、未建立第二个活动设备任务。
+- 本轮最终证据位于ignored `.local/startup/implementation-closeout.json`：Agent完整构建/回归通过（含新增8项），Gateway/demo/CLI共147项及69个子测试通过，Engineering 30项及9个子测试通过，Harmony 41项通过；Validator 48项通过。软件验证不能替代实体闭环验收。
+
+以下为日期标注的历史记录；其中仅内存TaskStore指旧四接口，不包含本轮新增持久服务。
 
 ## 已完成
 

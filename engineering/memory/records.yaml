@@ -1265,7 +1265,7 @@ memories:
   - memory_id: codearts.credentials-require-explicit-sanitized-child-launcher
     title: CodeArts 凭据必须通过显式最小子进程环境传播
     status: ACTIVE
-    status_reason: Windows 环境继承、调用者 Shell 无法被子进程清除和历史 transcript 复制风险均已建立边界；仓库 Launcher 的严格解析、ACL/Git-ignore、显式环境白名单、脱敏与 fail-closed receipt 已由 9 项离线测试和一次真实持证只读调用验证
+    status_reason: Windows 环境继承、调用者 Shell 无法被子进程清除和历史 transcript 复制风险均已建立边界；仓库 Launcher 的严格解析、ACL/Git-ignore、显式环境白名单、脱敏与 fail-closed receipt 已由 9 项离线测试和一次真实持证只读调用验证；2026-10-21已逐项核对旧WORKTREE字节与历史提交一致，将旧证据显式锚定为对应GIT_COMMIT，原验证日期及断言保留
     category: SAFETY
     scope:
       layers: [TEST, DOCUMENTATION]
@@ -1307,9 +1307,9 @@ memories:
         result: PASS
         verified_at: "2026-08-24T13:30:31+08:00"
         repository_revision:
-          kind: WORKTREE
-          commit: fcce0f580a95b2371263d4ce91e69b9562b38bf1
-          content_sha256: d346f287d4b3f87f30a8f3f2cc33d5f05c8e33e42b5120121314f4aae0e71200
+          kind: GIT_COMMIT
+          commit: a93798ff46697ca80f7c4507614bfb62f7ba7a61
+          content_sha256: null
         artifact: null
       - kind: TEST
         level: E1
@@ -1319,9 +1319,9 @@ memories:
         result: PASS
         verified_at: "2026-08-24T13:30:31+08:00"
         repository_revision:
-          kind: WORKTREE
-          commit: fcce0f580a95b2371263d4ce91e69b9562b38bf1
-          content_sha256: edc7bb174ae971e87fc6f6acdb64c94c0ac394c3883a7bbabc94d58fdccfe66f
+          kind: GIT_COMMIT
+          commit: a93798ff46697ca80f7c4507614bfb62f7ba7a61
+          content_sha256: null
         artifact: null
       - kind: TEST
         level: E1
@@ -1331,9 +1331,9 @@ memories:
         result: PASS
         verified_at: "2026-08-24T13:30:31+08:00"
         repository_revision:
-          kind: WORKTREE
-          commit: fcce0f580a95b2371263d4ce91e69b9562b38bf1
-          content_sha256: edc7bb174ae971e87fc6f6acdb64c94c0ac394c3883a7bbabc94d58fdccfe66f
+          kind: GIT_COMMIT
+          commit: a93798ff46697ca80f7c4507614bfb62f7ba7a61
+          content_sha256: null
         artifact: null
       - kind: TEST
         level: E1
@@ -1343,9 +1343,9 @@ memories:
         result: PASS
         verified_at: "2026-08-24T13:30:31+08:00"
         repository_revision:
-          kind: WORKTREE
-          commit: fcce0f580a95b2371263d4ce91e69b9562b38bf1
-          content_sha256: edc7bb174ae971e87fc6f6acdb64c94c0ac394c3883a7bbabc94d58fdccfe66f
+          kind: GIT_COMMIT
+          commit: a93798ff46697ca80f7c4507614bfb62f7ba7a61
+          content_sha256: null
         artifact: null
       - kind: INCIDENT_REPORT
         level: E0
@@ -1355,9 +1355,9 @@ memories:
         result: OBSERVED
         verified_at: "2026-08-24T15:26:04+08:00"
         repository_revision:
-          kind: WORKTREE
-          commit: fcce0f580a95b2371263d4ce91e69b9562b38bf1
-          content_sha256: 4bb3d173d5875b7c54e4751ca1ef4e623ea3d7d76b7e812059c20a8322aa4311
+          kind: GIT_COMMIT
+          commit: a93798ff46697ca80f7c4507614bfb62f7ba7a61
+          content_sha256: null
         artifact: null
       - kind: INCIDENT_REPORT
         level: E1
@@ -1367,9 +1367,9 @@ memories:
         result: PASS
         verified_at: "2026-08-24T14:55:29+08:00"
         repository_revision:
-          kind: WORKTREE
-          commit: fcce0f580a95b2371263d4ce91e69b9562b38bf1
-          content_sha256: 4bb3d173d5875b7c54e4751ca1ef4e623ea3d7d76b7e812059c20a8322aa4311
+          kind: GIT_COMMIT
+          commit: a93798ff46697ca80f7c4507614bfb62f7ba7a61
+          content_sha256: null
         artifact:
           evidence_id: codearts/20260824-143857-2d4f13c18ab3
           firmware_sha256: null
@@ -1383,3 +1383,74 @@ memories:
     superseded_by: null
     created_at: "2026-08-24T13:01:51+08:00"
     updated_at: "2026-08-24T15:26:04+08:00"
+
+  - memory_id: codearts.atomic-current-user-secret-creation
+    title: 管理员会话初始化私密文件时需在创建时指定用户所有者
+    status: ACTIVE
+    status_reason: 当前Windows管理员会话复现默认新文件归属管理员组；原严格初始化被拒绝，改为CreateNew原子指定当前用户owner和受保护DACL后离线测试通过
+    category: COMPATIBILITY
+    scope:
+      layers:
+      - TEST
+      modules:
+      - engineering/tools/codearts-env-launcher.ps1
+      environments:
+      - Windows
+      - PowerShell 7
+      - elevated administrator
+      keywords:
+      - CreateNew
+      - FileSecurity
+      - owner SID
+      - ACL
+      - credentials
+    problem:
+      symptoms:
+      - 文件是本进程刚创建，但严格当前用户owner校验仍拒绝初始化
+      context: 当前用户专有凭据初始化在Windows提升权限会话运行时
+    root_cause: 提升权限会话的新文件默认所有者可能是管理员组；不能把创建成功等同于owner必为当前用户SID
+    resolution:
+      actions:
+      - 通过FileSystemAclExtensions.Create的CreateNew重载在创建时显式指定当前用户owner和唯一受保护FullControl规则
+      - 持有同一个排他句柄验证ACL后才写入字节
+      - 保留已有文件不覆盖、外来owner和额外reader拒绝规则
+      stop_conditions:
+      - 目标已存在、owner不匹配或ACL不满足独占约束时停止，不用接管现有文件来绕过
+    applicability:
+      when:
+      - CodeArts凭据文件当前用户独占初始化在Windows会话中因默认owner而失败
+      not_when:
+      - 验证或迁移既存的其他用户文件
+      - 非Windows平台或不支持对应ACL创建API的运行时
+    evidence:
+    - kind: SOURCE_REVIEW
+      level: E0
+      source: engineering/tools/codearts-env-launcher.ps1
+      locator: function New-CodeArtsSecretFileFromProcess
+      assertion: CreateNew时同时指定当前用户所有者与受保护DACL；写入前验证句柄ACL
+      result: OBSERVED
+      verified_at: '2026-10-21T23:05:13+08:00'
+      repository_revision:
+        kind: WORKTREE
+        commit: faf62ae6e683163a2dca2a7e70afe6a88b3e2005
+        content_sha256: d17f5da0d8a92801f9b3571d35067fad746a32a97dcb5184ebf504fac3d3d7c8
+      artifact: null
+    - kind: TEST
+      level: E1
+      source: engineering/tests/test_codearts_env_launcher.py
+      locator: def test_initialize_validate_acl_and_refuse_overwrite_without_executing_cli
+      assertion: 初始化后的owner等于当前用户SID，ACL受保护且唯一规则属于该用户，并拒绝覆盖已有文件
+      result: PASS
+      verified_at: '2026-10-21T23:05:13+08:00'
+      repository_revision:
+        kind: WORKTREE
+        commit: faf62ae6e683163a2dca2a7e70afe6a88b3e2005
+        content_sha256: b2f972d26c045dad8b67b6754c3f1f3714789c2c07c1c15791d83cf89042239a
+      artifact: null
+    limitations:
+    - 证据范围是本组件Windows初始化；不是加密、账号认证或CodeArts真实调用证据
+    - 只适用于无不可信并发写入者的本地checkout，不接管或修改其他用户所有文件
+    supersedes: []
+    superseded_by: null
+    created_at: '2026-10-21T23:05:13+08:00'
+    updated_at: '2026-10-21T23:05:13+08:00'

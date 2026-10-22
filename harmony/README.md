@@ -6,12 +6,17 @@
 Harmony / OpenHarmony 应用 ↔ Product Agent ↔ Gateway ↔ IoTDA/设备
 ```
 
-应用只调用 Product Agent HTTP MVP：
+原有设备控制继续调用 Product Agent HTTP MVP：
 
 - `POST /api/v1/requests`
 - `POST /api/v1/authorizations`
 - `GET /api/v1/tasks?request_id=...`
 - `GET /api/v1/snapshot?device_id=...`
+
+新增服务任务入口使用独立 `serviceToken`，消费 `POST/GET /api/v1/services` 和
+`POST /api/v1/service-actions`。它支持创建单步已注册灯控计划、按服务ID查询，以及明确确认、
+拒绝和窗口内执行；其他客户端可接续同一持久服务。契约见
+[`service-task-contract.md`](../book/contracts/service-task-contract.md)。未注入serviceToken时仅禁用此面板。
 
 页面不会配置或调用 Gateway、IoTDA、MQTT，也不会构造设备 Command JSON。MVP 不使用事件长连接；任务恢复和状态更新均通过轮询完成。
 
@@ -80,20 +85,24 @@ jbg.voice.manualWakeEnabled     可选，默认 true
 .\harmony\build.ps1 -Clean
 ```
 
-构建脚本会发现本机 DevEco Studio，显式使用其 bundled Node、JBR、Hvigor 与 SDK，不依赖 PATH 中的系统 Node/Java。当前机器最后一次验证使用：
+构建脚本会发现本机 DevEco Studio，显式使用其 bundled Node、JBR、Hvigor 与 SDK，不依赖 PATH 中的系统 Node/Java。以下是原机器的历史构建证据，不能代表新机器已具备这些外部依赖：
 
 - DevEco Studio `6.1.1`
 - Hvigor `6.24.4`
 - HarmonyOS SDK `6.1.1.125 / API 24`
 - `TYPE CHECK SUCCESSFUL`
 - `BUILD SUCCESSFUL`
-- 产物 `harmony/entry/build/default/outputs/default/entry-default-unsigned.hap`
+- 历史产物 `harmony/entry/build/default/outputs/default/entry-default-unsigned.hap`
 
 脚本同时使用 DevEco bundled `ohpm` 按 `oh-package-lock.json5` 执行 `install --all`，
 避免依赖版本随机器缓存漂移。可通过 `DEVECO_STUDIO_HOME` 或兼容的 `DEVECO_HOME`
-显式指定 DevEco 根目录；脚本结束时会恢复调用者原有的 SDK、JBR、Node 与 PATH 环境。
-如果 Hvigor 对包含非 ASCII 字符的工程路径报告 `00306003 Specification Limit Violation`，
-应在纯 ASCII 路径的受控副本中执行同一构建，并保留该次源码与产物证据。
+显式指定 DevEco 根目录；显式路径无效时直接拒绝，不回退到另一份安装。未显式指定时才查询 Windows 安装登记与 Program Files 常规目录，不再包含原机器盘符或用户名路径。
+SDK 按 `OHOS_BASE_SDK_HOME`、`DEVECO_SDK_HOME`、当前用户 `LOCALAPPDATA/OpenHarmony/Sdk`、DevEco bundled SDK 的顺序选择；显式 SDK 路径无效即拒绝。脚本结束时恢复调用者原有的 SDK、JBR、Node 与 PATH 环境。
+
+每次构建先复制无缓存源码到唯一 `.local/harmony-build/<run-id>/`，不再修改工作树的签名元数据、HAR 或模型文件。产物路径以当次 `HARMONY_BUILD_SUCCESS` 输出为准。
+若 Hvigor 拒绝含非 ASCII 字符的路径，可把环境变量 `XINGSPACE_HARMONY_BUILD_ROOT` 指向仓库外的纯 ASCII 构建根目录；脚本在其下创建唯一目录，不复用或删除已有目录。外部根目录仍须按本机私有构建产物管理。
+
+原生语音依赖不会随 clone 迁移：提供已核验的 `sherpa_onnx 1.13.3` HAR 至 `.local/tmp/sherpa_onnx.har`，并按 `docs/VOICE_MODEL_SETUP.md` 准备 `.local/models/` 下模型。脚本也接受已由操作者放入被忽略的 `entry/libs/` 和 `rawfile/kws/` 的文件；缺任一输入即拒绝，不静默删去语音功能。仓库不下载或伪造这些外部依赖。
 
 `build.ps1` 会在每次运行结束时输出该次 HAP 的实际 SHA-256。该哈希只标识同一次
 构建中被保存的具体 artifact；HAP 容器包含打包元数据，当前没有可复现构建证明，
@@ -105,10 +114,17 @@ jbg.voice.manualWakeEnabled     可选，默认 true
 
 当前仓库内不带签名配置，`build.ps1` 的产物是 unsigned HAP。该结果是 E1 软件构建证据，不证明签名、安装、真机网络、Product Agent 互操作或实体闭环。
 
-平板要求 HAP 带签名块，未签名 HAP 会被 `bm install` 以 `9568320 no signature file` 拒绝。仓库外的 `.local/`（Git-ignored）现已有一套可复现的本地签名流程，材料全部来自本机 OpenHarmony SDK 自带工具链：
-`hap-sign-tool.jar` + `OpenHarmony.p12`（SDK 默认测试口令）→ 用 *OpenHarmony Application CA* 私钥签发新的应用证书链 → 用 SDK 的 `UnsgnedReleasedProfileTemplate.json` 生成本 bundle 的 release profile 并签名 → `sign-app` 产出可安装 HAP。驱动脚本为 `.local/tmp/make_oh_signing.ps1`（一次性派生身份）与 `.local/tmp/build_and_sign.ps1`（镜像源码 → 构建 → 签 profile → 签 HAP）。签名身份、profile 与口令只存在于 `.local/`，不进仓库、日志或截图。
+平板安装要求有效签名。现在的 `build-profile.json5` 不保存证书、profile、密钥库、别名或口令，也不引用任何签名身份；默认仅构建 unsigned HAP。
 
-该流程把证据从 E1（仅构建）推进到 E2（构建 + 签名 + 产物哈希），但**安装、启动、真机麦克风、relay 链路与实体闭环仍为 `NOT_RUN`**，除非有对应的设备实测证据。部署方式（局域网直连 vs `hdc rport` 反向隧道）与现场排障见 [`docs/TABLET_VOICE_RUNBOOK.md`](docs/TABLET_VOICE_RUNBOOK.md)。
+如需使用操作者新配置的本机签名身份，先将 `signing-config.example.json` 复制到被忽略的 `.local/harmony-signing/material.json`，按 DevEco 当前工具链要求填入 material 字段。证书、profile、密钥库只能位于 `.local/` 或仓库外；相对路径以该 JSON 所在目录为基准。示例中的空值不能直接使用，不从原电脑、历史日志或旧口令恢复身份。
+
+```powershell
+.\harmony\build.ps1 -Clean -SigningConfig .\.local\harmony-signing\material.json
+```
+
+脚本严格校验字段和文件存在性，仅把签名配置覆盖到该次被忽略的构建副本，源 `build-profile.json5` 保持 unsigned；不输出 material 内容或口令。构建副本含私有签名路径与材料字段，须与 `.local/` 一样保留在本机。`local-signing-configured` 只表示向 Hvigor 提供了材料，不代表目标设备接受签名；签名或安装本身也不提升为硬件 E2 证据。
+
+**2026-10-21 本轮验证**：Harmony 离线边界及可执行 staging/签名配置测试 40 项通过；`build.ps1 -Clean` 在 DevEco 发现门退出，尚未执行 ArkTS 类型检查或 HAP 构建。新机器缺少可发现的 DevEco 安装，SDK/HAR/模型仍须逐项准备。签名、安装、真机网络与语音均为 `NOT_RUN`，不沿用原机器历史成功结论。
 
 ## 部署配置
 
@@ -122,7 +138,13 @@ jbg.productAgent.lightingDeviceId
 jbg.productAgent.environmentDeviceId
 ```
 
-其中 `baseUrl` 与 `apiToken` 没有源码默认值；缺失时页面 fail closed 并显示部署配置错误。Token 必须由受控部署配置或安全存储在运行时注入，不得写入仓库、日志或截图。这里的 Token 是 Product Agent API Token，不是 Gateway Token。
+这五项现在全部必填，没有源码默认地址、主体、设备 ID 或 token；缺失时页面 fail closed 并显示部署配置错误。`deployment.example.json` 是空值模板，须复制到 `.local/` 后由受控启动器映射到 `Want.parameters`，应用不会自行读取仓库文件。
+
+新持久任务服务面板另接受可选键 `jbg.productAgent.serviceToken`，同样从受控 Want 注入同名 AppStorage。它是新服务通道的独立凭据，不回退到旧四接口的 `apiToken`，也不会取代旧凭据。缺少该键只禁用新服务面板，原四接口仍按上面五项配置运行；`onNewWant` 未带该键时会清空上一轮 serviceToken，不继承旧服务身份。
+
+冷启动和 `onNewWant` 热启动都完整替换受管理键：缺失、错误类型或空白值会清空旧值；热启动重载页面以重新校验。令牌只留在本次 AppStorage，不写 Preferences，且不迁移历史 `jbg_finals_config`；从图标启动而未注入配置时应显示缺配置。重启恢复服务任务不等于恢复部署凭据，部署层必须重新注入身份。
+
+保留用户显式更改电脑 IPv4/主机名的局域网连接入口，校验后只改变本次 Agent/语音地址（端口分别为 8795/8796），不生成身份或令牌。Token 必须由受控部署配置在运行时注入，不得写入仓库、日志或截图。这里的 Token 是 Product Agent API Token，不是 Gateway Token。
 
 真机不能把电脑上的 Product Agent 当作设备自身的环回服务。部署地址必须是设备可达的 Agent 地址。`module.json5` 已声明 `ohos.permission.INTERNET`；仓库没有为方便调试而全局放开明文流量，正式演示应使用 HTTPS，或在明确目标环境后增加最小范围的网络安全配置。
 
@@ -148,3 +170,8 @@ python -B -m unittest discover -s .\harmony\tests -v
 ```
 
 静态测试与 HAP 构建共同证明源码、工程元数据、请求形状、部署注入边界和环境 Schema 分流达到 E1。没有执行的签名、安装、真机和实体项目仍必须报告 `NOT_RUN`。
+
+服务传输逻辑还可运行真实 `ServiceClient.ets` 转译后的行为测试。用
+`XINGSPACE_TEST_NODE` 指定外部Node可执行文件、`XINGSPACE_TEST_TYPESCRIPT` 指定外部
+TypeScript模块的 `typescript.js` 后运行上面的unittest命令。缺依赖会明确跳过该项；
+此测试覆盖HTTP和部署状态机，不等于ArkTS类型检查、HAP构建或设备网络验证。

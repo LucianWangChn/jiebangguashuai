@@ -1,17 +1,26 @@
 from __future__ import annotations
 
 import hmac
+import ipaddress
 import json
 import queue
+import sqlite3
 import threading
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
-from urllib.parse import unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 from .command import CommandExecutor
 from .contract import ContractError
 from .runtime import GatewayRuntime
+from .service_records import (
+    MAX_REQUEST_BYTES,
+    ServiceRecordConflict,
+    ServiceRecordError,
+    ServiceRecordNotFound,
+    ServiceRecordStore,
+)
 
 
 class GatewayApiServer:
@@ -24,16 +33,20 @@ class GatewayApiServer:
         bearer_token: str = "",
         sse_heartbeat_seconds: float = 15.0,
         sse_queue_size: int = 64,
+        service_record_store: ServiceRecordStore | None = None,
     ) -> None:
         if sse_heartbeat_seconds <= 0:
             raise ValueError("sse_heartbeat_seconds must be positive")
         if sse_queue_size <= 0:
             raise ValueError("sse_queue_size must be positive")
+        if service_record_store is not None and host not in ("127.0.0.1", "localhost"):
+            raise ValueError("service record storage requires a loopback Gateway host")
         self.runtime = runtime
         self.executor = executor
         self.bearer_token = bearer_token
         self.sse_heartbeat_seconds = sse_heartbeat_seconds
         self.sse_queue_size = sse_queue_size
+        self.service_record_store = service_record_store
         self._stopping = threading.Event()
         self._command_admission = _CommandAdmissionGate()
         self._stop_lock = threading.Lock()
@@ -118,6 +131,7 @@ class GatewayApiServer:
         command_admission = self._command_admission
         heartbeat_seconds = self.sse_heartbeat_seconds
         client_queue_size = self.sse_queue_size
+        service_record_store = self.service_record_store
 
         class Handler(BaseHTTPRequestHandler):
             server_version = "JBGGateway/0.1"
@@ -127,6 +141,9 @@ class GatewayApiServer:
                 if not self._authorized(token):
                     return
                 path = urlparse(self.path).path
+                if path == "/v1/service-records":
+                    self._service_records(write=False)
+                    return
                 if path == "/health":
                     self._json(HTTPStatus.OK, {"ok": True, "gateway": runtime.public_status()})
                     return
@@ -179,7 +196,11 @@ class GatewayApiServer:
             def do_POST(self) -> None:  # noqa: N802
                 if not self._authorized(token):
                     return
-                if urlparse(self.path).path != "/v1/commands":
+                path = urlparse(self.path).path
+                if path == "/v1/service-records":
+                    self._service_records(write=True)
+                    return
+                if path != "/v1/commands":
                     self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
                     return
                 # Client-side /health admission is only an early diagnostic.
@@ -237,6 +258,83 @@ class GatewayApiServer:
                 finally:
                     command_admission.leave()
                 self._json(HTTPStatus.OK, result)
+
+            def _service_records(self, write: bool) -> None:
+                # End-user ownership is asserted only by the authenticated
+                # internal Agent. This endpoint never evaluates business grants
+                # or executes the action receipts it stores.
+                if (
+                    service_record_store is None
+                    or not token
+                    or not ipaddress.ip_address(self.client_address[0]).is_loopback
+                ):
+                    self._json(
+                        HTTPStatus.SERVICE_UNAVAILABLE,
+                        {"error": "service record storage is unavailable", "code": "SERVICE_STORE_UNAVAILABLE"},
+                        close_connection=write,
+                    )
+                    return
+                admitted = False
+                try:
+                    if write:
+                        if urlparse(self.path).query:
+                            raise ServiceRecordError("service-record writes do not accept query parameters")
+                        lengths = self.headers.get_all("Content-Length", [])
+                        if len(lengths) != 1 or self.headers.get("Transfer-Encoding"):
+                            raise ServiceRecordError("one Content-Length and no Transfer-Encoding are required")
+                        try:
+                            length = int(lengths[0])
+                        except ValueError as exc:
+                            raise ServiceRecordError("invalid Content-Length") from exc
+                        if not 0 < length <= MAX_REQUEST_BYTES:
+                            raise ServiceRecordError("request body exceeds its byte limit")
+                        if self.headers.get_content_type() != "application/json":
+                            raise ServiceRecordError("Content-Type: application/json is required")
+                        previous_timeout = self.connection.gettimeout()
+                        try:
+                            self.connection.settimeout(5.0)
+                            raw = self.rfile.read(length)
+                        finally:
+                            self.connection.settimeout(previous_timeout)
+                        if len(raw) != length:
+                            raise ServiceRecordError("incomplete request body")
+                        body = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_json_object)
+                        if not command_admission.try_enter():
+                            self._json(
+                                HTTPStatus.SERVICE_UNAVAILABLE,
+                                {"error": "gateway is stopping", "code": "SERVICE_STORE_UNAVAILABLE"},
+                                close_connection=True,
+                            )
+                            return
+                        admitted = True
+                        result = service_record_store.commit(body)
+                    else:
+                        query = parse_qs(urlparse(self.path).query, keep_blank_values=True)
+                        if set(query) != {"service_id", "principal"} or any(
+                            len(values) != 1 for values in query.values()
+                        ):
+                            raise ServiceRecordError("service_id and principal are required exactly once")
+                        result = service_record_store.get(query["service_id"][0], query["principal"][0])
+                    self._json(HTTPStatus.OK, result)
+                except ServiceRecordNotFound as exc:
+                    self._json(HTTPStatus.NOT_FOUND, {"error": str(exc), "code": exc.code}, close_connection=write)
+                except ServiceRecordConflict as exc:
+                    self._json(HTTPStatus.CONFLICT, {"error": str(exc), "code": exc.code}, close_connection=write)
+                except (ServiceRecordError, ValueError, UnicodeError, RecursionError) as exc:
+                    self._json(
+                        HTTPStatus.BAD_REQUEST,
+                        {"error": str(exc), "code": "SERVICE_RECORD_INVALID"},
+                        close_connection=write,
+                    )
+                except (sqlite3.Error, OSError):
+                    self._json(
+                        HTTPStatus.SERVICE_UNAVAILABLE,
+                        {"error": "service record storage is unavailable", "code": "SERVICE_STORE_UNAVAILABLE"},
+                        close_connection=write,
+                    )
+                finally:
+                    if admitted:
+                        command_admission.leave()
 
             def log_message(self, _format: str, *_args: Any) -> None:
                 return
@@ -464,3 +562,12 @@ class _CommandAdmissionGate:
 
 def _sse_field(value: str) -> str:
     return value.replace("\r", "").replace("\n", "")
+
+
+def _unique_json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ServiceRecordError("duplicate JSON field")
+        result[key] = value
+    return result

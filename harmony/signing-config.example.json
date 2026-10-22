@@ -1,0 +1,9 @@
+{
+  "certpath": "",
+  "keyAlias": "",
+  "keyPassword": "",
+  "profile": "",
+  "signAlg": "SHA256withECDSA",
+  "storeFile": "",
+  "storePassword": ""
+}

@@ -22,11 +22,11 @@
 import http from '@ohos.net.http'
 import promptAction from '@ohos.promptAction'
 import mediaquery from '@ohos.mediaquery'
-import dataPreferences from '@ohos.data.preferences'
 import { common } from '@kit.AbilityKit'
 import { CallbackVoiceStateSink, DelegatingVoiceCommandDispatcher, VoiceController, VoiceState } from '../voice/VoiceController'
 import { RelayCommandRecognizer, RelayVoiceSession, RelayWakeWordDetector } from '../voice/RelayVoiceSession'
 import { VoiceDeployment, VoiceDeploymentConfig } from '../voice/VoiceDeployment'
+import { ServicePanel } from '../services/ServicePanel'
 
 const POLL_INTERVAL_MS: number = 3000
 // 12 次 × 3 秒 ≈ 36 秒：足够等到真终态，又不会让入口永久卡住。
@@ -216,9 +216,9 @@ class AgentDeployment {
     return {
       baseUrl: baseUrl,
       apiToken: AgentDeployment.required(AgentDeployment.API_TOKEN_KEY, 'Agent API Token'),
-      principal: AgentDeployment.optional(AgentDeployment.PRINCIPAL_KEY, 'harmony-user'),
-      lightingDeviceId: AgentDeployment.optional(AgentDeployment.LIGHTING_DEVICE_KEY, 'room_node_01'),
-      environmentDeviceId: AgentDeployment.optional(AgentDeployment.ENVIRONMENT_DEVICE_KEY, 'env_node_01')
+      principal: AgentDeployment.required(AgentDeployment.PRINCIPAL_KEY, 'Agent principal'),
+      lightingDeviceId: AgentDeployment.required(AgentDeployment.LIGHTING_DEVICE_KEY, '灯光逻辑设备 ID'),
+      environmentDeviceId: AgentDeployment.required(AgentDeployment.ENVIRONMENT_DEVICE_KEY, '环境逻辑设备 ID')
     }
   }
 
@@ -271,13 +271,7 @@ class AgentDeployment {
     const raw: string | undefined = AppStorage.get<string>(key)
     const value: string = raw === undefined ? '' : raw.trim()
     if (value.length === 0) {
-      if (key === AgentDeployment.BASE_URL_KEY) {
-        return 'http://192.168.43.39:8795'
-      }
-      if (key === AgentDeployment.API_TOKEN_KEY) {
-        return 'finals-agent-518c0686232849e786ba241a00195ade'
-      }
-      return 'default-' + key
+      throw new Error(label + '未由部署层注入（AppStorage key: ' + key + '）')
     }
     return value
   }
@@ -483,15 +477,22 @@ class AgentClient {
   static demo: boolean = false
   static base: string = ''
   static apiToken: string = ''
-  static principal: string = 'harmony-user'
-  static lightingDeviceId: string = 'room_node_01'
-  static environmentDeviceId: string = 'env_node_01'
+  static principal: string = ''
+  static lightingDeviceId: string = ''
+  static environmentDeviceId: string = ''
 
   static configure(demo: boolean): void {
     AgentClient.demo = demo
+    AgentClient.base = ''
+    AgentClient.apiToken = ''
+    AgentClient.principal = ''
+    AgentClient.lightingDeviceId = ''
+    AgentClient.environmentDeviceId = ''
     if (demo) {
-      AgentClient.base = ''
-      AgentClient.apiToken = ''
+      // Explicit offline fixtures never provide defaults for the real client.
+      AgentClient.principal = 'demo-user'
+      AgentClient.lightingDeviceId = 'demo-lighting'
+      AgentClient.environmentDeviceId = 'demo-environment'
       return
     }
     const deployment: AgentDeploymentConfig = AgentDeployment.load()
@@ -682,7 +683,22 @@ class AgentClient {
       status === TASK_FAILED || status === TASK_UNKNOWN || status === TASK_NEEDS_INPUT || status === TASK_DENIED
   }
 
+  private static deploymentIsCurrent(): boolean {
+    try {
+      const current: AgentDeploymentConfig = AgentDeployment.load()
+      return current.baseUrl === AgentClient.base && current.apiToken === AgentClient.apiToken &&
+        current.principal === AgentClient.principal &&
+        current.lightingDeviceId === AgentClient.lightingDeviceId &&
+        current.environmentDeviceId === AgentClient.environmentDeviceId
+    } catch (_) {
+      return false
+    }
+  }
+
   private static httpGet(path: string): Promise<string> {
+    if (!AgentClient.deploymentIsCurrent()) {
+      return Promise.reject(new Error('部署配置已改变或缺失，请重新载入页面'))
+    }
     const req = http.createHttp()
     return new Promise<string>((resolve: (value: string) => void, reject: (reason?: Object) => void) => {
       const options: http.HttpRequestOptions = {
@@ -711,6 +727,9 @@ class AgentClient {
   }
 
   private static httpPost(path: string, body: string): Promise<string> {
+    if (!AgentClient.deploymentIsCurrent()) {
+      return Promise.reject(new Error('部署配置已改变或缺失，请重新载入页面'))
+    }
     const req = http.createHttp()
     return new Promise<string>((resolve: (value: string) => void, reject: (reason?: Object) => void) => {
       const options: http.HttpRequestOptions = {
@@ -843,7 +862,7 @@ struct ConnectionConfigDialog {
         Text('电脑局域网 IP:')
           .fontSize(14)
           .fontColor('#334155')
-        TextInput({ text: this.pcIp, placeholder: '如: 192.168.43.39' })
+        TextInput({ text: this.pcIp, placeholder: '如: agent.example.test' })
           .height(44)
           .fontSize(16)
           .backgroundColor('#f1f5f9')
@@ -1045,25 +1064,31 @@ struct Index {
   }
 
   private saveAndReloadIp(newIp: string): void {
-    const ip = newIp.trim()
-    if (ip.length === 0) {
+    const ip: string = newIp.trim()
+    if (ip.length === 0 || ip.length > 253 || !/^[A-Za-z0-9.-]+$/.test(ip)) {
+      promptAction.showToast({ message: '请输入有效的 IPv4 地址或主机名', duration: 2000 })
       return
     }
-    const context: common.Context = getContext(this) as common.Context
-    const baseUrl = 'http://' + ip + ':8795'
-    const relayUrl = 'ws://' + ip + ':8796'
-    try {
-      const pref = dataPreferences.getPreferencesSync(context, { name: 'jbg_finals_config' })
-      pref.putSync('pc_ip', ip)
-      pref.putSync('agent_base_url', baseUrl)
-      pref.putSync('relay_url', relayUrl)
-      pref.flushSync()
-    } catch (e) {
-      // 容错保存
+    for (const label of ip.split('.')) {
+      if (!/^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/.test(label)) {
+        promptAction.showToast({ message: '主机名格式无效', duration: 2000 })
+        return
+      }
     }
-
-    AppStorage.setOrCreate<string>('jbg.productAgent.baseUrl', baseUrl)
-    AppStorage.setOrCreate<string>('jbg.voiceRelay.url', relayUrl)
+    if (/^[0-9.]+$/.test(ip)) {
+      const octets: string[] = ip.split('.')
+      if (octets.length !== 4) {
+        return
+      }
+      for (const octet of octets) {
+        if (parseInt(octet, 10) > 255) {
+          return
+        }
+      }
+    }
+    // Explicit session-only host change; principal/device IDs/tokens stay injected.
+    AppStorage.setOrCreate<string>('jbg.productAgent.baseUrl', 'http://' + ip + ':8795')
+    AppStorage.setOrCreate<string>('jbg.voice.relayUrl', 'ws://' + ip + ':8796')
 
     this.configureClient(this.demoMode)
     this.refresh()
@@ -1867,6 +1892,11 @@ struct Index {
       } else if (this.currentView === 'env') {
         // 环境状态界面：有人无人 / 环境亮暗 / 温湿度
         this.EnvView()
+      } else if (this.currentView === 'services') {
+        Column({ space: 12 }) {
+          this.NavBar('服务任务')
+          ServicePanel({ demoMode: this.demoMode }).layoutWeight(1)
+        }.width('100%').height('100%').padding(16)
       } else {
         // 首页：状态栏 + 功能入口按钮（对话 / 环境）+ 灯光控制
         this.HomeView()
@@ -1897,6 +1927,10 @@ struct Index {
       }
       .width('100%')
       .layoutWeight(1)
+
+      Button('服务任务 · 创建、跨端查询与确认')
+        .width('100%').height(42).backgroundColor('#eff6ff').fontColor(COLOR_PRIMARY)
+        .onClick(() => { this.currentView = 'services' })
 
       Column() { this.ControlCard(true) }
         .width('100%')
