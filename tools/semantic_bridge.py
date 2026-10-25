@@ -68,9 +68,9 @@ SYSTEM_PROMPT = (
     "你是智能家居 Agent 的语义解析器。把用户中文指令解析成一个 JSON 对象，可选动作：\n"
     '1) {"action":"set_light","device_id":"room_node_01","power":"ON"} 或 "OFF" —— 即时开关灯\n'
     '2) {"action":"set_control_mode","device_id":"room_node_01","mode":"AUTO"} 或 "REMOTE"\n'
-    '3) 条件规则句（"有人时开灯""天黑了开灯""没人时关灯"等）→ {"action":"set_control_mode",'
-    '"device_id":"room_node_01","mode":"AUTO","rule_reason":"检测到有人自动开灯"}'
-    "（房间 AUTO 模式即设备本地规则引擎）\n"
+    '3) 条件规则句（"有人时开灯""天黑了开灯""没人时关灯"等）或“开启自动灯光”→ '
+    '{"action":"set_autonomy","enabled":true,"rule_reason":"检测到有人自动开灯"}；明确关闭则 enabled=false。'
+    "这里是 Agent 级自治，不是设备 control_mode=AUTO。\n"
     '4) {"action":"read_state","device_id":"room_node_01"} —— 查灯光/房间状态\n'
     '5) {"action":"read_env","device_id":"env_node_01"} —— 查温湿度\n'
     '6) {"action":"codearts_dev","device_type":"<用户提到的新设备，如 空调板>","task":"<开发任务的简短描述>"}'
@@ -90,7 +90,7 @@ class DeepSeekClient:
         self.model = model
         self.endpoint = f"{base_url}/chat/completions"
 
-    def classify(self, text: str, timeout: int = 60) -> dict:
+    def classify(self, text: str, timeout: int = 8) -> dict:
         body = {
             "model": self.model,
             "messages": [
@@ -125,12 +125,53 @@ class DeepSeekClient:
                 },
                 method="POST",
             )
-            with urllib.request.urlopen(retry_request, timeout=timeout) as retry_response:
+            with urllib.request.urlopen(retry_request, timeout=min(timeout, 4)) as retry_response:
                 retry_payload = json.loads(retry_response.read().decode("utf-8"))
             content = str(retry_payload["choices"][0]["message"].get("content", "")).strip()
         if not content:
             raise ValueError("DeepSeek returned an empty content")
         return _extract_json(content)
+
+    def compose_reply(self, user_text: str, result: dict, timeout: int = 8) -> str:
+        """Turn verified tool/task facts into one short spoken Chinese reply.
+
+        This is presentation only: it cannot invoke a device action and must not
+        invent facts absent from the supplied Product Agent result.
+        """
+        system = (
+            "你是智慧空间助手的语音回复生成器。根据用户原话和已经执行/查询得到的 JSON 事实，"
+            "生成自然、简短的中文口语回复，通常 1 句话，最多 2 句话。"
+            "只能引用 JSON 中明确存在的状态和结果；不能声称未执行的动作成功，不能补造设备状态。"
+            "如果状态是 STALE/OFFLINE/UNKNOWN/失败，要明确说明无法确认或未执行。"
+            "不要输出 JSON、Markdown、括号说明或思考过程。"
+        )
+        body = {
+            "model": self.model,
+            "messages": [
+                {"role": "system", "content": system},
+                {
+                    "role": "user",
+                    "content": "用户原话：" + user_text + "\n工具结果：" + json.dumps(result, ensure_ascii=False),
+                },
+            ],
+            "temperature": 0.25,
+            "max_tokens": 300,
+        }
+        request = urllib.request.Request(
+            self.endpoint,
+            data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
+            headers={
+                "Authorization": f"Bearer {self.api_key}",
+                "Content-Type": "application/json",
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+        text = str(payload["choices"][0]["message"].get("content", "")).strip()
+        if not text:
+            raise ValueError("DeepSeek returned an empty spoken reply")
+        return text
 
 
 def _extract_json(content: str) -> dict:
@@ -197,6 +238,12 @@ class AgentProxy:
     def authorize(self, body: dict) -> tuple[int, str]:
         return self._http("POST", "/api/v1/authorizations", body)
 
+    def autonomy(self) -> tuple[int, str]:
+        return self._http("GET", "/api/v1/autonomy")
+
+    def set_autonomy(self, enabled: bool) -> tuple[int, str]:
+        return self._http("POST", "/api/v1/autonomy", {"enabled": bool(enabled)})
+
     # -- 请求入口：DeepSeek 语义改写 --
 
     def submit_request(self, body: dict) -> tuple[int, str]:
@@ -227,6 +274,26 @@ class AgentProxy:
             power = str(intent.get("power", "")).upper()
             canonical = "开灯" if power == "ON" else "关灯"
             return self._proxy_request(body, device_id or "room_node_01", canonical)
+        if action == "set_autonomy":
+            enabled = bool(intent.get("enabled", True))
+            status, raw = self.set_autonomy(enabled)
+            try:
+                payload = json.loads(raw)
+                if isinstance(payload, dict):
+                    payload["request_id"] = str(body.get("request_id", ""))
+                    payload["device_id"] = device_id or "room_node_01"
+                    payload["status"] = "SUCCESS" if 200 <= status < 300 else "FAILED"
+                    payload["outcome"] = "Completed" if 200 <= status < 300 else "Aborted"
+                    payload["snapshot"] = None
+                    payload["rule_reason"] = rule_reason
+                    payload["detail"] = (
+                        ("Agent 自动灯光已启用。" if enabled else "Agent 自动灯光已关闭。")
+                        + (f" 规则：{rule_reason}" if rule_reason else "")
+                    )
+                    return status, json.dumps(payload, ensure_ascii=False)
+            except (json.JSONDecodeError, TypeError, ValueError):
+                pass
+            return status, raw
         if action == "set_control_mode":
             mode = str(intent.get("mode", "")).upper()
             if mode == "AUTO":
@@ -252,7 +319,7 @@ class AgentProxy:
         canonical_text: str,
         rule_reason: str = "",
     ) -> tuple[int, str]:
-        """改写 text 为原 Agent 白名单可识别的规范说法（规则意图统一落 AUTO）。"""
+        """改写 text 为原 Agent 白名单可识别的规范设备动作；Agent 级自治走独立 autonomy Tool。"""
         proxy_body = dict(body)
         proxy_body["device_id"] = device_id
         proxy_body["text"] = canonical_text
@@ -349,8 +416,6 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return self._send(*self.proxy.authorize(body))
         self._send(404, '{"ok":false,"code":"NOT_FOUND","message":"not found"}')
 
-
-CODEARTS_AGENT_EXE = r"D:\CodeArts Agent\codearts-agent.exe"
 
 # 截图脚本：把 CodeArts Agent 主窗口（标题含 "CodeArts Agent"）截屏存到桌面。
 SCREENSHOT_SCRIPT = r"""

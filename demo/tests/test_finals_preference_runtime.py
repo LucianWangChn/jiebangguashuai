@@ -6,6 +6,7 @@ from pathlib import Path
 
 from demo.preference_memory import PreferenceMemory
 from tools.finals_semantic_bridge import (
+    FinalsAgentProxy,
     classify_preference_text,
     describe_preferences,
     parse_preference_updates,
@@ -46,8 +47,55 @@ class FinalsPreferenceRuntimeTests(unittest.TestCase):
             snapshot = reopened.snapshot()
             self.assertEqual(snapshot.preferred_light_mode, "AUTO")
             self.assertEqual(snapshot.preferred_temperature, "26 °C")
-            self.assertIn("灯光模式 AUTO", describe_preferences(snapshot))
+            self.assertIn("自动灯光 开启", describe_preferences(snapshot))
             self.assertIn("温度 26 °C", describe_preferences(snapshot))
+
+
+    def test_apply_auto_preference_enables_agent_autonomy_not_device_auto(self) -> None:
+        class DummyDeepSeek:
+            pass
+
+        class RecordingProxy(FinalsAgentProxy):
+            def __init__(self, memory: PreferenceMemory) -> None:
+                super().__init__("http://agent.invalid", DummyDeepSeek(), "token", memory)  # type: ignore[arg-type]
+                self.calls: list[tuple[str, str, dict | None]] = []
+
+            def _http(self, method: str, path: str, body: dict | None = None) -> tuple[int, str]:
+                self.calls.append((method, path, body))
+                if path == "/api/v1/autonomy":
+                    return 200, '{"running":true,"enabled":true,"autonomy":"ENABLED","availability":"ONLINE","subscription_active":true}'
+                raise AssertionError(f"unexpected path: {path}")
+
+        with tempfile.TemporaryDirectory() as temporary:
+            memory = PreferenceMemory(Path(temporary) / "preferences.json")
+            memory.set("preferred_light_mode", "AUTO")
+            proxy = RecordingProxy(memory)
+            status, raw = proxy.submit_request({"request_id": "pref-1", "device_id": "room_node_01", "text": "按我的习惯来"})
+            self.assertEqual(status, 200)
+            self.assertEqual(proxy.calls, [("POST", "/api/v1/autonomy", {"enabled": True})])
+            self.assertNotIn("切换到 AUTO 模式", raw)
+            self.assertIn("Agent 自动灯光", raw)
+
+    def test_apply_remote_preference_disables_agent_autonomy(self) -> None:
+        class DummyDeepSeek:
+            pass
+
+        class RecordingProxy(FinalsAgentProxy):
+            def __init__(self, memory: PreferenceMemory) -> None:
+                super().__init__("http://agent.invalid", DummyDeepSeek(), "token", memory)  # type: ignore[arg-type]
+                self.calls: list[tuple[str, str, dict | None]] = []
+
+            def _http(self, method: str, path: str, body: dict | None = None) -> tuple[int, str]:
+                self.calls.append((method, path, body))
+                return 200, '{"running":true,"enabled":false,"autonomy":"SUSPENDED","availability":"ONLINE","subscription_active":false}'
+
+        with tempfile.TemporaryDirectory() as temporary:
+            memory = PreferenceMemory(Path(temporary) / "preferences.json")
+            memory.set("preferred_light_mode", "REMOTE")
+            proxy = RecordingProxy(memory)
+            status, _raw = proxy.submit_request({"request_id": "pref-2", "text": "按我的习惯来"})
+            self.assertEqual(status, 200)
+            self.assertEqual(proxy.calls, [("POST", "/api/v1/autonomy", {"enabled": False})])
 
 
 if __name__ == "__main__":

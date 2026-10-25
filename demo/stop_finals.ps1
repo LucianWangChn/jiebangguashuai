@@ -30,5 +30,6 @@ foreach ($item in $items) {
     }
 }
 Remove-Item -LiteralPath $stateFile -Force -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath (Join-Path $root ".local\demo\finals-runtime.json") -Force -ErrorAction SilentlyContinue
 Write-Host "FINALS_STOP_DONE"
 exit 0

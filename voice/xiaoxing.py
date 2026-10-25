@@ -6,14 +6,15 @@ import argparse
 import sys
 import threading
 import time
-import uuid
 import wave
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
-from voice.sis import SisAsrSession, SisSettings, synthesize_realtime_wav
+from voice.conversation import ConversationClient, ConversationTurn
+from voice.sis import SisAsrSession, SisSettings
+from voice.speech_tool import PRESET_SPEECH, SpeechTool
 
 ROOT = Path(__file__).resolve().parents[1]
 # The newer Chinese-English model keeps the always-on KWS footprint at the
@@ -25,11 +26,6 @@ DEFAULT_RUNTIME_DIR = ROOT / ".local" / "voice-runtime"
 SAMPLE_RATE = 16_000
 KWS_BLOCK_SAMPLES = 1280
 ASR_BLOCK_SAMPLES = 640
-STATIC_REPLIES = {
-    "awake": "我在，请说指令。",
-    "confirm": "请确认。",
-}
-
 
 def _sherpa() -> Any:
     optional_path = Path(__import__("os").environ.get("SHERPA_ONNX_PATH", ROOT / ".local" / "sherpa"))
@@ -168,45 +164,6 @@ def listen_with_sis(max_seconds: int, session: SisAsrSession | None = None, even
     return ""
 
 
-def _static_reply_path(runtime_dir: Path, reply_name: str) -> Path:
-    return runtime_dir / f"static-{reply_name}.wav"
-
-
-def prefetch_static_replies(runtime_dir: Path) -> None:
-    """Fetch fixed, non-user-audio prompts before a wake event in the background."""
-    runtime_dir.mkdir(parents=True, exist_ok=True)
-    for reply_name, text in STATIC_REPLIES.items():
-        output = _static_reply_path(runtime_dir, reply_name)
-        if output.is_file() and output.stat().st_size > 44:
-            continue
-        temporary = output.with_suffix(".partial.wav")
-        try:
-            synthesize_realtime_wav(text, str(temporary))
-            temporary.replace(output)
-            print("RTTS_CACHE_READY=" + reply_name)
-        except Exception as exc:  # pragma: no cover - network and subscription dependent
-            temporary.unlink(missing_ok=True)
-            print("RTTS_CACHE_UNAVAILABLE=" + type(exc).__name__)
-
-
-def start_static_reply_prefetch(runtime_dir: Path) -> None:
-    threading.Thread(target=prefetch_static_replies, args=(runtime_dir,), daemon=True).start()
-
-
-def speak_with_sis(text: str, runtime_dir: Path, cached_reply: str | None = None) -> None:
-    """Use only verified SIS RTTS for replies; no Windows-SAPI fallback."""
-    import winsound
-
-    runtime_dir.mkdir(parents=True, exist_ok=True)
-    output = _static_reply_path(runtime_dir, cached_reply) if cached_reply else runtime_dir / f"reply-{uuid.uuid4().hex}.wav"
-    if cached_reply and output.is_file() and output.stat().st_size > 44:
-        print("RTTS_CACHE_PLAY=PASS reply=" + cached_reply)
-    else:
-        synthesize_realtime_wav(text, str(output))
-        print("RTTS_PLAY=PASS chars=" + str(len(text)))
-    winsound.PlaySound(str(output), winsound.SND_FILENAME)
-
-
 def confirmation_decision(text: str) -> str:
     normalized = text.replace("。", "").replace("，", "").strip()
     if "取消" in normalized or "不用" in normalized:
@@ -216,31 +173,76 @@ def confirmation_decision(text: str) -> str:
     return "timeout"
 
 
-def run_once(spotter: Any, runtime_dir: Path, command_seconds: int) -> None:
+def _speak_turn(turn: ConversationTurn, speech_tool: SpeechTool) -> None:
+    """Play one trusted conversation result through the Speech Tool."""
+    text = turn.speech
+    if not text:
+        status = turn.status
+        text = "已经处理好了。" if status == "SUCCESS" else "这次没有得到可确认的结果。"
+    preset = turn.speech_preset
+    if preset and PRESET_SPEECH.get(preset) == text:
+        speech_tool.speak(text, preset=preset)
+    else:
+        speech_tool.speak(text)
+
+
+def _deny_best_effort(conversation: ConversationClient, request_id: str) -> None:
+    try:
+        conversation.authorize(request_id, False)
+    except Exception:
+        # No approval was sent, so local cancellation speech remains truthful.
+        pass
+
+
+def run_once(
+    spotter: Any,
+    runtime_dir: Path,
+    command_seconds: int,
+    conversation: ConversationClient | None = None,
+    speech_tool: SpeechTool | None = None,
+) -> None:
     wait_for_wake(spotter)
     print("STATE=SIS_ASR_CONNECTING")
     session, events = open_sis_session()
     print("STATE=SIS_ASR_READY")
-    speak_with_sis(STATIC_REPLIES["awake"], runtime_dir, cached_reply="awake")
+    speech = speech_tool or SpeechTool(runtime_dir / "speech")
+    speech.speak(PRESET_SPEECH["awake"], preset="awake")
     command = listen_with_sis(command_seconds, session, events)
     if not command:
-        speak_with_sis("没有听清，请重新唤醒我。", runtime_dir)
+        speech.speak(PRESET_SPEECH["retry"], preset="retry")
         return
     print("SIS_COMMAND=" + command.encode("unicode_escape").decode("ascii"))
-    # The command is already displayed immediately in the console. Keeping the
-    # spoken confirmation fixed makes it cacheable and avoids another cloud TTS
-    # round trip before the user can answer.
-    speak_with_sis(STATIC_REPLIES["confirm"], runtime_dir, cached_reply="confirm")
+
+    client = conversation
+    try:
+        client = client or ConversationClient.from_environment()
+        turn = client.submit(command)
+    except Exception as exc:
+        print("CONVERSATION_ERROR=" + type(exc).__name__)
+        speech.speak(PRESET_SPEECH["network_error"], preset="network_error")
+        return
+
+    print("AGENT_STATUS=" + turn.status)
+    _speak_turn(turn, speech)
+    if not turn.needs_authorization:
+        return
+
+    # Only side-effecting Product Agent tasks ask for a second confirmation turn.
     decision = confirmation_decision(listen_with_sis(6))
     if decision == "confirm":
-        # This desktop validator proves the speech path only. It never sends a
-        # device command; Product Agent dispatch remains a separate integration.
-        speak_with_sis("已确认。语音链路验证通过，尚未发送设备控制。", runtime_dir)
+        try:
+            final_turn = client.authorize(turn.request_id, True)
+            print("AGENT_AUTH_STATUS=" + final_turn.status)
+            _speak_turn(final_turn, speech)
+        except Exception as exc:
+            print("AUTHORIZATION_ERROR=" + type(exc).__name__)
+            speech.speak(PRESET_SPEECH["network_error"], preset="network_error")
     elif decision == "cancel":
-        speak_with_sis("已取消。", runtime_dir)
+        _deny_best_effort(client, turn.request_id)
+        speech.speak(PRESET_SPEECH["cancelled"], preset="cancelled")
     else:
-        speak_with_sis("未收到确认，已取消。", runtime_dir)
-
+        _deny_best_effort(client, turn.request_id)
+        speech.speak(PRESET_SPEECH["confirm_timeout"], preset="confirm_timeout")
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="XiaoXing: local KWS -> SIS ASR -> SIS RTTS")
@@ -259,8 +261,9 @@ def main() -> int:
             return 1
         print("KWS_FIXTURE=PASS keyword=\\u5c0f\\u661f\\u5c0f\\u661f")
         return 0
-    start_static_reply_prefetch(args.runtime_dir)
-    run_once(spotter, args.runtime_dir, args.command_seconds)
+    speech_tool = SpeechTool(args.runtime_dir / "speech")
+    threading.Thread(target=speech_tool.prefetch, daemon=True).start()
+    run_once(spotter, args.runtime_dir, args.command_seconds, speech_tool=speech_tool)
     return 0
 
 

@@ -3,6 +3,7 @@
 package agent.service
 
 import agent.adapter.*
+import agent.runtime.*
 import agent.internal.*
 import std.convert.*
 import std.env.*
@@ -99,12 +100,31 @@ public class ProductAgentHttpServer {
                     ServiceJson.error(400, "INVALID_REQUEST", "device_id query is required"))
             }
         })
+        let autonomyHandler: HttpRequestHandler = FuncHandler({ context =>
+            if (!authorized(context)) {
+                write(context, ServiceJson.error(401, "UNAUTHORIZED", "invalid Agent API token"))
+                return
+            }
+            if (context.request.method == "GET") {
+                write(context, application.autonomyStatus())
+                return
+            }
+            if (context.request.method == "POST") {
+                match (readBody(context)) {
+                    case Some(body) => write(context, application.configureAutonomyJson(body))
+                    case None => ()
+                }
+                return
+            }
+            write(context, ServiceJson.error(405, "METHOD_NOT_ALLOWED", "GET or POST required"))
+        })
 
         server.distributor.register("/health", healthHandler)
         server.distributor.register("/api/v1/requests", requestHandler)
         server.distributor.register("/api/v1/authorizations", authorizationHandler)
         server.distributor.register("/api/v1/tasks", taskHandler)
         server.distributor.register("/api/v1/snapshot", snapshotHandler)
+        server.distributor.register("/api/v1/autonomy", autonomyHandler)
         println("PRODUCT_AGENT_READY host=${host} port=${port}")
         server.serve()
     }
@@ -206,10 +226,50 @@ public class ProductAgentServiceCli {
             baseUrl: envOr("JBG_GATEWAY_BASE_URL", DEFAULT_GATEWAY_URL),
             bearerToken: gatewayToken
         )
-        ProductAgentHttpServer(host, port, apiToken, ProductAgentApplication(adapter)).serve()
+        let autonomyDevice = envOr("JBG_AUTONOMY_DEVICE_ID", envOr("JBG_DEVICE_ID", "room_node_01"))
+        let autonomyEnabled = parseBool(envOr("JBG_AUTONOMY_ENABLE", "false"))
+        let autonomyHeartbeatMs = parseHeartbeatMs(envOr("JBG_AUTONOMY_HEARTBEAT_MS", "1000"))
+        let autonomy = AutonomySupervisor(
+            adapter,
+            autonomyDevice,
+            enabled: autonomyEnabled,
+            heartbeatPeriodMs: autonomyHeartbeatMs
+        )
+        if (autonomyEnabled) {
+            autonomy.start()
+        }
+        println("AUTONOMY_SUPERVISOR configured device=${autonomyDevice} enabled=${autonomyEnabled}")
+        ProductAgentHttpServer(
+            host,
+            port,
+            apiToken,
+            ProductAgentApplication(adapter, autonomySupervisor: Some(autonomy))
+        ).serve()
         return 0
     }
 
+    private static func parseBool(value: String): Bool {
+        let normalized = value.trimAscii()
+        if (normalized == "true" || normalized == "TRUE" || normalized == "1" || normalized == "yes" || normalized == "YES" || normalized == "on" || normalized == "ON") {
+            return true
+        }
+        if (normalized == "false" || normalized == "FALSE" || normalized == "0" || normalized == "no" || normalized == "NO" || normalized == "off" || normalized == "OFF" || normalized.isEmpty()) {
+            return false
+        }
+        throw ContractError("JBG_AUTONOMY_ENABLE must be true/false")
+    }
+
+    private static func parseHeartbeatMs(value: String): Int64 {
+        let parsed = try {
+            Int64.parse(value.trimAscii())
+        } catch (_: Exception) {
+            throw ContractError("JBG_AUTONOMY_HEARTBEAT_MS must be numeric")
+        }
+        if (parsed < 200 || parsed > 60000) {
+            throw ContractError("JBG_AUTONOMY_HEARTBEAT_MS must be in 200..60000")
+        }
+        return parsed
+    }
     private static func validateHost(host: String): Unit {
         if (host.trimAscii().isEmpty() || host.contains("://") || host.contains("/") ||
             host.contains(" ") || host.contains("\t") || host.contains("\r") || host.contains("\n")) {

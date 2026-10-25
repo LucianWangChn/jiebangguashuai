@@ -63,10 +63,16 @@ public class ProductAgentApplication {
     private let adapter: DeviceAdapter
     private let store: TaskStore
     private let intentPlanner: ServiceIntentPlanner = ServiceIntentPlanner()
+    private let autonomySupervisor: Option<AutonomySupervisor>
 
-    public init(adapter: DeviceAdapter, store!: TaskStore = TaskStore()) {
+    public init(
+        adapter: DeviceAdapter,
+        store!: TaskStore = TaskStore(),
+        autonomySupervisor!: Option<AutonomySupervisor> = None
+    ) {
         this.adapter = adapter
         this.store = store
+        this.autonomySupervisor = autonomySupervisor
     }
 
     public func submitJson(json: String): ServiceResponse {
@@ -149,6 +155,45 @@ public class ProductAgentApplication {
 
     public func taskCount(): Int64 {
         return store.count()
+    }
+
+    /// 当前常驻自治监督状态，供 Harmony/决赛诊断页面展示。
+    public func autonomyStatus(): ServiceResponse {
+        match (autonomySupervisor) {
+            case Some(supervisor) => return ServiceResponse(200, supervisor.status().toJson())
+            case None =>
+                return ServiceResponse(200, JsonUtil.stringify(JObject([
+                    ("running", JBool(false)),
+                    ("enabled", JBool(false)),
+                    ("availability", JString("UNKNOWN")),
+                    ("autonomy", JString("SUSPENDED")),
+                    ("reason", JString("autonomy supervisor is not configured")),
+                    ("subscription_active", JBool(false)),
+                    ("resync_count", JInt(0)),
+                    ("event_count", JInt(0)),
+                    ("run_count", JInt(0)),
+                    ("last_event", JString("")),
+                    ("last_outcome", JString("NOT_RUN"))
+                ])))
+        }
+    }
+
+    /// 只修改 Agent 级自治策略，不直接修改设备 control_mode，也不发送设备命令。
+    /// 这样“自动灯光”偏好仍由 Agent 的事件闭环实现，而不会被误映射成本地 AUTO 模式。
+    public func configureAutonomyJson(json: String): ServiceResponse {
+        let enabled = try {
+            let fields = JsonUtil.expectObject(JsonUtil.parse(json), "AutonomyConfig")
+            JsonUtil.rejectUnknown(fields, ["enabled"], "AutonomyConfig")
+            JsonUtil.expectBool(JsonUtil.require(fields, "enabled", "AutonomyConfig"), "enabled")
+        } catch (e: Exception) {
+            return ServiceJson.error(400, "INVALID_AUTONOMY_CONFIG", e.message)
+        }
+        match (autonomySupervisor) {
+            case Some(supervisor) =>
+                return ServiceResponse(200, supervisor.setEnabled(enabled).toJson())
+            case None =>
+                return ServiceJson.error(503, "AUTONOMY_UNAVAILABLE", "autonomy supervisor is not configured")
+        }
     }
 
     private func executeRead(request: AgentRequest, intent: ServiceIntent): ServiceResponse {

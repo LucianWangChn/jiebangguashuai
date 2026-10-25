@@ -22,10 +22,10 @@ $env:VOICE_RELAY_TOKEN = '<至少 24 字符的随机局域网令牌>'
 
 python -m voice.doctor
 python -m voice.doctor --cloud
-python -m voice.relay --host 0.0.0.0 --port 8795 --allow-lan
+python -m voice.relay --host 0.0.0.0 --port 8796 --allow-lan
 ```
 
-LAN 监听默认拒绝无 Bearer Token 的客户端。平板配置由部署层注入 `ws://<电脑局域网IP>:8795` 和 `VOICE_RELAY_TOKEN`，不得在源码中写默认 IP、Token 或华为云凭据。
+LAN 监听默认拒绝无 Bearer Token 的客户端。平板配置由部署层注入 `ws://<电脑局域网IP>:8796` 和 `VOICE_RELAY_TOKEN`，不得在源码中写默认 IP、Token 或华为云凭据。
 
 官方 WebSocket SDK 安装在 Git 忽略的 `.local/sis-sdk`，示例：
 
@@ -69,20 +69,24 @@ powershell -ExecutionPolicy Bypass -File .\voice\verify_wake.ps1
 
 交互顺序：`小星小星` → “我在，请说指令” → 任意一句指令 → “请确认” → `确认` / `取消`。这是电脑声卡、麦克风和本地唤醒的真机验证；产品的平板 KWS 和唤醒后的 SIS 流式 ASR 仍按上文 relay 链路验收。
 
-## 正式桌面链路：本地 KWS → SIS ASR → SIS RTTS
+## 正式桌面链路：本地 KWS → SIS ASR → LLM/Agent → Speech Tool
 
-`xiaoxing.py` 已替代上述 Windows Speech Recognizer 验证器作为桌面端正式原型：
+`xiaoxing.py` 现在验证的是完整的软件会话顺序，而不是“任何指令都先确认”的固定脚本：
 
-1. 本地默认使用 `sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20` 的 int8 Zipformer KWS，仅匹配“小星小星”。它使用较短的 `chunk-8` 流式分块；模型与运行时仅放在 Git 忽略的 `.local/`。旧 `wenetspeech-3.3M-2024-01-01` 安装可用 `--model-dir` 显式回退，不能默认替代新版。
-2. KWS 命中后才打开 SIS 实时 ASR，向云端发送 16 kHz PCM；未唤醒音频绝不发送。
-3. 启动 KWS 后会在后台预取两段固定的 RTTS 音频“我在，请说指令”“请确认”，并仅写入 Git 忽略的 `.local/voice-runtime/`；唤醒后若缓存就绪便直接播放，不为固定提示再等待一次云端 TTS。任何动态文本仍按需调用 RTTS。此验证器不会发送任何设备命令。
+1. 本地 int8 KWS 只监听“小星小星”；命中后才打开 SIS 实时 ASR，未唤醒音频不上云。
+2. ASR 最终文本经 `voice.conversation.ConversationClient` 发送到电脑 `8795` 的 LLM Gateway。LLM 可识别意图，但设备动作仍只能转给 Product Agent。
+3. 查询或无副作用结果直接生成口语回复；只有 Product Agent 返回 `PENDING_AUTHORIZATION` 时才播放预缓存“这个操作需要确认，要执行吗？”，并启动第二轮 ASR。
+4. 用户确认后才调用 `/api/v1/authorizations`；最终执行结果必须来自 `Planner → Tool → Gateway → readback`。取消/超时不会发送批准。
+5. `SpeechTool` 负责播报：固定协议话术后台预缓存，动态 LLM 回复按完整文本 SHA-256 缓存并通过 SIS RTTS 合成；不使用 Windows SAPI 作为正式 fallback。
 
-`xiaoxing.py` 的 KWS 麦克风帧为 80 ms，已唤醒的 ASR 上传帧为 40 ms；SIS SDK 收尾等待默认收紧到 0.3 秒（仅可在 `0.2..2.0` 秒之间通过 `SIS_CLOSE_WAIT_SECONDS` 调整）。这三项都服务于交互时延，不改变“未唤醒音频不上云”的边界。
+这意味着 LLM 决定“说什么”，Speech Tool 只负责“把已决定的文字可靠地说出来”。固定唤醒、确认、取消、超时、重试和网络异常话术不需要额外 LLM 调用，以降低交互延迟。
 
-使用只在子进程中读取 AK/SK 的启动器。把实际 CSV 路径作为参数传入，**不要把密钥粘贴到命令行或写入文件**：
+`xiaoxing.py` 的 KWS 麦克风帧为 80 ms，唤醒后的 ASR 上传帧为 40 ms。接入 LLM 后，意图识别和动态回复都设有短超时；LLM 不可用时应保守降级为 Product Agent 已验证结果或固定错误提示，不能为了流畅而猜测设备状态。
+
+使用只在子进程中读取 AK/SK 的启动器：
 
 ```powershell
-$credentialCsv = 'D:\path\to\your\credential.csv'
+$credentialCsv = '<credential-csv>'
 powershell -NoProfile -ExecutionPolicy Bypass -File .\voice\run_xiaoxing.ps1 -CredentialCsv $credentialCsv
 ```
 
@@ -93,7 +97,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\voice\run_xiaoxing.ps1 `
   -CredentialCsv $credentialCsv --fixture .\.local\sis-asr-fixture.wav
 ```
 
-当前 KWS 参数 `keywords_score=1.5`、`keywords_threshold=0.25` 已在 Windows 合成语音夹具上通过，不能代表真人效果。真人环境还必须记录至少 20 次唤醒和 20 次非唤醒话语的漏唤醒/误唤醒；若仍存在明显漏唤醒，应先以这组录音校准关键词分数/阈值，再考虑针对“小星小星”的轻量 KWS 微调，而不是把常驻模块替换为桌面级大 ASR。
+当前 KWS 参数只在受控夹具上有软件证据。真人环境仍必须记录至少 20 次唤醒和 20 次非唤醒话语；平板最终 `KWS → SIS ASR → LLM Gateway → Product Agent → SpeechTool/扬声器` 仍属于真机 E5 联调，不因桌面 Python 链完成而自动视为已完成。
 
 ## OpenHarmony 迁移边界
 

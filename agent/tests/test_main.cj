@@ -13,6 +13,7 @@ main(): Int64 {
     failures += ScenarioATests.run()
     failures += ScenarioBTests.run()
     failures += ScenarioCTests.run()
+    failures += AutonomySupervisorTests.run()
     failures += RealAdapterTests.run()
     failures += ProductAgentServiceTests.run()
     println("----")
