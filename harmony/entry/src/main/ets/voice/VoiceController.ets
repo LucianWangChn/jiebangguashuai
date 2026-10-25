@@ -15,6 +15,9 @@ export enum VoiceState {
 export interface WakeWordDetector {
   start(onWake: () => void, onError: (detail: string) => void): void
   stop(): void
+  // A visible fallback may ask its real detector adapter to emit a wake hit.
+  // The adapter owns any transport/session transition required before onWake.
+  trigger?(): void
 }
 
 export interface CommandRecognizer {
@@ -74,6 +77,13 @@ export class VoiceController {
   // This explicit seam is for the labelled Harmony demonstration backend only.
   // A production native KWS bridge calls the same internal state transition.
   simulateWakeWord(): void {
+    if (this.state !== VoiceState.LISTENING_WAKEWORD) {
+      return
+    }
+    if (this.wakeWordDetector.trigger !== undefined) {
+      this.wakeWordDetector.trigger()
+      return
+    }
     this.onWakeWord()
   }
 
@@ -116,7 +126,14 @@ export class VoiceController {
     this.transition(VoiceState.DISPATCHING, normalized)
     this.dispatcher.dispatch(normalized)
       .then(() => { this.start() })
-      .catch((error: Error) => { this.fail('派发失败：' + error.message) })
+      .catch((error: Error) => {
+        // A previous task can still be settling.  That must not leave the
+        // microphone button in ERROR and require an app restart; recover to
+        // the normal local wake state and make the reason visible instead.
+        this.start()
+        this.sink.onVoiceState(VoiceState.LISTENING_WAKEWORD,
+          '指令未提交：' + error.message + '；可再次唤醒后重试')
+      })
   }
 
   private fail(detail: string): void {

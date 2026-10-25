@@ -28,17 +28,34 @@ export class SpeakerOutput {
   // begin() 完成，否则会在渲染器就绪前 teardown，把整段音频清成静音。
   private beginSignal: Promise<void> = Promise.resolve()
   private beginResolve: (() => void) | null = null
+  private prepared: boolean = false
 
   // 字节级进度上报：出问题时能直接分清"没收到"还是"收到但没播"。
   setReporter(reporter: (detail: string) => void): void {
     this.reporter = reporter
   }
 
-  // 开始一次播报。先进入收帧状态，再异步创建渲染器；这中间的帧会进缓冲区而不是被丢弃。
-  async begin(): Promise<void> {
+  // 在向 relay 确认接收前同步进入收帧状态。网络帧即使早于麦克风释放和
+  // AudioRenderer 创建到达，也会进入缓冲区，不会被静默丢弃。
+  prepare(): void {
     this.beginSignal = new Promise<void>((resolve: () => void) => {
       this.beginResolve = resolve
     })
+    this.chunk = new Uint8Array(0)
+    this.offset = 0
+    this.queued = 0
+    this.accepting = true
+    this.finishing = false
+    this.received = 0
+    this.filled = 0
+    this.prepared = true
+  }
+
+  // 开始一次播报。prepare() 已先进入收帧状态，再异步创建渲染器；这中间的帧会进缓冲区而不是被丢弃。
+  async begin(): Promise<void> {
+    if (!this.prepared) {
+      this.prepare()
+    }
     try {
       await this.beginInner()
     } finally {
@@ -51,15 +68,6 @@ export class SpeakerOutput {
   }
 
   private async beginInner(): Promise<void> {
-    await this.teardown()
-    this.chunk = new Uint8Array(0)
-    this.offset = 0
-    this.queued = 0
-    this.accepting = true
-    this.finishing = false
-    this.received = 0
-    this.filled = 0
-
     const options: audio.AudioRendererOptions = {
       streamInfo: {
         samplingRate: audio.AudioSamplingRate.SAMPLE_RATE_16000,
@@ -147,6 +155,7 @@ export class SpeakerOutput {
 
   private async teardown(): Promise<void> {
     this.accepting = false
+    this.prepared = false
     const renderer: audio.AudioRenderer | null = this.renderer
     this.renderer = null
     this.chunk = new Uint8Array(0)

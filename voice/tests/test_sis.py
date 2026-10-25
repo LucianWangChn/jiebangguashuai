@@ -100,7 +100,7 @@ class SisSettingsTests(unittest.TestCase):
 
     def test_latency_tunables_have_safe_defaults_and_reject_unsafe_vad(self) -> None:
         with patch.dict(os.environ, {}, clear=True):
-            self.assertEqual(sis_vad_tail_ms(), 700)
+            self.assertEqual(sis_vad_tail_ms(), 1200)
             self.assertEqual(sis_close_wait_seconds(), 0.3)
         with patch.dict(os.environ, {"SIS_VAD_TAIL_MS": "199"}, clear=True):
             with self.assertRaises(SisConfigurationError):

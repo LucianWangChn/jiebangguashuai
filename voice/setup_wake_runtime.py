@@ -52,7 +52,6 @@ sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 os.environ["NO_PROXY"] = "*"
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_BASE_PYTHON = r"D:\DevEco Studio\plugins\harmony\lib\python\python.exe"
 MIRROR = "https://pypi.tuna.tsinghua.edu.cn/simple/%s/"
 
 # (package, required wheel-name tokens, version prefix or "")
@@ -115,12 +114,18 @@ def _install(package: str, tokens: list[str], version: str, site: Path, cache: P
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="build the local wake-word runtime")
-    parser.add_argument("--base-python", default=DEFAULT_BASE_PYTHON,
-                        help="a CPython 3.11 (MSVC) interpreter; DevEco Studio ships one")
+    parser.add_argument(
+        "--base-python",
+        default=os.environ.get("WAKE_BASE_PYTHON", ""),
+        help="a CPython 3.11 (MSVC) interpreter; may also be supplied as WAKE_BASE_PYTHON",
+    )
     parser.add_argument("--venv", default=str(REPO_ROOT / ".local" / "kws-venv"))
     parser.add_argument("--recreate", action="store_true", help="delete an existing venv first")
     args = parser.parse_args()
 
+    if not args.base_python:
+        raise SystemExit("pass --base-python to a CPython 3.11 (MSVC) interpreter "
+                         "or set WAKE_BASE_PYTHON")
     base = Path(args.base_python)
     if not base.is_file():
         raise SystemExit("base interpreter not found: %s\n"

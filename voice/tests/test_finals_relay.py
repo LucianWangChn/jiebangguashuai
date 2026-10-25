@@ -1,28 +1,41 @@
 from __future__ import annotations
 
+import asyncio
+import json
+import tempfile
 import unittest
+from pathlib import Path
 
-from voice.finals_relay import HOME_REPLY, _fixed_reply
+from voice.finals_relay import _speak_pcm
+from voice.relay import TtsCache
+
+
+class _FakeWebSocket:
+    def __init__(self) -> None:
+        self.sent: list[str | bytes] = []
+
+    async def send(self, value: str | bytes) -> None:
+        self.sent.append(value)
 
 
 class FinalsRelayReplyTests(unittest.TestCase):
-    def test_open_light_reply_is_exact(self) -> None:
-        self.assertEqual(_fixed_reply("把灯打开。", "ignored"), "已开灯。")
+    def test_tts_waits_for_tablet_ready_before_sending_pcm(self) -> None:
 
-    def test_homecoming_reply_is_exact(self) -> None:
-        self.assertEqual(_fixed_reply("我马上回家。", "ignored"), HOME_REPLY)
-        self.assertIn("灯光自动", HOME_REPLY)
-        self.assertIn("亮度65%", HOME_REPLY)
-        self.assertIn("空调26度", HOME_REPLY)
-        self.assertIn("窗帘打开", HOME_REPLY)
+        async def check() -> None:
+            cache = TtsCache(Path(tempfile.mkdtemp()))
+            cache.put("已开灯。", b"\x01\x02" * 160)
+            websocket = _FakeWebSocket()
+            ready = asyncio.Event()
+            task = asyncio.create_task(_speak_pcm(websocket, cache, "已开灯。", "p1", ready))
+            await asyncio.sleep(0)
+            self.assertEqual(len(websocket.sent), 1)
+            self.assertEqual(json.loads(str(websocket.sent[0]))["type"], "audio_begin")
+            ready.set()
+            await task
+            self.assertTrue(any(isinstance(item, bytes) for item in websocket.sent))
+            self.assertEqual(json.loads(str(websocket.sent[-1]))["type"], "audio_end")
 
-    def test_codearts_reply_is_exact(self) -> None:
-        command = "小星，我有一个新的空气质量传感器，帮我接进系统。"
-        self.assertEqual(_fixed_reply(command, "ignored"), "正在启动码道。")
-
-    def test_dynamic_room_status_is_not_overwritten(self) -> None:
-        requested = "现在屋里温度24.6度，湿度55%，环境偏暗。"
-        self.assertEqual(_fixed_reply("现在屋里什么状态", requested), requested)
+        asyncio.run(check())
 
 
 if __name__ == "__main__":

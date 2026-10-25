@@ -12,6 +12,7 @@ import { VoiceDeploymentConfig } from './VoiceDeployment'
 
 interface RelayAsrEvent {
   type: string
+  playback_id?: string
   text?: string
   final?: boolean
   error?: string
@@ -25,7 +26,7 @@ interface RelayAsrEvent {
 export interface RelayAsrCallbacks {
   onInterim: (text: string) => void
   onFinal: (text: string) => void
-  onAudioBegin?: () => void
+  onAudioBegin?: (playbackId: string) => void
   onAudio?: (pcm: ArrayBuffer) => void
   onAudioEnd?: () => void
   onNotice?: (detail: string) => void
@@ -139,6 +140,13 @@ export class RelayAsrClient {
     this.sendText(JSON.stringify(command))
   }
 
+  audioReady(playbackId: string): void {
+    if (playbackId.trim().length === 0) {
+      return
+    }
+    this.sendText(JSON.stringify({ type: 'audio_ready', playback_id: playbackId }))
+  }
+
   async close(): Promise<void> {
     this.connected = false
     const socket: webSocket.WebSocket | null = this.socket
@@ -176,7 +184,7 @@ export class RelayAsrClient {
 
     if (type === 'audio_begin') {
       if (callbacks.onAudioBegin !== undefined) {
-        callbacks.onAudioBegin()
+        callbacks.onAudioBegin(event.playback_id === undefined ? '' : event.playback_id)
       }
       return
     }

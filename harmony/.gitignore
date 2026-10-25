@@ -7,5 +7,7 @@ build/
 .idea/
 local.properties
 entry/libs/
-entry/src/main/resources/rawfile/kws/
-
+# KWS ONNX assets stay local, but the versioned grammar is source and must be
+# shipped so an updated HAP can replace an older sandbox-side keyword file.
+entry/src/main/resources/rawfile/kws/*
+!entry/src/main/resources/rawfile/kws/keywords-v2.txt

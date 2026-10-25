@@ -35,10 +35,11 @@ def sis_vad_tail_ms() -> int:
     utterance. The original 350 ms desktop prototype value was shortened to
     250 ms for responsiveness, but a live tablet run then truncated a naturally
     spoken ``帮我把灯打开`` into ``帮我把灯``: the pause after 灯 was long enough
-    for the service to finalize early. 700 ms keeps short mid-sentence pauses
-    inside one utterance while still closing a finished command promptly.
+    for the service to finalize early. 1200 ms gives ordinary spoken commands
+    room for a mid-sentence pause; it intentionally trades roughly half a
+    second of response latency for fewer premature cut-offs.
     """
-    return round(_bounded_float_from_environment("SIS_VAD_TAIL_MS", 700, 200, 2_000))
+    return round(_bounded_float_from_environment("SIS_VAD_TAIL_MS", 1200, 200, 2_000))
 
 
 def sis_close_wait_seconds() -> float:

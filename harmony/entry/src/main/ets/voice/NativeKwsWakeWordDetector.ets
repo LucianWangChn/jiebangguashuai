@@ -11,6 +11,16 @@ import { common } from '@kit.AbilityKit'
 import { KeywordSpotter, KeywordSpotterConfig, OnlineStream } from 'sherpa_onnx'
 import { WakeWordDetector } from './VoiceController'
 
+const KWS_SAMPLE_RATE: number = 16000
+const KWS_KEYWORDS_SCORE: number = 2.0
+// A double-word grammar is less prone to false accepts than the old short-word
+// grammar, so use a modestly lower trigger threshold for better wake recall.
+// It remains a named constant for the on-device calibration round.
+const KWS_KEYWORDS_THRESHOLD: number = 0.15
+// Version the grammar asset so an over-the-air HAP update replaces the old
+// sandbox copy that also accepted the shorter 「小星」 phrase.
+const KWS_KEYWORDS_FILE: string = 'keywords-v2.txt'
+
 export class NativeKwsWakeWordDetector implements WakeWordDetector {
   private readonly context: common.Context
   private spotter: KeywordSpotter | null = null
@@ -20,6 +30,7 @@ export class NativeKwsWakeWordDetector implements WakeWordDetector {
   private armed: boolean = false
   private initializing: boolean = false
   private initialized: boolean = false
+  private feedFailureReported: boolean = false
 
   constructor(context: common.Context) {
     this.context = context
@@ -43,7 +54,7 @@ export class NativeKwsWakeWordDetector implements WakeWordDetector {
       const kwsDir: string = await this.prepareModelFiles()
 
       const config: KeywordSpotterConfig = new KeywordSpotterConfig()
-      config.featConfig.sampleRate = 16000
+      config.featConfig.sampleRate = KWS_SAMPLE_RATE
       config.featConfig.featureDim = 80
       config.modelConfig.transducer.encoder = `${kwsDir}/encoder.int8.onnx`
       config.modelConfig.transducer.decoder = `${kwsDir}/decoder.onnx`
@@ -51,9 +62,12 @@ export class NativeKwsWakeWordDetector implements WakeWordDetector {
       config.modelConfig.tokens = `${kwsDir}/tokens.txt`
       config.modelConfig.numThreads = 2
       config.modelConfig.provider = 'cpu'
-      config.keywordsFile = `${kwsDir}/keywords.txt`
-      config.keywordsScore = 1.5
-      config.keywordsThreshold = 0.25
+      // The packaged grammar deliberately contains only 「小星小星」.  Do not add
+      // a short 「小星」 fallback: it raises false accepts in a noisy room and
+      // makes the live phrase ambiguous.
+      config.keywordsFile = `${kwsDir}/${KWS_KEYWORDS_FILE}`
+      config.keywordsScore = KWS_KEYWORDS_SCORE
+      config.keywordsThreshold = KWS_KEYWORDS_THRESHOLD
 
       this.spotter = new KeywordSpotter(config)
       this.stream = this.spotter.createStream()
@@ -77,6 +91,7 @@ export class NativeKwsWakeWordDetector implements WakeWordDetector {
     this.onWakeCallback = onWake
     this.onErrorCallback = onError
     this.armed = true
+    this.feedFailureReported = false
     if (this.spotter !== null && this.stream !== null) {
       try {
         this.spotter.reset(this.stream)
@@ -123,7 +138,7 @@ export class NativeKwsWakeWordDetector implements WakeWordDetector {
         float32[i] = int16[i] / 32768.0
       }
 
-      this.stream.acceptWaveform({ samples: float32, sampleRate: 16000 })
+      this.stream.acceptWaveform({ samples: float32, sampleRate: KWS_SAMPLE_RATE })
 
       while (this.spotter.isReady(this.stream)) {
         this.spotter.decode(this.stream)
@@ -137,7 +152,17 @@ export class NativeKwsWakeWordDetector implements WakeWordDetector {
         }
       }
     } catch (err) {
-      // feedPcm silent fail-safe
+      // A swallowed native inference exception looks exactly like an insensitive
+      // wake word on stage.  Report once and disarm so the UI exposes a real
+      // diagnostic instead of pretending it is still listening.
+      if (!this.feedFailureReported) {
+        this.feedFailureReported = true
+        this.armed = false
+        const detail: string = err instanceof Error ? err.message : String(err)
+        if (this.onErrorCallback !== null) {
+          this.onErrorCallback(`端侧唤醒推理失败：${detail}`)
+        }
+      }
     }
   }
 
@@ -157,7 +182,7 @@ export class NativeKwsWakeWordDetector implements WakeWordDetector {
       'decoder.onnx',
       'joiner.int8.onnx',
       'tokens.txt',
-      'keywords.txt'
+      KWS_KEYWORDS_FILE
     ]
 
     for (const file of files) {

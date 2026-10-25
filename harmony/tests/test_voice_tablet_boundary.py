@@ -146,8 +146,12 @@ class TabletVoiceBoundaryTests(unittest.TestCase):
         """端侧离线 Native KWS：平板原生运行 sherpa-onnx KWS，命中前向电脑中继发送 0 字节 PCM。"""
         detector = self.voice_texts["NativeKwsWakeWordDetector.ets"]
         self.assertIn("KeywordSpotter", detector)
-        self.assertIn("sampleRate = 16000", detector)
+        self.assertIn("KWS_SAMPLE_RATE: number = 16000", detector)
+        self.assertIn("sampleRate = KWS_SAMPLE_RATE", detector)
         self.assertIn("keywordsScore", detector)
+        self.assertIn("KWS_KEYWORDS_SCORE: number = 2.0", detector)
+        self.assertIn("KWS_KEYWORDS_THRESHOLD: number = 0.15", detector)
+        self.assertIn("keywords-v2.txt", detector)
         self.assertIn("feedPcm", detector)
 
         session = self.voice_texts["RelayVoiceSession.ets"]
@@ -185,8 +189,23 @@ class TabletVoiceBoundaryTests(unittest.TestCase):
         session = self.voice_texts["RelayVoiceSession.ets"]
         self.assertIn("onAudioBegin", session)
         self.assertIn("speak(", session)
+        self.assertIn("audioReady", session)
+        self.assertIn("speaker.prepare()", session)
+        self.assertIn("playback_id", client)
         self.assertIn("class RelayWakeWordDetector", session)
         self.assertIn("class RelayCommandRecognizer", session)
+        self.assertIn("triggerManualWake(): void", session)
+        self.assertIn("this.session.triggerManualWake()", session)
+        self.assertIn("manualWakeQueued", session)
+        self.assertIn("if (!this.running)", session)
+
+    def test_manual_wake_button_uses_the_same_voice_controller_path(self):
+        self.assertIn("Button('按键唤醒小星（演示备用）')", self.page)
+        self.assertIn('private triggerManualWake(): void', self.page)
+        self.assertIn('controller.simulateWakeWord()', self.page)
+        self.assertIn("VoiceState.LISTENING_WAKEWORD", self.page)
+        controller = self.voice_texts["VoiceController.ets"]
+        self.assertIn("this.wakeWordDetector.trigger()", controller)
 
 
 if __name__ == "__main__":

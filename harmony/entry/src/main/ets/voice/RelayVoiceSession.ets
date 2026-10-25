@@ -42,6 +42,8 @@ export class RelayVoiceSession {
   private finalHandler: FinalHandler | null = null
   private commandError: ErrorHandler | null = null
   private noticeHandler: (detail: string) => void = () => {}
+  private manualWakeQueued: boolean = false
+  private wakeOpening: boolean = false
 
   constructor(context: common.Context) {
     this.context = context
@@ -64,6 +66,24 @@ export class RelayVoiceSession {
     if (this.phase === SessionPhase.WAIT_WAKE) {
       this.phase = SessionPhase.IDLE
     }
+  }
+
+  // The presentation button must cross the exact same session boundary as a
+  // native KWS hit. Calling VoiceController.onWakeWord directly would arm its
+  // recognizer but leave this session in WAIT_WAKE, so no PCM reached SIS.
+  triggerManualWake(): void {
+    // On a cold start VoiceController has already transitioned its UI state,
+    // but microphone permission/KWS initialisation is still asynchronous. Keep
+    // this explicit button request until the session reaches WAIT_WAKE instead
+    // of silently dropping it before `running` flips true.
+    if (!this.running) {
+      this.manualWakeQueued = true
+      return
+    }
+    if (this.phase !== SessionPhase.WAIT_WAKE) {
+      return
+    }
+    void this.handleWakeHit()
   }
 
   setNoticeHandler(handler: (detail: string) => void): void {
@@ -171,9 +191,12 @@ export class RelayVoiceSession {
           this.finalHandler(text)
         }
       },
-      onAudioBegin: () => {
+      onAudioBegin: (playbackId: string) => {
         this.phase = SessionPhase.SPEAKING
-        // 播报时暂停麦克风采音，避免扬声器回声自循环
+        // 先同步建好缓冲并确认 relay，后续 PCM 即使早于 AudioRenderer 创建
+        // 也不会丢失；再停止麦克风避免扬声器回声自循环。
+        this.speaker.prepare()
+        this.relay.audioReady(playbackId)
         this.microphone.stop().then(() => {
           return this.speaker.begin()
         }).catch((error: Error) => {
@@ -226,6 +249,10 @@ export class RelayVoiceSession {
     this.running = true
     this.phase = SessionPhase.WAIT_WAKE
     this.nativeKws.start(() => { this.handleWakeHit() }, onError)
+    if (this.manualWakeQueued) {
+      this.manualWakeQueued = false
+      this.triggerManualWake()
+    }
   }
 
   /**
@@ -248,16 +275,32 @@ export class RelayVoiceSession {
    * 端侧 Native KWS 命中「小星小星」/「小星」
    */
   private async handleWakeHit(): Promise<void> {
+    // Native KWS and the visible fallback can race.  Accept exactly one hit
+    // while opening a cloud ASR session so a second event cannot tear down the
+    // freshly armed command channel.
+    if (!this.running || this.phase !== SessionPhase.WAIT_WAKE || this.wakeOpening) {
+      return
+    }
+    this.wakeOpening = true
     this.phase = SessionPhase.COMMAND_ASR
     this.nativeKws.stop()
 
     // 确保连接已建立并开始指令 ASR 会话
-    const connected: boolean = await this.relay.ensureConnected()
-    if (connected) {
-      this.relay.startCommand()
-    } else {
-      this.noticeHandler('电脑语音服务不可用，请检查电脑 IP 设置')
+    let connected: boolean = false
+    try {
+      connected = await this.relay.ensureConnected()
+    } catch (_error) {
+      connected = false
     }
+    if (!connected) {
+      this.noticeHandler('电脑语音服务不可用，请检查电脑 IP 设置')
+      this.phase = SessionPhase.WAIT_WAKE
+      this.nativeKws.start(() => { this.handleWakeHit() }, (err: string) => { this.reportError(err) })
+      this.wakeOpening = false
+      return
+    }
+    this.relay.startCommand()
+    this.wakeOpening = false
 
     if (this.wakeHandler !== null) {
       this.wakeHandler('小星小星')
@@ -300,6 +343,10 @@ export class RelayWakeWordDetector implements WakeWordDetector {
 
   stop(): void {
     this.session.disarmWake()
+  }
+
+  trigger(): void {
+    this.session.triggerManualWake()
   }
 }
 

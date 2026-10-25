@@ -63,8 +63,12 @@ $env:CODEARTS_CLI_AK = [string]$codearts['CODEARTS_CLI_AK']
 $env:CODEARTS_CLI_SK = [string]$codearts['CODEARTS_CLI_SK']
 try {
     $version = (& $cli --version 2>&1 | Out-String).Trim()
-    if ($version -ne '26.8.8') {
-        throw "CodeArts CLI version must be 26.8.8, observed: $version"
+    # The interactive demo depends on the vendor TUI contract, not the frozen
+    # 26.8.8 audit receipt. Accept a released 26.x CLI and print its exact
+    # version so an upgrade is visible rather than failing after the tablet
+    # has already said “正在启动码道”.
+    if ($version -notmatch '^26\.\d+\.\d+$') {
+        throw "CodeArts CLI must be a released 26.x build, observed: $version"
     }
     Write-Host "[PASS] CodeArts CLI $version"
 
@@ -99,9 +103,15 @@ $Host.UI.RawUI.WindowTitle = $env:JBG_FINALS_CODEARTS_TITLE
 Set-Location -LiteralPath $env:JBG_FINALS_CODEARTS_WORKDIR
 Write-Host '=== Xingju AI / CodeArts CLI / PLAN_ONLY ===' -ForegroundColor Cyan
 Write-Host ('Workspace: ' + $env:JBG_FINALS_CODEARTS_WORKDIR)
-Write-Host ('Prompt:    ' + $env:JBG_FINALS_CODEARTS_PROMPT)
-Write-Host ''
-& $env:CODEARTS_CLI_PATH run $env:JBG_FINALS_CODEARTS_MESSAGE --sandbox --title $env:JBG_FINALS_CODEARTS_TITLE -f $env:JBG_FINALS_CODEARTS_PROMPT
+  Write-Host ('Prompt:    ' + $env:JBG_FINALS_CODEARTS_PROMPT)
+  Write-Host ''
+  $prompt = [IO.File]::ReadAllText($env:JBG_FINALS_CODEARTS_PROMPT, [Text.UTF8Encoding]::new($false))
+  Write-Host 'Starting the interactive CodeArts TUI with the PLAN_ONLY prompt...' -ForegroundColor Yellow
+  Write-Host 'Observe its task, tool, and planning panels. Do not approve any write action.' -ForegroundColor Yellow
+  # `codearts <project>` is the vendor's interactive TUI.  `codearts run` is
+  # intentionally not used here: it reduces the demonstration to a one-line
+  # command and hides the planning trace the presenter needs to show.
+  & $env:CODEARTS_CLI_PATH $env:JBG_FINALS_CODEARTS_WORKDIR --prompt $prompt
 $exitCode = $LASTEXITCODE
 Write-Host ''
 Write-Host ('CodeArts finished with exit=' + $exitCode) -ForegroundColor Cyan
@@ -110,7 +120,9 @@ Write-Host ('CodeArts finished with exit=' + $exitCode) -ForegroundColor Cyan
 
     $process = Start-Process -FilePath 'pwsh' -ArgumentList @(
         '-NoLogo', '-NoProfile', '-NoExit', '-File', $workerFile
-    ) -WorkingDirectory $WorkDir -PassThru
+    # This is deliberately a visible, independent terminal: the task asks the
+    # presenter to show CodeArts' interactive TUI rather than a hidden runner.
+    ) -WorkingDirectory $WorkDir -WindowStyle Normal -PassThru
     Write-Host ("CODEARTS_FINALS_PLAN_STARTED pid=" + $process.Id)
     exit 0
 }

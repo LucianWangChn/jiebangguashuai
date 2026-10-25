@@ -11,29 +11,20 @@ import argparse
 import asyncio
 import json
 import os
+import uuid
 from typing import Any
 
 from voice.relay import REPO_ROOT, MAX_PENDING_FRAMES, TTS_CHUNK_BYTES, TtsCache, _loopback, _send_event
 from voice.sis import SisAsrSession, SisSettings, synthesize_realtime_pcm
 
-HOME_REPLY = (
-    "欢迎回家。已按你的习惯准备：灯光自动、亮度65%、空调26度、窗帘打开。"
-    "当前已接入的灯光模式已执行。"
-)
 
-
-def _fixed_reply(last_command: str, requested: str) -> str:
-    text = last_command.replace(" ", "").replace("，", "").replace("。", "")
-    if "空气质量传感器" in text and ("接" in text or "系统" in text):
-        return "正在启动码道。"
-    if "回家" in text:
-        return HOME_REPLY
-    if "开灯" in text or "把灯打开" in text:
-        return "已开灯。"
-    return requested.strip()
-
-
-async def _speak_pcm(websocket: Any, cache: TtsCache, text: str) -> None:
+async def _speak_pcm(
+    websocket: Any,
+    cache: TtsCache,
+    text: str,
+    playback_id: str,
+    ready: asyncio.Event,
+) -> None:
     phrase = text.strip()
     if not phrase:
         return
@@ -52,12 +43,18 @@ async def _speak_pcm(websocket: Any, cache: TtsCache, text: str) -> None:
         websocket,
         {
             "type": "audio_begin",
+            "playback_id": playback_id,
             "sample_rate": 16000,
             "channels": 1,
             "format": "pcm16le",
             "bytes": len(pcm),
         },
     )
+    try:
+        await asyncio.wait_for(ready.wait(), timeout=5.0)
+    except TimeoutError:
+        print("FINALS_SPEAK_ABORT playback_id=%s reason=audio_ready_timeout" % playback_id, flush=True)
+        return
     for offset in range(0, len(pcm), TTS_CHUNK_BYTES):
         await websocket.send(pcm[offset : offset + TTS_CHUNK_BYTES])
     await _send_event(websocket, {"type": "audio_end"})
@@ -82,6 +79,9 @@ async def _handler(
     pending: asyncio.Queue[tuple[SisAsrSession, bytes]] = asyncio.Queue(maxsize=MAX_PENDING_FRAMES)
     session: SisAsrSession | None = None
     last_command = ""
+    playback_id = ""
+    playback_ready: asyncio.Event | None = None
+    speak_task: asyncio.Task | None = None
 
     def emit(event: dict[str, Any]) -> None:
         nonlocal last_command
@@ -158,19 +158,37 @@ async def _handler(
             elif command == "end":
                 await close_cloud()
             elif command == "speak":
+                if speak_task is not None and not speak_task.done():
+                    await _send_event(websocket, {"type": "protocol_error", "error": "speech already active"})
+                    continue
                 requested = str(message.get("text", "")) if isinstance(message, dict) else ""
-                spoken = _fixed_reply(last_command, requested)
+                # The tablet has already selected the user-visible completion
+                # text.  Never substitute a canned phrase here: doing so made
+                # the chat say one result while TTS announced another.
+                spoken = requested.strip()
                 print(
                     "FINALS_SPEAK_REQUEST command=%r requested=%r final=%r"
                     % (last_command[:80], requested[:80], spoken[:80]),
                     flush=True,
                 )
-                await _speak_pcm(websocket, cache, spoken)
+                playback_id = uuid.uuid4().hex
+                playback_ready = asyncio.Event()
+                speak_task = asyncio.create_task(
+                    _speak_pcm(websocket, cache, spoken, playback_id, playback_ready)
+                )
+            elif command == "audio_ready":
+                received_id = str(message.get("playback_id", "")) if isinstance(message, dict) else ""
+                if playback_ready is not None and received_id == playback_id:
+                    playback_ready.set()
+                else:
+                    await _send_event(websocket, {"type": "protocol_error", "error": "unknown playback id"})
             elif command == "stop":
                 break
             else:
                 await _send_event(websocket, {"type": "protocol_error", "error": "unknown command"})
     finally:
+        if speak_task is not None:
+            speak_task.cancel()
         sender.cancel()
         drainer.cancel()
         await close_cloud()
@@ -211,4 +229,3 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-

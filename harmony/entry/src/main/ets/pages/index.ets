@@ -1398,15 +1398,13 @@ struct Index {
       this.addLog('TASK', task.request_id + ' → SUCCESS')
       // 会话类回答：语义桥把 DeepSeek 的回复放在 detail 里，snapshot 为空说明没有设备动作。
       const reply: string = this.conversationalReply(task)
-      if (reply.length > 0) {
-        this.pushMessage('agent', reply)
-      } else {
-        this.pushMessage('agent', '已完成：' + (task.outcome !== null && task.outcome.length > 0 ? task.outcome : task.detail))
-      }
+      const completion: string = reply.length > 0 ? reply : this.completedTaskReply(task)
+      // The same string is rendered in chat and passed to TTS.  The relay is
+      // deliberately transparent, so a spoken answer can never contradict
+      // the visible task result.
+      this.pushMessage('agent', completion)
       if (this.voiceAutoApprove) {
-        // 语音发起的请求由小星念出回答：会话类直接念回复，设备动作念回读确认。
-        this.speakReply(reply.length > 0 ? reply
-          : (this.lightOn ? '好的，灯已经打开了。' : '好的，已经执行完成。'))
+        this.speakReply(completion)
       }
       this.voiceAutoApprove = false
       this.refresh()
@@ -1415,7 +1413,11 @@ struct Index {
     if (task.status === TASK_UNKNOWN) {
       this.markPendingAction('UNKNOWN', '结果未知，回读确认中…')
       this.addLog('TASK', task.request_id + ' → UNKNOWN；保留同一 request_id')
-      this.pushMessage('agent', '已受理，结果暂不确定，正在回读确认…')
+      // 后续轮询还可能得到同一个 UNKNOWN；只提示一次，避免把“回读中”
+      // 刷成连续聊天消息。
+      if (this.taskRecoveryAttempts === 0) {
+        this.pushMessage('agent', '已受理，结果暂不确定，正在回读确认…')
+      }
       // 文本/模式/灯命令的 UNKNOWN 都不能臆断成败：继续以同一 request_id
       // 轮询 Agent，直到返回终态（SUCCESS/FAILED/NEEDS_INPUT）。refresh()
       // 只对灯/模式用快照回读收口；文本动作没有可比对的目标字段，
@@ -1446,18 +1448,20 @@ struct Index {
     this.pendingAuthorizationDecision = null
     this.addLog('TASK', task.request_id + ' → ' + task.status + ' ' + task.detail)
     if (task.status === TASK_DENIED) {
-      this.pushMessage('agent', '已拒绝执行该请求（未获得授权）。')
-      this.speakReply('好的，已取消。')
+      const response: string = '已拒绝执行该请求（未获得授权）。'
+      this.pushMessage('agent', response)
+      this.speakReply(response)
     } else if (task.status === TASK_NEEDS_INPUT) {
-      this.pushMessage('agent', '需要补充信息：' + task.detail + '。请换一种说法重新描述。')
-      promptAction.showToast({ message: 'Agent 需要补充信息：' + task.detail, duration: 2500 })
-      // 指令没说清或被判为超出能力：让小星用语音如实回一句，用户不用盯着屏幕。
       const detail: string = task.detail.trim()
-      this.speakReply(this.looksSpeakable(detail) ? detail
-        : '抱歉，我没听清或者这件事我还做不到。可以说「把灯打开」或者「屋里有点暗」。')
+      const response: string = this.looksSpeakable(detail) ? detail
+        : '抱歉，我没有理解这句话。可以换一种说法再试一次。'
+      this.pushMessage('agent', response)
+      promptAction.showToast({ message: 'Agent 需要补充信息：' + task.detail, duration: 2500 })
+      this.speakReply(response)
     } else {
-      this.pushMessage('agent', '执行失败：' + task.status + ' ' + task.detail)
-      this.speakReply('抱歉，执行没有成功。')
+      const response: string = '抱歉，执行没有成功。'
+      this.pushMessage('agent', response)
+      this.speakReply(response)
     }
     this.voiceAutoApprove = false
   }
@@ -1486,6 +1490,21 @@ struct Index {
       return ''
     }
     return this.looksSpeakable(detail) ? detail : ''
+  }
+
+  private completedTaskReply(task: TaskRecord): string {
+    const outcome: string = task.outcome === null ? '' : task.outcome.trim()
+    if (this.looksSpeakable(outcome)) {
+      return '已完成：' + outcome
+    }
+    const detail: string = task.detail.trim()
+    if (this.looksSpeakable(detail)) {
+      return '已完成：' + detail
+    }
+    if (task.snapshot !== null && task.snapshot.profile === 'lighting') {
+      return this.lightOn ? '已完成：灯已打开。' : '已完成：灯已关闭。'
+    }
+    return '已完成。'
   }
 
   // 只有中文自然语言才适合直接念出来：英文技术串（如 Agent 的能力边界说明）不念。
@@ -1666,6 +1685,21 @@ struct Index {
     }
     this.voiceTranscript = ''
     this.voiceController.start()
+  }
+
+  // 显式演示兜底：先确保状态机进入等待唤醒，再复用真实 KWS 命中所走的
+  // onWakeWord -> ASR -> Product Agent 链路；不伪造识别文本或设备回执。
+  private triggerManualWake(): void {
+    const controller: VoiceController | null = this.voiceController
+    if (controller === null) {
+      promptAction.showToast({ message: '语音未配置：' + this.voiceConfigError, duration: 2500 })
+      return
+    }
+    if (this.voiceState !== VoiceState.LISTENING_WAKEWORD) {
+      this.voiceTranscript = ''
+      controller.start()
+    }
+    controller.simulateWakeWord()
   }
 
   private stopVoiceListening(): void {
@@ -1889,6 +1923,7 @@ struct Index {
 
       this.BannerArea()
       this.DemoRow()
+      this.ManualWakeButton()
 
       // 功能入口：对话 / 环境（点击进入对应子界面）
       Row({ space: 16 }) {
@@ -2761,6 +2796,8 @@ struct Index {
       }
       .width('100%')
 
+      this.ManualWakeButton()
+
       Text('端侧离线 Native KWS 实时监听「小星小星」；未唤醒前 0 字节 PCM 出端；本地唤醒后流式上传麦克风并中继华为云 SIS ASR。平板不持有华为云 AK/SK。')
         .fontSize(13)
         .fontColor('#a5aebc')
@@ -2771,6 +2808,20 @@ struct Index {
     .backgroundColor(Color.White)
     .borderRadius(CARD_RADIUS)
     .shadow({ radius: 12, color: 'rgba(15,23,42,0.05)', offsetX: 0, offsetY: 3 })
+  }
+
+  @Builder
+  ManualWakeButton() {
+    Button('按键唤醒小星（演示备用）')
+      .width('100%')
+      .height(48)
+      .fontSize(17)
+      .fontWeight(FontWeight.Medium)
+      .backgroundColor('#1d4ed8')
+      .fontColor(Color.White)
+      .borderRadius(12)
+      .enabled(this.voiceController !== null)
+      .onClick(() => { this.triggerManualWake() })
   }
 
   // ---------- 底部输入栏（类聊天界面输入框 + 发送）----------

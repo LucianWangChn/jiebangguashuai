@@ -4,6 +4,7 @@ param(
     [string]$SisCredentialCsv = $env:JBG_SIS_CREDENTIAL_CSV,
     [string]$SisProjectId = $env:PROJECT_ID,
     [string]$SisRegion = 'cn-north-4',
+    [ValidateRange(200, 2000)] [int]$SisVadTailMs = 1200,
     [string]$HdcTarget = '',
     [switch]$UseHdc,
     [switch]$InstallHap,
@@ -16,6 +17,10 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+# This script is also launched by the double-clickable file in ``demo``.
+# Python's ``-m voice...`` resolves the package from the working directory,
+# not from this script's path, so always pin the process to the repository.
+Set-Location -LiteralPath $root
 $stateDir = Join-Path $root '.local\demo'
 $stateFile = Join-Path $stateDir 'finals-real-state.json'
 $secretsFile = Join-Path $stateDir 'finals-secrets.json'
@@ -169,8 +174,7 @@ foreach ($port in @(8787, 8790, 8795, 8796)) {
 if ([string]::IsNullOrWhiteSpace($GatewayCredentialDir)) {
     $candidates = @(
         $env:JBG_GATEWAY_CREDENTIAL_DIR,
-        $env:HUAWEI_CREDENTIAL_DIR,
-        'E:\develop\xingshan\星闪派参考资源\华为云'
+        $env:HUAWEI_CREDENTIAL_DIR
     )
     foreach ($cand in $candidates) {
         if (-not [string]::IsNullOrWhiteSpace($cand) -and (Test-Path -LiteralPath $cand -PathType Container)) {
@@ -211,7 +215,10 @@ if ([string]::IsNullOrWhiteSpace($SisCredentialCsv) -or -not (Test-Path -Literal
 }
 
 if ([string]::IsNullOrWhiteSpace($SisProjectId)) {
-    $SisProjectId = if ($env:PROJECT_ID) { $env:PROJECT_ID } elseif ($env:PROJECT_ID_CN_NORTH_4) { $env:PROJECT_ID_CN_NORTH_4 } else { 'dc40efe131e64ce7a1059f4843cdf154' }
+    $SisProjectId = if ($env:PROJECT_ID) { $env:PROJECT_ID } elseif ($env:PROJECT_ID_CN_NORTH_4) { $env:PROJECT_ID_CN_NORTH_4 } else { '' }
+}
+if ([string]::IsNullOrWhiteSpace($SisProjectId)) {
+    Fail 'SIS project ID missing. Pass -SisProjectId or set PROJECT_ID / PROJECT_ID_CN_NORTH_4.'
 }
 
 $appPython = Resolve-Python @(
@@ -232,7 +239,7 @@ if (-not $SkipCodeArtsCheck) {
     Write-Step 'CodeArts CLI preflight'
     & pwsh -NoProfile -File (Join-Path $root 'demo\codearts_plan_cli.ps1') -ValidateOnly -WorkDir $root
     if ($LASTEXITCODE -ne 0) { Fail 'CodeArts CLI preflight failed.' }
-    Write-Pass 'CodeArts CLI' '26.8.8 / PLAN_ONLY launcher ready'
+    Write-Pass 'CodeArts CLI' 'released 26.x / interactive PLAN_ONLY TUI launcher ready'
 }
 
 $lanIp = Get-LocalLanIp
@@ -295,6 +302,7 @@ try {
     $env:HUAWEICLOUD_SIS_SK = $record.'Secret Access Key'
     $env:HUAWEICLOUD_SIS_PROJECT_ID = $SisProjectId
     $env:HUAWEICLOUD_SIS_REGION = $SisRegion
+    $env:SIS_VAD_TAIL_MS = $SisVadTailMs.ToString()
     $env:SIS_SDK_PATH = Join-Path $root '.local\sis-sdk'
     $env:SHERPA_ONNX_PATH = Join-Path $root '.local\sherpa'
     $env:VOICE_RELAY_TOKEN = $relayToken
@@ -319,7 +327,7 @@ try {
 }
 finally {
     Remove-Item Env:HUAWEICLOUD_SIS_AK,Env:HUAWEICLOUD_SIS_SK,Env:HUAWEICLOUD_SIS_PROJECT_ID,Env:HUAWEICLOUD_SIS_REGION -ErrorAction SilentlyContinue
-    Remove-Item Env:SIS_SDK_PATH,Env:SHERPA_ONNX_PATH,Env:VOICE_RELAY_TOKEN,Env:VOICE_WAKE_MODE -ErrorAction SilentlyContinue
+    Remove-Item Env:SIS_SDK_PATH,Env:SHERPA_ONNX_PATH,Env:VOICE_RELAY_TOKEN,Env:VOICE_WAKE_MODE,Env:SIS_VAD_TAIL_MS -ErrorAction SilentlyContinue
 }
 
 if (-not $SkipBaselineReset) {
@@ -346,7 +354,11 @@ if (-not $SkipBaselineReset) {
     Write-Pass 'Demo baseline' 'ROOM_NODE ONLINE / REMOTE / OFF; ENV_NODE ONLINE'
 }
 
-Test-FinalsStatusPhrase $agentToken
+if (-not $SkipBaselineReset) {
+    Test-FinalsStatusPhrase $agentToken
+} else {
+    Write-Host '[INFO] Hardware-dependent room-summary preflight skipped; deferred baseline worker will run it after devices report ONLINE.' -ForegroundColor Yellow
+}
 
 $target = $null
 if ($UseHdc -or $InstallHap -or -not [string]::IsNullOrWhiteSpace($HdcTarget)) {
@@ -410,6 +422,9 @@ Write-Host '① 小星小星'
 Write-Host '   小星：我在'
 Write-Host '   你：现在屋里什么状态'
 Write-Host '   小星：实时 ROOM_NODE + ENV_NODE 状态'
+Write-Host '   （状态回答结束后，重新唤醒再发出控制指令）'
+Write-Host '①b 小星小星'
+Write-Host '   小星：我在'
 Write-Host '   你：把灯打开'
 Write-Host '   小星：已开灯'
 Write-Host ''
@@ -422,7 +437,7 @@ Write-Host '③ 小星小星'
 Write-Host '   小星：我在'
 Write-Host '   你：小星，我有一个新的空气质量传感器，帮我接进系统。'
 Write-Host '   小星：正在启动码道'
-Write-Host '   电脑：打开可见 CodeArts CLI，自动执行 PLAN_ONLY'
+Write-Host '   电脑：打开 CodeArts 交互式 TUI，展示 PLAN_ONLY 规划轨迹'
 Write-Host '==============================================='
 Write-Host ("state: " + $stateFile)
 exit 0

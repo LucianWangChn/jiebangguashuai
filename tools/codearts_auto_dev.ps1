@@ -17,6 +17,7 @@ param(
     [string]$Prompt = "",
     [string]$PromptFile = "",
     [string]$WorkDir = "",
+    [string]$CodeArtsAgentPath = $env:CODEARTS_AGENT_EXE,
     [int]$ScreenshotDelaySeconds = 10,
     [switch]$ManualEnter
 )
@@ -37,8 +38,24 @@ public class W32CA {
 "@
 Add-Type -AssemblyName System.Drawing
 
-$agentExe = "D:\CodeArts Agent\codearts-agent.exe"
 $wshell = New-Object -ComObject WScript.Shell
+
+function Resolve-CodeArtsAgent([string]$Requested) {
+    $candidates = @(
+        $Requested,
+        (Get-Command 'codearts-agent.exe' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source -First 1),
+        (Join-Path $env:LOCALAPPDATA 'Programs\CodeArts Agent\codearts-agent.exe'),
+        (Join-Path $env:ProgramFiles 'CodeArts Agent\codearts-agent.exe')
+    )
+    foreach ($candidate in $candidates) {
+        if (-not [string]::IsNullOrWhiteSpace($candidate) -and (Test-Path -LiteralPath $candidate -PathType Leaf)) {
+            return [IO.Path]::GetFullPath($candidate)
+        }
+    }
+    throw 'CodeArts Agent executable not found. Set CODEARTS_AGENT_EXE or pass -CodeArtsAgentPath.'
+}
+
+$agentExe = Resolve-CodeArtsAgent $CodeArtsAgentPath
 
 function Get-AgentWindow {
     Get-Process -Name "codearts-agent" -ErrorAction SilentlyContinue |
@@ -134,7 +151,10 @@ $title = $window.MainWindowTitle
 Write-Output ("window title: " + $title)
 if ($title -match "Welcome|welcome" -and -not [string]::IsNullOrWhiteSpace($WorkDir)) {
     Write-Output "welcome page; opening repo folder..."
-    $cli = "D:\CodeArts Agent\bin\codearts-agent.cmd"
+    $cli = Join-Path (Split-Path -Parent $agentExe) 'bin\codearts-agent.cmd'
+    if (-not (Test-Path -LiteralPath $cli -PathType Leaf)) {
+        throw "CodeArts workspace launcher not found next to executable: $cli"
+    }
     Start-Process -FilePath $cli -ArgumentList "-r `"$WorkDir`"" -Wait:$false
     Start-Sleep -Seconds 15
     $window = Get-AgentWindow

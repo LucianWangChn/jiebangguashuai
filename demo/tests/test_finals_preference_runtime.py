@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import json
 import tempfile
 import unittest
 from pathlib import Path
 
 from demo.preference_memory import PreferenceMemory
 from tools.finals_semantic_bridge import (
+    _codearts_request,
+    FinalsAgentProxy,
     build_preference_application,
     classify_preference_text,
     describe_preferences,
@@ -27,6 +30,10 @@ class FinalsPreferenceRuntimeTests(unittest.TestCase):
         self.assertEqual(
             parse_preference_updates("记住温度喜欢23.5℃")["preferred_temperature"],
             "23.5 °C",
+        )
+        self.assertEqual(
+            parse_preference_updates("我喜欢25°的空调")["preferred_temperature"],
+            "25 °C",
         )
         self.assertEqual(
             parse_preference_updates("记住灯光亮度100%")["preferred_light_brightness"],
@@ -75,6 +82,35 @@ class FinalsPreferenceRuntimeTests(unittest.TestCase):
             self.assertIn("灯光亮度 65%", deferred)
             self.assertIn("窗帘 打开", deferred)
             self.assertIn("空调温度 26 °C", deferred)
+
+    def test_new_air_conditioner_wording_starts_codearts_plan(self) -> None:
+        self.assertTrue(_codearts_request("我要新增空调"))
+        self.assertTrue(_codearts_request("新增一个窗帘设备"))
+        self.assertFalse(_codearts_request("把空调打开"))
+
+    def test_homecoming_unknown_closes_only_after_matching_mode_readback(self) -> None:
+        proxy = object.__new__(FinalsAgentProxy)
+        proxy._completion_context = {
+            "homecoming-1": {
+                "spoken_reply": "欢迎回家。",
+                "snapshot": None,
+                "applied": ["灯光模式 AUTO"],
+                "deferred": [],
+                "expected_control_mode": "AUTO",
+            }
+        }
+        proxy.snapshot = lambda _device_id: (  # type: ignore[method-assign]
+            200,
+            '{"snapshot":{"device":{"control_mode":"AUTO"}}}',
+        )
+        _, raw = proxy._decorate_completion(
+            "homecoming-1",
+            200,
+            '{"request_id":"homecoming-1","status":"UNKNOWN","detail":"timeout","snapshot":null}',
+        )
+        task = json.loads(raw)
+        self.assertEqual(task["status"], "SUCCESS")
+        self.assertEqual(task["detail"], "欢迎回家。")
 
 
 if __name__ == "__main__":
