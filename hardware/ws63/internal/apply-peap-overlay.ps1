@@ -42,7 +42,8 @@ $sdkPath = (Resolve-Path -LiteralPath $SdkRoot -ErrorAction Stop).ProviderPath
 $repoRoot = Split-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) -Parent
 $patchPath = Join-Path $repoRoot "hardware\ws63\patches\peap-sdk.patch"
 if (-not (Test-Path -LiteralPath $patchPath -PathType Leaf)) { throw "PEAP SDK patch is missing." }
-if (-not (Test-Path -LiteralPath (Join-Path $sdkPath ".git"))) { throw "SDK root must be a Git checkout." }
+$isGitWorkTree = (& $Git -C $sdkPath rev-parse --is-inside-work-tree 2>$null).Trim()
+if ($LASTEXITCODE -ne 0 -or $isGitWorkTree -ne "true") { throw "SDK root must be a Git checkout." }
 
 $sdkCommit = (Invoke-Git @("-C", $sdkPath, "rev-parse", "HEAD")).Trim()
 if ($sdkCommit -ne $requiredSdkCommit) {
