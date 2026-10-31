@@ -362,29 +362,13 @@ class FinalsAgentProxy(base.AgentProxy):
         if not isinstance(task, dict):
             return status, raw
         task_status = str(task.get("status", ""))
-        expected_mode = str(context.get("expected_control_mode") or "")
-        if task_status == "UNKNOWN" and expected_mode:
-            # The Agent task channel may time out after the gateway has already
-            # applied an idempotent mode request. A fresh physical readback is
-            # enough to close this specific, observable target; do not keep
-            # repeating an indeterminate chat reply when AUTO/REMOTE matches.
-            snapshot_status, snapshot_raw = self.snapshot("room_node_01")
-            snapshot = _parse_snapshot(snapshot_raw) if snapshot_status == 200 else None
-            try:
-                observed_mode = str(snapshot["snapshot"]["device"]["control_mode"])
-            except (KeyError, TypeError):
-                observed_mode = ""
-            if observed_mode == expected_mode:
-                task["status"] = "SUCCESS"
-                task_status = "SUCCESS"
+        # Preserve UNKNOWN. A matching mode without freshness, identity and
+        # request attribution cannot upgrade an uncertain task to SUCCESS.
         if task_status == "SUCCESS":
             spoken = str(context["spoken_reply"])
             task["spoken_reply"] = spoken
             task["detail"] = spoken
-            # The Product Agent already performed ACK/readback verification.
-            # Harmony immediately refreshes the same real snapshot after speaking;
-            # removing the embedded copy here only selects the intended UX reply.
-            task["snapshot"] = None
+            # Keep the Product Agent's actual readback available for inspection.
             pref = context.get("snapshot")
             if isinstance(pref, PreferenceSnapshot):
                 task["memory_hit"] = True
@@ -450,12 +434,11 @@ class FinalsAgentProxy(base.AgentProxy):
             applied, deferred = build_preference_application(snapshot)
             homecoming = any(_normalize(marker) in _normalize(text) for marker in ("我马上回家", "我要回家了", "我快到家了"))
             if homecoming:
-                spoken = (
-                    "欢迎回家。已按你的习惯准备：灯光自动、亮度65%、空调26度、窗帘打开。"
-                    "当前已接入的灯光模式已执行。"
-                )
+                spoken = f"欢迎回家。已执行你保存的灯光模式 {snapshot.preferred_light_mode}。"
             else:
-                spoken = f"已按你的习惯载入：{describe_preferences(snapshot)}。"
+                spoken = f"已执行你保存的灯光模式 {snapshot.preferred_light_mode}。"
+            if deferred:
+                spoken += f"以下记忆目标尚未执行：{'、'.join(deferred)}。"
 
             light_mode = snapshot.preferred_light_mode
             if light_mode in ("AUTO", "REMOTE"):
@@ -487,12 +470,19 @@ class FinalsAgentProxy(base.AgentProxy):
 
 
 def main(argv: list[str] | None = None) -> int:
+    arguments = list(sys.argv[1:] if argv is None else argv)
+    if "--personalized" in arguments:
+        from tools.personalization.server import main as personalization_main
+
+        arguments.remove("--personalized")
+        return personalization_main(arguments)
     parser = argparse.ArgumentParser(description="Finals Product Agent semantic bridge with durable preferences")
     parser.add_argument("--port", type=int, default=8795)
     parser.add_argument("--agent-base", default=os.getenv("JBG_AGENT_BASE_URL", base.DEFAULT_AGENT_BASE))
     parser.add_argument("--agent-token", default=os.getenv("JBG_AGENT_API_TOKEN", ""))
     parser.add_argument("--preference-store", default=os.getenv("JBG_PREFERENCE_STORE", str(default_store_path())))
-    args = parser.parse_args(argv)
+    parser.add_argument("--seed-demo-preferences", action="store_true", help="显式预置旧决赛演示数据；不代表学习到的用户偏好")
+    args = parser.parse_args(arguments)
 
     ds = base.load_deepseek_config()
     token = args.agent_token or (
@@ -503,7 +493,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     memory = PreferenceMemory(Path(args.preference_store))
-    snapshot = seed_default_preferences(memory)
+    snapshot = seed_default_preferences(memory) if args.seed_demo_preferences else memory.snapshot()
     install_codearts_cli_adapter()
     base.BridgeHandler.proxy = FinalsAgentProxy(
         args.agent_base,

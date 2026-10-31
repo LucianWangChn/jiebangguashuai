@@ -88,7 +88,7 @@ class FinalsPreferenceRuntimeTests(unittest.TestCase):
         self.assertTrue(_codearts_request("新增一个窗帘设备"))
         self.assertFalse(_codearts_request("把空调打开"))
 
-    def test_homecoming_unknown_closes_only_after_matching_mode_readback(self) -> None:
+    def test_matching_mode_without_freshness_cannot_upgrade_unknown(self) -> None:
         proxy = object.__new__(FinalsAgentProxy)
         proxy._completion_context = {
             "homecoming-1": {
@@ -109,8 +109,8 @@ class FinalsPreferenceRuntimeTests(unittest.TestCase):
             '{"request_id":"homecoming-1","status":"UNKNOWN","detail":"timeout","snapshot":null}',
         )
         task = json.loads(raw)
-        self.assertEqual(task["status"], "SUCCESS")
-        self.assertEqual(task["detail"], "欢迎回家。")
+        self.assertEqual(task["status"], "UNKNOWN")
+        self.assertEqual(task["detail"], "timeout")
 
 
 if __name__ == "__main__":

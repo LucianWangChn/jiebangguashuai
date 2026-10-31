@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>星居 AI · 让空间记得你</title>
+  <link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./cockpit.css">
+  <script src="./app.js" defer></script><script src="./experience.js" defer></script><script src="./graph.js" defer></script><script src="./network.js" defer></script><script src="./floorplan.js" defer></script><script src="./cockpit.js" defer></script><script src="./development.js" defer></script>
+</head>
+<body class="cockpit-page">
+<header class="topbar">
+  <a class="brand" href="./"><span class="brandmark">✳</span><span>星居 <strong>AI</strong><small>EXPERIENCE YOUR SPACE</small></span></a>
+  <nav class="app-nav" aria-label="主要页面"><a href="./" data-page="home" aria-current="page">家庭</a><a href="./insights" data-page="insights">记忆与开发</a></nav>
+  <div class="top-context"><span class="live-dot"></span><span id="home-mode">正在连接你的空间</span></div>
+  <div class="account-control"><label class="sr-only" for="account">切换住户</label><select id="account" hidden></select><form id="login"><input id="token" type="password" autocomplete="off" placeholder="访问凭据" aria-label="访问凭据"><button type="submit">连接</button></form></div>
+  <button id="manage-memory" class="quiet">记忆与共同约定</button><button id="new-session" class="quiet">＋ 新对话</button>
+</header>
+<main id="home-page" class="home-workspace">
+  <section class="home-panel" aria-label="虚拟家庭平面图">
+    <div class="home-intro"><h1>我的家</h1><span class="simulation-label">虚拟家庭</span></div>
+    <div class="home-metrics"><div><span id="room-count">—</span><small>家庭空间</small></div><div><span id="space-count">—</span><small>开启设备</small></div><div><span id="device-count">—</span><small>已入册设备</small></div><div><span id="lights-count">—</span><small>点亮灯光</small></div><div><span id="episode-count">0</span><small>我的任务经历</small></div><div><span id="capability-count">—</span><small>已接入能力</small></div></div>
+    <div class="floorplan-bar"><span id="home-update">等待状态回读</span></div>
+    <div class="home-views" role="tablist" aria-label="家庭视图"><button id="view-plan" class="home-view" role="tab" aria-selected="true">全屋俯视</button><button id="view-appliances" class="home-view" role="tab" aria-selected="false">设备清单</button><span id="home-view-note">点家电看详情</span><button id="expand-home" class="text-button" aria-label="展开全屋平面图">放大 ↗</button></div>
+    <div id="plan-view">
+    <div class="map-legend"><span><i class="legend-light"></i>灯光已亮</span><span><i class="legend-running"></i>设备开启</span><span><i class="legend-off"></i>已关闭</span><span>点击图标查看 / 调整</span></div><div class="floorplan-wrap"><svg id="home-plan" viewBox="0 0 1080 784" role="group" aria-label="全屋俯视平面图，点击家电查看工作状态"></svg><aside id="map-inspector" class="map-inspector" hidden aria-label="所选设备详情"><header><b id="map-inspector-title">设备详情</b><button id="close-map-inspector" aria-label="关闭设备详情">✕</button></header><div id="map-device-content"></div><small id="map-device-freshness"></small></aside><div id="home-unavailable" hidden>当前为记忆预览，尚未启用虚拟家庭。<br>可继续教学和管理场景。</div></div>
+    <div class="room-controls"><div class="selected-device"><span class="selected-icon">◉</span><div><small id="selected-room">选择一个房间</small><b id="selected-device">查看当前设备</b></div><span id="selected-state">—</span></div><div class="device-buttons"><button data-home-command="开灯">开灯</button><button data-home-command="关灯">关灯</button><button data-home-command="恢复自动">自动模式</button></div></div>
+    <div id="brightness-controls" class="brightness-controls" hidden><label for="brightness-value">新能力 · 亮度</label><input id="brightness-value" type="number" min="0" max="100" step="1" value="50" aria-label="目标亮度百分比"><span>%</span><button id="plan-brightness">生成计划</button><small>仍需单独授权</small></div>
+    </div>
+    <div id="appliance-view" hidden>
+      <div class="appliance-bar"><span>全屋空间 <small id="appliance-summary">等待状态回读</small></span><span id="appliance-update">—</span></div>
+      <div id="space-chips" class="space-chips" role="tablist" aria-label="选择空间"></div>
+      <div id="device-list" class="device-list"></div>
+      <div id="scene-row" class="scene-row"></div>
+      <p id="device-note" class="device-note">每个动作都会先出计划、再由你单独授权；功率为额定值<strong>估算</strong>，不是电表实测。受保护的冷藏与安防设备不参与批量关停。</p>
+    </div>
+    <div class="home-bottom"><div><span class="live-dot"></span> <span id="identity-note">记忆按住户分别保存</span></div><span>每个动作 · 单独授权 · 状态回读</span></div>
+  </section>
+  <div class="right-stack">
+    <section class="conversation" aria-label="与小星对话">
+      <div class="conversation-head"><div><span class="status-dot"></span><b>小星</b><span class="subtle">一起安排好当下</span></div><span id="session-label" class="session-label">新会话</span></div>
+      <div id="messages" class="messages" aria-live="polite"></div>
+      <div class="prompt-chips"><button data-example="养成一个习惯，每次我回家就打开客厅灯，空调调到26摄氏度，打开音响开始放音乐。">教回家习惯</button><button data-example="我回家了">按回家习惯安排</button><button data-example="打开客厅电视">控制设备</button></div>
+      <form id="composer" class="composer"><details class="manual-conditions"><summary>本次条件</summary><label for="current-resting">有人在休息吗？</label><select id="current-resting"><option value="unknown">未知 / 未提供</option><option value="true">是，用户明确说明</option><option value="false">否，用户明确说明</option></select></details><label class="sr-only" for="message">输入消息</label><textarea id="message" rows="2" maxlength="2000" placeholder="告诉小星，你想怎样安排这个空间…"></textarea><div><span id="composer-note">保存与执行，都会先征求你的确认</span><button id="send" type="submit" aria-label="发送消息">发送 ↑</button></div></form>
+    </section>
+  </div>
+</main>
+<main id="insights-page" class="insights-page" hidden>
+  <div id="dataset-summary" class="dataset-summary" hidden></div>
+  <header class="insights-heading"><div><h1>记忆与能力</h1><p>看清一份安排的依据，也看见新能力如何接入。</p></div><a href="./" data-page="home" class="back-home">← 回到家庭</a></header>
+    <section class="brain-panel" aria-label="记忆与能力开发">
+      <div class="brain-header"><div class="panel-tabs" role="tablist"><button id="tab-memory" role="tab" aria-selected="true">记忆检索</button><button id="tab-development" role="tab" aria-selected="false">能力开发 <span class="tiny-dot"></span></button></div><button id="open-graph" class="text-button">管理图谱 ↗</button></div>
+      <div id="memory-view">
+        <div class="network-meta"><span id="network-caption">已保存的记忆，为什么会影响安排？</span><span id="network-count">等待读取</span></div>
+        <form id="retrieval-form" class="retrieval-console"><label>输入习惯指令 <input id="retrieval-input" maxlength="300" placeholder="例如：按阅读习惯准备" required></label><select id="retrieval-resident" aria-label="检索示例住户"></select><button class="primary" type="submit">开始检索并点亮</button><button id="retrieval-clear" type="button">清除路径</button><p>在当前所选数据中实际匹配场景与表达，再沿已保存关联查询来源；只读演示，不执行设备。</p></form><div class="network-controls">
+          <select id="network-source" aria-label="记忆数据来源"><option value="simulated">示例家庭 · 多住户生活记忆</option><option value="current">我的真实操作记录</option></select>
+          <label class="network-search"><span>⌕</span><input id="network-search" type="search" placeholder="搜索场景、经历或来源" aria-label="搜索记忆节点"></label>
+          <select id="network-limit" aria-label="显示规模"><option value="40">概览 · 40 节点</option><option value="100">更多 · 100 节点</option><option value="1000">全部 · 最多 1000 节点</option></select>
+          <div class="network-layout-switch"><button id="network-mode-brain" class="network-mode" aria-pressed="false">关系图</button><button id="network-mode-layer" class="network-mode" aria-pressed="true">按类型</button></div>
+          <button id="network-zoom-out" class="network-tool" aria-label="缩小网络">−</button><button id="network-zoom-in" class="network-tool" aria-label="放大网络">＋</button><button id="network-reset" class="network-tool">复位</button>
+          <button id="network-expand" class="network-tool" aria-pressed="false">专注查看 ↗</button>
+        </div>
+        <div class="network-filters" role="group" aria-label="按记忆类型筛选">
+          <button data-network-filter="all" aria-pressed="true">全部类型</button><button data-network-filter="scene" aria-pressed="false"><i class="type-scene"></i>场景</button><button data-network-filter="episode" aria-pressed="false"><i class="type-episode"></i>经历</button><button data-network-filter="rule" aria-pressed="false"><i class="type-rule"></i>规律</button><button data-network-filter="relationship" aria-pressed="false"><i class="type-relationship"></i>关系 / 约定</button><button data-network-filter="goal" aria-pressed="false"><i class="type-goal"></i>目标 / 约束</button>
+        </div>
+        <div class="network-workspace">
+          <div class="network-canvas-wrap"><svg id="live-network" viewBox="0 0 1080 680" role="group" tabindex="0" aria-label="交互记忆网络：滚轮缩放，拖动平移，点击节点查看来源"></svg><div class="network-gesture-hint">滚轮缩放 · 拖动空白平移 · 拖动节点整理</div></div>
+          <aside class="network-inspector" aria-label="记忆节点详情"><ol id="retrieval-steps" aria-live="polite"></ol><span id="network-selected-type">来源查看器</span><h2 id="network-selected-title">点一个节点，看看依据。</h2><div id="network-detail">节点代表实际保存的场景、经历和约定。颜色对应类型，连线对应关系。</div><div id="network-neighbors"></div><button id="view-evidence" class="text-button">查看本次任务依据 ↗</button></aside>
+        </div>
+        <div class="network-legend"><span id="network-scale">正在读取真实记录</span><span id="network-source-note">当前住户记录 · 不代表模型内部权重</span></div>
+      </div>
+      <div id="development-view" hidden>
+        <div class="workbench-heading"><div><span class="demo-eyebrow">CODEARTS / LIVE WORKSPACE</span><h2>把开发现场摊开看</h2><p>提出需求 → 码道实际开发 → 宿主独立编译与验证 → 确认接入</p></div><button id="expand-workbench">展开工作台 ⤢</button></div>
+        <div class="workbench-request"><label>开发任务<select id="development-capability"><option value="energy_scheduler">家庭用电与安静时段协同调度（主示例）</option><option value="brightness">灯光亮度调节（基础示例）</option></select></label><label class="workbench-brief-label">输入给码道的需求<textarea id="development-brief" maxlength="1000" rows="3">为这个家开发用电调度能力：协调洗衣机、洗碗机和热水器，遵守总功率上限与住户安静时段，优先安排紧急设备，在可行时选择低价时段。无法安排时明确延后，不能漏掉设备。</textarea></label><button id="start-development" class="primary" disabled>检查开发环境</button></div>
+        <p id="development-readiness" class="demo-source-note" role="status">正在检查本实例配置。输入用于所选任务的业务说明，固定能力契约与验收边界不变。</p>
+        <div class="workbench-session"><label>查看会话 <select id="development-session"><option value="">暂无真实会话</option></select></label><span id="development-demo-summary" role="status">开始后显示真实进程；历史会话只读查看，不调用模型。</span><button id="clear-workbench">清空当前展示</button><button id="replay-workbench">演示真实开发过程</button><button id="pause-development-animation" disabled>暂停动画</button><select id="development-animation-speed" aria-label="演示速度"><option value="1">正常速度</option><option value="2">2 倍速</option><option value="0.5">慢速讲解</option></select><button id="refresh-workbench">刷新现场</button><label><input id="development-follow" type="checkbox" checked>跟随输出</label></div>
+        <section class="development-theater" aria-label="开发过程动画"><div class="theater-status"><span id="development-animation-mode">等待需求</span><span id="development-animation-counter">0 / 5 阶段</span></div><div class="development-pipeline" id="development-pipeline"><div data-dev-stage="0"><i>01</i><b>需求进入</b><small>任务指令</small></div><div data-dev-stage="1"><i>02</i><b>码道开发</b><small>公开对话与工具</small></div><div data-dev-stage="2"><i>03</i><b>文件生成</b><small>候选源码</small></div><div data-dev-stage="3"><i>04</i><b>独立验证</b><small>编译与实际测试</small></div><div data-dev-stage="4"><i>05</i><b>验收结果</b><small>接入另行确认</small></div><span class="pipeline-packet" aria-hidden="true"></span></div><p id="development-animation-caption" role="status">点击“演示真实开发过程”，观看已有真实记录的动画；不会新调用模型。</p></section><div class="sandbox-layout">
+          <aside class="sandbox-files"><header><span class="terminal-dot"></span> 工作区文件</header><div id="development-files"></div><p>只展示本任务的需求、候选源码与验证报告。候选不代表已接入。</p><div id="development-jobs"></div></aside>
+          <section class="sandbox-terminal"><header><span>❯ 码道 CLI</span><span id="development-process">尚未启动</span></header><div id="development-terminal" role="log" aria-label="码道公开对话与工具输出" tabindex="0"><p class="terminal-empty">提交需求后，真实公开回复与工具输出会出现在这里。等待期间保留真实状态，不播放假日志。</p></div><div class="terminal-command"><span>❯</span><span id="development-command">等待启动 codearts run</span></div></section>
+          <section class="sandbox-editor"><header><span id="development-code-meta">选择文件查看内容</span><span id="development-file-state">只读</span></header><pre id="development-candidate-code">候选尚未生成。</pre></section>
+          <section class="sandbox-verification"><header><span>独立验证 / HOST</span><span id="development-verification-state">尚未执行</span></header><details class="verify-command"><summary>查看实际验证命令</summary><code id="development-verify-command">python -B -m tools.personalization.development_verify …</code></details><div id="development-test-result"></div><details class="host-history"><summary>宿主阶段与首次失败记录</summary><div id="development-host-events"></div></details><p id="development-result" role="status">开发完成后由宿主核验实际文件，再运行编译与行为验证。</p><div id="development-demo-actions" class="task-actions"></div></section>
+        </div>
+        <p id="development-boundary" class="demo-source-note">这是实际 headless CLI 的网页终端视图；展示公开输出与工具记录，不提供任意服务器 Shell，也不展示模型内部思维链。</p>
+      </div>
+    </section>
+</main>
+
+<dialog id="home-map-dialog" class="home-map-dialog" aria-label="全屋平面图大图"><header><div><small>YOUR HOME / LIVE</small><h2>整个家，一眼看见。</h2></div><button id="close-home-map" aria-label="关闭全屋大图">收起 ✕</button></header><div id="map-modal-body"></div></dialog>
+<dialog id="development-confirm" class="small-dialog"><h2>开发一项新能力</h2><p class="subtle">让码道在任务工作区开发所选虚拟能力，完整指令、公开回复、文件与宿主验证将在工作台展示。独立验收通过后，还需要你确认接入。不会自动执行原来的灯光需求。模型调用会消耗账号额度，是否额外收费以你的套餐为准。</p><div class="task-actions"><button id="confirm-development" class="primary">确认开始开发</button><button id="cancel-development">先不开发</button></div></dialog><footer class="system-footer"><div><span id="understanding-badge" class="badge">对话理解</span><span id="planner-badge" class="badge">规划器</span><span id="device-badge" class="badge">设备状态</span></div><span id="mode-note">状态来自实际软件回读，不代表实体设备。</span></footer>
+<dialog id="manage-dialog" class="manage-dialog"><div class="manage-head"><div><div class="eyebrow">MEMORY YOU CONTROL</div><h2>记忆，由你决定。</h2></div><button id="close-manage" aria-label="关闭记忆管理">✕</button></div><div class="manage-columns"><aside class="inspector">
+      <div class="memory-heading"><div><div class="eyebrow">MEMORY YOU CONTROL</div><h2>我的场景</h2></div><span id="memory-count" class="count">0</span></div>
+      <p class="subtle">只保存你确认过的安排。随时更新、停用或忘记。</p>
+      <div id="memories" class="memory-list"><div class="empty">这里还没有场景。<br>先通过对话教小星一个。</div></div>
+      <details class="experience-panel" open><summary>经历与有条件的经验</summary><p class="subtle">真实任务记录；未说明的原因保持未知。候选规律确认后才生效。</p><div id="experiences"></div></details>
+      <section class="trace-panel"><div class="eyebrow">WHY THIS PLAN</div><h2>这次的依据</h2><div id="trace" class="trace"><p class="subtle">任务开始后，实际检查和采用的记忆会显示在这里。</p></div></section>
+    </aside><section class="shared-panel"><h2>共同空间</h2><p class="subtle">关系和约定由双方分别确认，私人记忆仍然隔离。</p><div id="relationships"></div><form id="relationship-form"><label for="peer-id">另一位住户</label><input id="peer-id" maxlength="128" placeholder="由对方明确提供账号 ID" required><select id="peer-picker" aria-label="另一位虚拟住户" hidden></select><label for="relationship-kind">关系</label><select id="relationship-kind"><option value="roommate">室友</option><option value="family">家人</option><option value="colleague">同事</option></select><label for="space-name">共同空间</label><input id="space-name" maxlength="40" placeholder="例如：书房" required><label for="shared-device">共同设备</label><select id="shared-device"></select><button type="submit">提出关系 · 有效期 7 天</button></form></section></div></dialog>
+  <dialog id="graph-dialog" aria-labelledby="graph-title">
+    <header class="graph-heading"><div><div class="eyebrow">A MEMORY YOU CAN SHAPE</div><h2 id="graph-title">让记忆，有迹可循。</h2><p>真实场景、经历、规律与共同约定。亮起的路径来自实际检索或确认，不代表模型内部神经网络。</p></div><button id="close-graph" type="button" aria-label="关闭记忆图谱">✕</button></header>
+    <div class="graph-layout">
+      <section class="graph-stage"><div class="graph-stage-bar"><span><i class="graph-dot"></i><span id="graph-event">尚未读取或更新场景</span></span><span id="graph-count">0 个场景</span></div><div class="graph-scroll"><svg id="memory-network" viewBox="0 0 1000 570" role="group" aria-label="可编辑场景记忆关系图"></svg></div><div class="graph-legend"><span><i class="legend-scene"></i>场景</span><span><i class="legend-phrase"></i>关联表达</span><span><i class="legend-goal"></i>目标与约束</span><span>点节点查看 · 点表达连线编辑</span></div></section>
+      <aside class="graph-editor"><div class="eyebrow">YOU ARE IN CONTROL</div><h3>你来塑造这份记忆</h3><div id="graph-status" role="status" aria-live="polite"></div><div id="graph-selection" class="graph-selection">选择一个场景节点，或一条表达关联，查看它的来源和作用。</div><button id="graph-teach" class="graph-teach" type="button">＋ 教小星一个新场景</button><form id="graph-link-form"><h4>建立新的表达关联</h4><label for="graph-phrase">当我这样说</label><input id="graph-phrase" maxlength="60" placeholder="例如：星河起航" required><label for="graph-scene">关联到这个场景</label><select id="graph-scene" required></select><button id="graph-save-link" type="submit" class="primary">确认建立关联 ↗</button><p>只改变场景匹配方式；设备动作仍需独立授权。新关联会使旧的待执行计划失效。</p></form></aside>
+    </div>
+  </dialog>
+  <dialog id="feedback-dialog" class="small-dialog" aria-labelledby="feedback-title"><form id="feedback-form"><h2 id="feedback-title">留下这次的反馈</h2><p class="subtle">反馈不会改写执行结果。一次拒绝不会自动成为永久偏好。</p><label for="feedback-verdict">你的判断</label><select id="feedback-verdict"><option value="reject">拒绝这个安排</option><option value="correct">需要纠正</option><option value="accept">这个安排合适</option></select><label for="feedback-reason">原因（可留空）</label><textarea id="feedback-reason" maxlength="400" placeholder="只记录你明确说明的原因"></textarea><label for="feedback-resting">当时是否有人休息？</label><select id="feedback-resting"><option value="unknown">未知</option><option value="true">是</option><option value="false">否</option></select><label class="checkbox"><input id="feedback-candidate" type="checkbox">提出「同条件同目标先询问」候选规律</label><div class="task-actions"><button type="submit" class="primary">保存反馈</button><button type="button" id="close-feedback">取消</button></div></form></dialog>
+  <dialog id="correction-dialog" class="small-dialog" aria-labelledby="correction-title"><form id="correction-form"><h2 id="correction-title">修正本次需求</h2><p class="subtle">冻结旧计划，重新检查并授权。每条修正链最多两次；结果未知时不重放。</p><label for="correction-text">新的明确需求</label><textarea id="correction-text" maxlength="2000" required></textarea><label for="correction-resting">本次是否有人休息？</label><select id="correction-resting"><option value="unknown">未知</option><option value="true">是</option><option value="false">否</option></select><div class="task-actions"><button type="submit" class="primary">生成修正计划</button><button type="button" id="close-correction">取消</button></div></form></dialog>
+  <div id="toast" role="status" hidden></div>
+
+</body></html>

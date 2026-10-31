@@ -1,6 +1,110 @@
 schema_version: "1.1"
 
 capabilities:
+  - capability_id: agent.local_virtual_home
+    provider: agent
+    kind: AGENT
+    lifecycle: CURRENT
+    inputs:
+      authenticated_user: string
+      request: ExplicitVirtualCommandOrExistingScene
+    outputs:
+      result: AuthorizedPersistentVirtualStateAndReadback
+    source_manifest: null
+    contract_path: book/contracts/virtual-home-service-contract.md
+    related_command: null
+    related_tool: null
+    preconditions:
+      - 显式选择 --virtual-home，受控虚拟身份与范围成立
+      - 每次动作独立授权，未知不重放
+    verification:
+      claim: PRESENCE
+      status: VERIFIED
+      scope: SOFTWARE
+      evidence_level: E1
+      sources:
+        - tools/personalization/virtual_home.py
+        - tools/personalization/household.py
+        - tools/personalization/habits.py
+        - tools/personalization/workbench.py
+        - tools/personalization/development_verify.py
+        - demo/tests/test_development_workbench.py
+        - tools/personalization/web/development.js
+        - demo/simulate_household_experience.py
+        - demo/tests/test_household_habits.py
+        - tools/personalization/energy_flow.py
+        - tools/personalization/server.py
+        - tools/personalization/web/index.html
+        - tools/personalization/web/cockpit.js
+        - tools/personalization/web/cockpit.css
+        - tools/personalization/web/network.js
+        - tools/personalization/web/floorplan.js
+        - demo/simulate_household.py
+        - demo/evaluate_household_memory.py
+        - demo/tests/test_virtual_home.py
+        - demo/tests/test_virtual_home_http.py
+        - demo/tests/test_virtual_household.py
+        - demo/tests/test_virtual_energy.py
+      note: 2026-10-29当轮授权发布图谱字面检索实际边动画与工作台清空/即时展开/历史回放，12项JS、48工程、31公网只读通过；本轮0模型/设备动作，数据库指纹不变，后端契约未变。此前2026-10-28当轮授权发布CLI式工作台，真实码道调度仅1次；保留首次绑定失败，同源码复验编译、40冻结用例及1联演通过，待确认接入且未执行设备。458软件、48工程、15本机UI及31公网只读通过；原历史/示例/30启用设备与亮度能力保留，非OS强隔离。
+  - capability_id: agent.personalized_scene_memory
+    provider: agent
+    kind: AGENT
+    lifecycle: CURRENT
+    inputs:
+      authenticated_user: string
+      scene_request: string
+    outputs:
+      confirmed_scene: VersionedScene
+      plan: BoundedPlan
+      memory_graph: OwnedMemoryRelations
+      experiences: OwnerScopedEpisodesAndExplicitFeedback
+      retrieval: SourceLinkedTristateApplicability
+      relationships: BilateralSharedConstraintsWithoutPermissionExpansion
+      corrections: BoundedRevalidatedPlansAndStopWithoutReplay
+      dialogue: GroundedReviewedUnderstandingAndTemporaryConditions
+      maas_model: ValidatedMaaSDeepSeekSceneAndDialogueProposals
+      clarification: OwnerSessionVersionBoundBackendChoicesWithoutAuthorization
+      continuation: PausedGoalReferencesRevalidatedNoGrantOrUnknownReplay
+      provenance: CapturedDialogueTimeAndTextOrExplicitUnknownIsolatedExamples
+      condition_scope: BoundedSubjectQuantifierCurrentTimeAndCounterexampleReview
+      semantic_answers: SourceQuotedCurrentLabelsOrAbstentionWithoutFactsOrGrants
+      policy_review: EvidenceComparisonsAndSourceBoundChoicesRecheckedAgainstOverlappingAgreements
+    source_manifest: null
+    contract_path: book/contracts/personalization-service-contract.md
+    related_command: null
+    related_tool: null
+    preconditions:
+      - 服务端用户身份与设备范围已验证
+      - 长期写入须经明确确认；设备动作另经 Product Agent 授权
+    verification:
+      claim: PRESENCE
+      status: VERIFIED
+      scope: SOFTWARE
+      evidence_level: E1
+      sources:
+        - tools/personalization/app.py
+        - tools/personalization/store.py
+        - demo/tests/test_personalization.py
+        - tools/personalization/learning.py
+        - tools/personalization/policy.py
+        - tools/personalization/reasoning.py
+        - demo/tests/test_personalization_generalization.py
+        - demo/evaluate_personalization_generalization.py
+        - demo/tests/test_personalization_reasoning.py
+        - demo/tests/test_personalization_learning.py
+        - tools/personalization/condition_scope.py
+        - demo/tests/test_personalization_conditions.py
+        - tools/personalization/dialogue.py
+        - tools/personalization/dialogue_flow.py
+        - tools/personalization/maas.py
+        - tools/personalization/conversation.py
+        - tools/personalization/turns.py
+        - demo/tests/test_personalization_multiturn.py
+        - demo/evaluate_personalization_multiturn.py
+        - demo/tests/test_personalization_understanding.py
+        - demo/evaluate_personalization.py
+        - demo/tests/test_personalization_dialogue.py
+      note: 2026-10-28本机E1：新多设备习惯独立保存/调用/授权回读，消息可读，3虚构住户18场景1000组1009经历，9规律6关系12约定及分类图谱；真实码道记录五步回放，已有亮度候选线上只读确认已接入。443回归、48工程、22本机UI、24公网只读通过，无新模型调用，已获本轮授权发布ECS；旧线上/历史数据保留，MaaS未配置，HarmonyOS6待验；CLI权限漂移限制保持。
   - capability_id: sensor.motion.read
     provider: room_node_01
     kind: SENSING

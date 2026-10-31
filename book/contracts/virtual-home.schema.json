@@ -1,0 +1,647 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "virtual-home.schema.json",
+  "title": "Local virtual household v1 (software only)",
+  "$ref": "#/$defs/household",
+  "$defs": {
+    "household": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "schema_version",
+        "rooms",
+        "spaces",
+        "devices",
+        "capabilities",
+        "notice"
+      ],
+      "properties": {
+        "source": {
+          "const": "SIMULATED"
+        },
+        "schema_version": {
+          "const": "virtual-home-1"
+        },
+        "notice": {
+          "type": "string"
+        },
+        "rooms": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/room"
+          },
+          "maxItems": 20
+        },
+        "spaces": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/space"
+          },
+          "maxItems": 20
+        },
+        "devices": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/device"
+          },
+          "maxItems": 30
+        },
+        "capabilities": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/capability"
+          }
+        }
+      }
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+    },
+    "room": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "device_id",
+        "label",
+        "power",
+        "control_mode",
+        "brightness",
+        "online",
+        "seq",
+        "source"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "type": "string"
+        },
+        "device_id": {
+          "$ref": "#/$defs/id"
+        },
+        "label": {
+          "type": "string"
+        },
+        "power": {
+          "enum": [
+            "ON",
+            "OFF"
+          ]
+        },
+        "control_mode": {
+          "enum": [
+            "AUTO",
+            "REMOTE"
+          ]
+        },
+        "brightness": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "online": {
+          "type": "boolean"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "source": {
+          "const": "SIMULATED"
+        }
+      }
+    },
+    "space": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "type": "string"
+        }
+      }
+    },
+    "device": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "device_id",
+        "room_id",
+        "room_name",
+        "label",
+        "kind",
+        "category",
+        "icon",
+        "watts",
+        "fields",
+        "noisy",
+        "protected",
+        "power",
+        "settings",
+        "online",
+        "seq",
+        "source"
+      ],
+      "properties": {
+        "device_id": {
+          "$ref": "#/$defs/id"
+        },
+        "room_id": {
+          "$ref": "#/$defs/id"
+        },
+        "room_name": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "light",
+            "curtain",
+            "ac",
+            "tv",
+            "speaker",
+            "purifier",
+            "humidifier",
+            "fan",
+            "vacuum",
+            "washer",
+            "dryer",
+            "dishwasher",
+            "fridge",
+            "freezer",
+            "oven",
+            "microwave",
+            "hob",
+            "hood",
+            "kettle",
+            "rice",
+            "coffee",
+            "water",
+            "heater",
+            "bathfan",
+            "vent",
+            "dehumidifier",
+            "rack",
+            "desk",
+            "blind",
+            "socket",
+            "charger",
+            "door",
+            "lock",
+            "camera",
+            "sensor",
+            "alarm",
+            "leak",
+            "irrigation",
+            "toilet",
+            "mirror",
+            "towel"
+          ]
+        },
+        "category": {
+          "type": "string"
+        },
+        "icon": {
+          "type": "string"
+        },
+        "watts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "fields": {
+          "type": "object",
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "type",
+                  "min",
+                  "max"
+                ],
+                "properties": {
+                  "type": {
+                    "const": "number"
+                  },
+                  "min": {
+                    "type": "integer"
+                  },
+                  "max": {
+                    "type": "integer"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "type",
+                  "options"
+                ],
+                "properties": {
+                  "type": {
+                    "const": "enum"
+                  },
+                  "options": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "noisy": {
+          "type": "boolean"
+        },
+        "protected": {
+          "type": "boolean"
+        },
+        "power": {
+          "enum": [
+            "ON",
+            "OFF"
+          ]
+        },
+        "settings": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "online": {
+          "type": "boolean"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "source": {
+          "const": "SIMULATED"
+        }
+      }
+    },
+    "capability": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "label",
+        "source_job_id",
+        "source_sha256"
+      ],
+      "properties": {
+        "id": {
+          "enum": [
+            "brightness",
+            "energy_scheduler"
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "source_job_id": {
+          "$ref": "#/$defs/id"
+        },
+        "source_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      }
+    },
+    "development_request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "request_id",
+        "capability",
+        "approved"
+      ],
+      "properties": {
+        "request_id": {
+          "$ref": "#/$defs/id"
+        },
+        "capability": {
+          "enum": [
+            "brightness",
+            "energy_scheduler"
+          ]
+        },
+        "approved": {
+          "const": true
+        },
+        "brief": {
+          "type": "string",
+          "maxLength": 1000
+        }
+      }
+    },
+    "development_job": {
+      "type": "object",
+      "required": [
+        "id",
+        "capability",
+        "label",
+        "status",
+        "source",
+        "created_at",
+        "events",
+        "detail",
+        "scope"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "capability": {
+          "enum": [
+            "brightness",
+            "energy_scheduler"
+          ]
+        },
+        "source": {
+          "const": "CODEARTS_LIVE"
+        },
+        "label": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "CHECKING",
+            "BLOCKED",
+            "RUNNING",
+            "FAILED",
+            "UNKNOWN",
+            "READY_FOR_ACTIVATION",
+            "ACTIVATED"
+          ]
+        },
+        "created_at": {
+          "type": "integer"
+        },
+        "events": {
+          "type": "array"
+        },
+        "detail": {
+          "type": "string"
+        },
+        "scope": {
+          "type": "string"
+        },
+        "source_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      }
+    },
+    "development_readiness": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state",
+        "can_start",
+        "authentication",
+        "checks",
+        "detail"
+      ],
+      "properties": {
+        "state": {
+          "enum": [
+            "CONFIG_INVALID",
+            "READY",
+            "AUTH_REQUIRED",
+            "RUNTIME_MISSING",
+            "VERSION_MISMATCH",
+            "CHECK_FAILED"
+          ]
+        },
+        "can_start": {
+          "type": "boolean"
+        },
+        "authentication": {
+          "const": "NOT_TESTED"
+        },
+        "detail": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "checks": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "credentials",
+            "runtime",
+            "version"
+          ],
+          "properties": {
+            "credentials": {
+              "enum": [
+                "UNKNOWN",
+                "CONFIGURED",
+                "MISSING"
+              ]
+            },
+            "runtime": {
+              "enum": [
+                "UNKNOWN",
+                "AVAILABLE",
+                "MISSING"
+              ]
+            },
+            "version": {
+              "enum": [
+                "UNKNOWN",
+                "MATCH",
+                "MISMATCH"
+              ]
+            }
+          }
+        },
+        "model": {
+          "enum": [
+            "huaweicloud-maas/GLM-5.2",
+            "maas-plan/deepseek-v4.1-flash"
+          ]
+        },
+        "billing_route": {
+          "enum": [
+            "CODEARTS_BUILTIN",
+            "MAAS_TOKEN_PLAN"
+          ]
+        }
+      }
+    },
+    "development_workbench": {
+      "type": "object",
+      "required": [
+        "job_id",
+        "status",
+        "records",
+        "files",
+        "verification",
+        "truncated"
+      ],
+      "properties": {
+        "job_id": {
+          "$ref": "#/$defs/id"
+        },
+        "source": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/development_job/properties/status"
+        },
+        "records": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "kind",
+              "label",
+              "text",
+              "status"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "host",
+                  "user",
+                  "assistant",
+                  "tool",
+                  "step"
+                ]
+              },
+              "label": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string",
+                "maxLength": 33000
+              },
+              "status": {
+                "type": "string"
+              },
+              "time": {
+                "type": [
+                  "integer",
+                  "number",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        "files": {
+          "type": "array",
+          "maxItems": 3,
+          "items": {
+            "type": "object",
+            "required": [
+              "path",
+              "bytes",
+              "sha256",
+              "content",
+              "candidate",
+              "accepted",
+              "truncated"
+            ],
+            "properties": {
+              "path": {
+                "enum": [
+                  "request.txt",
+                  "source/policy.py",
+                  "source/capability.py",
+                  "verification.json"
+                ]
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "sha256": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "content": {
+                "type": "string",
+                "maxLength": 100100
+              },
+              "candidate": {
+                "type": "boolean"
+              },
+              "accepted": {
+                "type": "boolean"
+              },
+              "truncated": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "verification": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "process": {
+          "type": "object"
+        },
+        "command": {
+          "type": "string"
+        },
+        "verification_command": {
+          "type": "string"
+        },
+        "boundary": {
+          "type": "string"
+        },
+        "detail": {
+          "type": "string"
+        },
+        "session_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "legacy_acceptance": {
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      }
+    }
+  }
+}

@@ -1,5 +1,24 @@
 # 系统架构
 
+2026-10-26 自然对话增量：`DialogueFlow` 连接本地受限理解/显式 MaaS 或 AgentArts 适配器，
+模型输出 Grounded Proposal / Scene Decision，后端核对来源和范围；用户核对后写入短期会话条件、
+反馈或待确认规律。继续由原解释器、Policy 和 Product Agent 处理计划与设备授权。条件确认和设备授权
+分别属于不同任务，`next_task_id` 只供恢复/查询。MaaS DeepSeek V4.1 Flash 固定用例已实测，
+Harmony 与实体融合未完成；下方早期本地能力限制按原日期理解。
+
+2026-10-26 本地应用继续扩展：`MemoryStore` 以幂等新表保存经历/明确反馈、候选规律和双向约定；
+`policy` 根据用户本次明确条件执行三态检索，约束冲突冻结计划，授权前重算来源/版本。
+`app` 保持单写者、先持久化再调用工具，修正以新任务重校验/授权，未知停止且不重放。
+Web 与图谱消费同一持久化任务、事件和来源引用；关系不会共享私人记忆或扩大设备权限。
+此层当前只支持有界本地规则、一个显式布尔条件和二人约定，Harmony/真实模型融合仍待验收。
+
+2026-10-25 应用层增量：新增 `tools/finals_semantic_bridge.py --personalized` 作为个性化
+入口，负责服务端用户身份、场景记忆、受限计划及 Web 依据展示。动作执行边界仍是
+`个性化应用 → 仓颉 Product Agent 四接口 → Gateway → IoTDA / 设备`；Python 不取代仓颉
+执行内核。当前为本地软件 E1，默认无设备预览；AgentArts 仅适配器与软件 fixture，真实调用、
+平台原生记忆、openJiuwen、Harmony 新页面、云部署与新实体闭环均未验收。
+应用增量契约见 [`contracts/personalization-service-contract.md`](contracts/personalization-service-contract.md)。
+
 ## 正式运行时拓扑
 
 产品主链路固定为：

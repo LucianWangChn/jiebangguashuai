@@ -1,6 +1,18 @@
 schema_version: "1.0"
 
 dependencies:
+  - id: personalization_maas_runtime
+    required: false
+    repository_policy: SECRET_EXTERNAL
+    required_for:
+      - PERSONALIZATION_CLOUD_UNDERSTANDING
+    detection: 仅显式 --understanding maas 时读取进程 JBG_MAAS_API_KEY、可选 JBG_MAAS_MODEL 和 JBG_MAAS_CHAT_URL；不从仓库、历史日志或浏览器恢复凭据
+    validation_command: python -B -m unittest demo.tests.test_personalization_dialogue -v
+    expected_version: MaaS standard API V2
+    missing_behavior: MISSING_INFORMATION
+    status: VERIFIED
+    note: 离线命令只证明协议与失败边界；2026-10-26 DeepSeek V4.1 Flash 真实最小推理和调试后的固定 12 例已通过，不保证未来凭据、模型服务或任意语义持续可用。默认本地受限规则，显式云端模式才发送当前输入及当前账号场景；不发送其他服务凭据，不自动开通模型或绕过动作授权。
+
   - id: ws63_sdk
     required: true
     repository_policy: EXTERNAL
@@ -73,6 +85,18 @@ dependencies:
     missing_behavior: MISSING_INFORMATION
     status: VERIFIED
     note: CLI 26.8.8 已通过真实 Launcher -> 严格 Doctor -> Runner -> checker 只读链；evidence 20260824-143857-2d4f13c18ab3 于 2026-08-24T14:55:29+08:00 证明本机本轮认证、六个 Skill 加载和服务调用有效。首次接入可先单独执行 Launcher -ValidateOnly，但该动作只验证本机 secret 文件，不调用模型或运行严格 Doctor。旧整体 receipt 因 3 次关键 read 截断仍保留为历史 CURRENT_POLICY_INCOMPLETE。普通 Doctor 仅 WARN 外部运行时，严格 Doctor 只验证本地前置条件；Launcher 的环境白名单减少意外 secret 传播但不是 OS containment。认证、客户端、机器级权限和服务仍为仓库外依赖，本次 VERIFIED 不保证未来调用持续可用
+
+  - id: codearts_product_linux_runtime
+    required: false
+    repository_policy: EXTERNAL
+    required_for:
+      - BOUNDED_VIRTUAL_CAPABILITY_DEVELOPMENT
+    detection: 产品适配从CODEARTS_CLI_PATH/AK/SK专用环境发现外部原生程序；服务引用受保护三字段文件，子进程只传专用配置与最小系统环境。
+    validation_command: python engineering/scripts/validate_engineering.py
+    expected_version: "26.8.8"
+    missing_behavior: MISSING_INFORMATION
+    status: VERIFIED
+    note: ECS一次真实亮度候选会话生成122字节源码、运行/导出退出0、实际工具事件/字节/清单及12项行为核验通过，待接入；不证明严格只读Launcher或OS强隔离。CLI结束后edit/write模式变为*，运行期权限漂移保留为限制。日常对话MaaS仍未配置。
 
   - id: python_gateway_runtime
     required: true
